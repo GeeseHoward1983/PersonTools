@@ -1,4 +1,3 @@
-using System.Globalization;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Wordprocessing;
 using PersonalTools.MarkdownToWord.Models;
@@ -21,51 +20,24 @@ namespace PersonalTools.MarkdownToWord.Docx
             ComplexScript = row.WesternFont,
         };
 
-        /// <summary>
-        /// 按 OOXML 架构顺序（rFonts → b → bCs → sz → szCs → u）把字体/字号/加粗/下划线
-        /// 追加到运行属性容器。<paramref name="runProps"/> 可为内联 <see cref="RunProperties"/>
-        /// 或样式定义中的 <see cref="StyleRunProperties"/>，二者接受相同子元素。
-        /// </summary>
-        public static void ApplyRunFormatting(OpenXmlCompositeElement runProps, ContentStyleRow row)
+        // Child order is shared by docDefaults and style rPr (different SDK parent types).
+        internal static IEnumerable<OpenXmlElement> Formatting(ContentStyleRow row) =>
+            FontElements(row).Concat(SizeElements(row)).Concat(UnderlineElements(row));
+        private static OpenXmlElement[] FontElements(ContentStyleRow row) => row.Bold
+            ? [BuildFonts(row), new Bold(), new BoldComplexScript()] : [BuildFonts(row)];
+        private static OpenXmlElement[] SizeElements(ContentStyleRow row) => [Size(row), ComplexSize(row)];
+        private static OpenXmlElement[] UnderlineElements(ContentStyleRow row) => row.Underline ? [Underline()] : [];
+
+        internal static FontSize Size(ContentStyleRow row) => new() { Val = WordElements.Decimal(row.HalfPoint) };
+        internal static FontSizeComplexScript ComplexSize(ContentStyleRow row) => new() { Val = WordElements.Decimal(row.HalfPoint) };
+        internal static Underline Underline() => new() { Val = UnderlineValues.Single };
+        public static Indentation? BuildFirstLineIndent(ContentStyleRow row) =>
+            double.IsFinite(row.FirstLineIndentChars) && row.FirstLineIndentChars > 0 ? Indent(Math.Min(99, row.FirstLineIndentChars), row.HalfPoint) : null;
+
+        private static Indentation Indent(double chars, int size) => new()
         {
-            runProps.AppendChild(BuildFonts(row));
-
-            if (row.Bold)
-            {
-                runProps.AppendChild(new Bold());
-                runProps.AppendChild(new BoldComplexScript());
-            }
-
-            string sz = row.HalfPoint.ToString(CultureInfo.InvariantCulture);
-            runProps.AppendChild(new FontSize { Val = sz });
-            runProps.AppendChild(new FontSizeComplexScript { Val = sz });
-
-            if (row.Underline)
-            {
-                runProps.AppendChild(new Underline { Val = UnderlineValues.Single });
-            }
-        }
-
-        /// <summary>
-        /// 构造首行缩进（按字符）；字数 ≤ 0 返回 null。firstLineChars 单位为 1/100 字，
-        /// 同时给 firstLine(twips ≈ 字数 × 字号磅 × 20) 作非 Word 阅读器的回退。
-        /// </summary>
-        public static Indentation? BuildFirstLineIndent(ContentStyleRow row)
-        {
-            double chars = row.FirstLineIndentChars;
-            // FirstLineIndentChars 取自可编辑/可损坏的 JSON：NaN(<=0 比较为 false 会漏过)与极大值
-            // 会让 *100 / Math.Round 溢出成垃圾缩进。先排除非有限值，再夹到合理上限(99 字)。
-            if (double.IsNaN(chars) || double.IsInfinity(chars) || chars <= 0)
-            {
-                return null;
-            }
-
-            chars = Math.Min(chars, 99);
-            return new Indentation
-            {
-                FirstLineChars = (int)Math.Round(chars * 100),
-                FirstLine = ((int)Math.Round(chars * row.HalfPoint * 10)).ToString(CultureInfo.InvariantCulture),
-            };
-        }
+            FirstLineChars = (int)Math.Round(chars * 100),
+            FirstLine = WordElements.Decimal((int)Math.Round(chars * size * 10)),
+        };
     }
 }

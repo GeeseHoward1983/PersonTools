@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Runtime.CompilerServices;
 
 namespace PersonalTools.MarkdownToWord.Models
 {
@@ -24,35 +23,35 @@ namespace PersonalTools.MarkdownToWord.Models
         public string ChineseFont
         {
             get => chineseFont;
-            set => SetField(ref chineseFont, value);
+            set => SetField(ref chineseFont, value, nameof(ChineseFont));
         }
 
         private string westernFont = "Times New Roman";
         public string WesternFont
         {
             get => westernFont;
-            set => SetField(ref westernFont, value);
+            set => SetField(ref westernFont, value, nameof(WesternFont));
         }
 
         private string fontSizeName = "五号";
         public string FontSizeName
         {
             get => fontSizeName;
-            set => SetField(ref fontSizeName, value);
+            set => SetField(ref fontSizeName, value, nameof(FontSizeName));
         }
 
         private bool bold;
         public bool Bold
         {
             get => bold;
-            set => SetField(ref bold, value);
+            set => SetField(ref bold, value, nameof(Bold));
         }
 
         private bool underline;
         public bool Underline
         {
             get => underline;
-            set => SetField(ref underline, value);
+            set => SetField(ref underline, value, nameof(Underline));
         }
 
         // 首行缩进字数（汉字数）。0 表示不缩进；正文默认 0（用户可在样式设置中调整）。
@@ -60,7 +59,7 @@ namespace PersonalTools.MarkdownToWord.Models
         public double FirstLineIndentChars
         {
             get => firstLineIndentChars;
-            set => SetField(ref firstLineIndentChars, value);
+            set => SetField(ref firstLineIndentChars, value, nameof(FirstLineIndentChars));
         }
 
         /// <summary>当前字号名对应的 OOXML 半磅值。</summary>
@@ -93,13 +92,17 @@ namespace PersonalTools.MarkdownToWord.Models
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
+        private void SetField<T>(ref T field, T value, string propertyName)
         {
-            if (!EqualityComparer<T>.Default.Equals(field, value))
-            {
-                field = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-            }
+            if (!Equals(field, value)) Update(ref field, value, propertyName);
         }
+
+        private void Update<T>(ref T field, T value, string? name)
+        {
+            field = value;
+            Notify(name);
+        }
+
+        private void Notify(string? name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 }

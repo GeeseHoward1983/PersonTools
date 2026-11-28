@@ -22,20 +22,22 @@ namespace PersonalTools.MarkdownToWord.Docx
             Bold = true,
         };
 
-        public static void RenderCover(HeadingBlock h1, OpenXmlElement container, DocxRenderContext ctx)
+        private static IEnumerable<Paragraph> BlankLines()
         {
-            for (int i = 0; i < BlankLinesBeforeTitle; i++)
-            {
-                container.AppendChild(new Paragraph());
-            }
-
-            DocxBlockRenderer.StripLeadingNumber(h1.Inline);
-            // 显式重置首行缩进，避免正文首行缩进>0 时封面标题右移失中（ind 须在 jc 前）
-            Paragraph title = new(new ParagraphProperties(
-                new Indentation { FirstLine = "0", FirstLineChars = 0 },
-                new Justification { Val = JustificationValues.Center }));
-            DocxInlineRenderer.RenderInlines(h1.Inline, title, DocxRunStyle.For(CoverStyle), ctx);
-            container.AppendChild(title);
+            for (int i = 0; i < BlankLinesBeforeTitle; ++i) yield return new Paragraph();
         }
+
+        private static IEnumerable<Paragraph> CoverPage(HeadingBlock cover, DocxRenderContext ctx) => BlankLines().Append(Title(cover, ctx));
+        private static Paragraph Title(HeadingBlock cover, DocxRenderContext ctx) => WriteTitle(cover, WordElements.Centered(), ctx);
+
+        private static Paragraph WriteTitle(HeadingBlock h1, Paragraph p, DocxRenderContext ctx)
+        {
+            DocxBlockRenderer.RenderTitle(h1, p, TitleStyle, ctx);
+            return p;
+        }
+
+        private static DocxRunStyle TitleStyle => DocxRunStyle.For(CoverStyle);
+
+        public static void RenderCover(HeadingBlock h1, OpenXmlElement container, DocxRenderContext ctx) => container.Append(CoverPage(h1, ctx));
     }
 }

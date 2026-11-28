@@ -1,3 +1,4 @@
+using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using PersonalTools.MarkdownToWord.Models;
@@ -13,72 +14,35 @@ namespace PersonalTools.MarkdownToWord.Docx
     {
         public static void Build(StyleDefinitionsPart part, DocxStyleSettings settings)
         {
-            ContentStyleRow body = settings.For(ContentCategory.Body);
-
-            Styles styles = new();
-            styles.Append(BuildDocDefaults(body));
-            styles.Append(BuildNormalStyle(body));
-
-            for (int level = 1; level <= 4; level++)
-            {
-                styles.Append(BuildHeadingStyle(level, settings.ForHeading(level)));
-            }
-
-            part.Styles = styles;
+            part.Styles = BuildStyles(settings, settings.For(ContentCategory.Body));
         }
 
-        // 文档默认运行属性：让未套样式的零散内容也用正文字体
-        private static DocDefaults BuildDocDefaults(ContentStyleRow body)
-        {
-            RunPropertiesBaseStyle baseRunProps = new();
-            OoxmlStyleHelper.ApplyRunFormatting(baseRunProps, body);
-            return new DocDefaults(
-                new RunPropertiesDefault(baseRunProps),
-                new ParagraphPropertiesDefault());
-        }
+        private static Styles BuildStyles(DocxStyleSettings settings, ContentStyleRow body) => new(
+            Headings(settings).Prepend<OpenXmlElement>(BuildNormalStyle(body)).Prepend(BuildDocDefaults(body)));
+        private static IEnumerable<Style> Headings(DocxStyleSettings settings) => [Heading(settings, 1), Heading(settings, 2), Heading(settings, 3), Heading(settings, 4)];
 
-        private static Style BuildNormalStyle(ContentStyleRow body)
-        {
-            Style style = new() { Type = StyleValues.Paragraph, StyleId = OoxmlIds.NormalStyleId, Default = true };
-            style.Append(new StyleName { Val = "Normal" });
-            style.Append(new PrimaryStyle());
+        private static Style Heading(DocxStyleSettings settings, int level) => BuildHeadingStyle(level, settings.ForHeading(level));
 
-            Indentation? indent = OoxmlStyleHelper.BuildFirstLineIndent(body);
-            if (indent != null)
-            {
-                style.Append(new StyleParagraphProperties(indent));
-            }
+        private static DocDefaults BuildDocDefaults(ContentStyleRow body) => new(
+            new RunPropertiesDefault(new RunPropertiesBaseStyle(OoxmlStyleHelper.Formatting(body))), new ParagraphPropertiesDefault());
 
-            StyleRunProperties runProps = new();
-            OoxmlStyleHelper.ApplyRunFormatting(runProps, body);
-            style.Append(runProps);
-            return style;
-        }
+        private static Style BuildNormalStyle(ContentStyleRow body) => new(new StyleName { Val = "Normal" }, new PrimaryStyle(),
+            NormalParagraph(body), new StyleRunProperties(OoxmlStyleHelper.Formatting(body)))
+            { Type = StyleValues.Paragraph, StyleId = OoxmlIds.NormalStyleId, Default = true };
 
-        private static Style BuildHeadingStyle(int level, ContentStyleRow row)
-        {
-            Style style = new() { Type = StyleValues.Paragraph, StyleId = OoxmlIds.HeadingStyleId(level) };
-            style.Append(new StyleName { Val = "heading " + level });
-            style.Append(new BasedOn { Val = OoxmlIds.NormalStyleId });
-            style.Append(new NextParagraphStyle { Val = OoxmlIds.NormalStyleId });
-            style.Append(new PrimaryStyle());
+        private static StyleParagraphProperties NormalParagraph(ContentStyleRow body) => new() { Indentation = OoxmlStyleHelper.BuildFirstLineIndent(body) };
 
-            // pPr 子元素顺序：keepNext → numPr → spacing → ind → outlineLvl
-            // numPr 必须显式带 ilvl，否则 Word 把所有标题都当作 0 级，导致 2–4 级不显示多级编号
-            StyleParagraphProperties pPr = new();
-            pPr.Append(new KeepNext());
-            pPr.Append(new NumberingProperties(
-                new NumberingLevelReference { Val = level - 1 },
-                new NumberingId { Val = OoxmlIds.HeadingNumId }));
-            pPr.Append(new SpacingBetweenLines { Before = "240", After = "120" });
-            pPr.Append(new Indentation { FirstLine = "0", FirstLineChars = 0, Left = "0", LeftChars = 0 }); // 标题不缩进（需求 7）
-            pPr.Append(new OutlineLevel { Val = level - 1 });
-            style.Append(pPr);
+        private static Style BuildHeadingStyle(int level, ContentStyleRow row) => new(HeadingName(level),
+            new BasedOn { Val = OoxmlIds.NormalStyleId }, new NextParagraphStyle { Val = OoxmlIds.NormalStyleId }, new PrimaryStyle(),
+            HeadingParagraph(level - 1), RunStyle(row))
+            { Type = StyleValues.Paragraph, StyleId = OoxmlIds.HeadingStyleId(level) };
 
-            StyleRunProperties runProps = new();
-            OoxmlStyleHelper.ApplyRunFormatting(runProps, row);
-            style.Append(runProps);
-            return style;
-        }
+        private static StyleRunProperties RunStyle(ContentStyleRow row) => new(OoxmlStyleHelper.Formatting(row));
+        private static StyleName HeadingName(int level) => new() { Val = "heading " + level };
+
+        private static StyleParagraphProperties HeadingParagraph(int index) => new(new KeepNext(), HeadingNumbering(index),
+            new SpacingBetweenLines { Before = "240", After = "120" }, WordElements.NoIndent(), new OutlineLevel { Val = index });
+
+        private static NumberingProperties HeadingNumbering(int index) => new(new NumberingLevelReference { Val = index }, new NumberingId { Val = OoxmlIds.HeadingNumId });
     }
 }

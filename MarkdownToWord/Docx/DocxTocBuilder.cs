@@ -22,33 +22,23 @@ namespace PersonalTools.MarkdownToWord.Docx
         /// <summary>构造目录 SDT；<paramref name="pageBreakBeforeTitle"/> 为真时目录另起一页（封面之后）。</summary>
         public static SdtBlock BuildToc(DocxStyleSettings settings, bool pageBreakBeforeTitle)
         {
-            ParagraphProperties titlePr = new();
-            if (pageBreakBeforeTitle)
-            {
-                titlePr.AppendChild(new PageBreakBefore());
-            }
-
-            // 显式重置首行缩进，避免正文首行缩进>0 时目录标题右移失中（ind 须在 jc 前）
-            titlePr.AppendChild(new Indentation { FirstLine = "0", FirstLineChars = 0 });
-            titlePr.AppendChild(new Justification { Val = JustificationValues.Center });
-            Paragraph title = new(titlePr);
-            DocxInlineRenderer.AppendText(title, "目录", DocxRunStyle.For(TocTitleStyle));
-
-            Paragraph field = new();
-            field.AppendChild(new Run(new FieldChar { FieldCharType = FieldCharValues.Begin }));
-            field.AppendChild(new Run(new FieldCode(" TOC \\o \"1-4\" \\h \\z \\u ")
-            {
-                Space = SpaceProcessingModeValues.Preserve,
-            }));
-            field.AppendChild(new Run(new FieldChar { FieldCharType = FieldCharValues.Separate }));
-            DocxInlineRenderer.AppendText(field, "右键此处选择“更新域”可生成目录。", DocxRunStyle.For(settings.For(ContentCategory.Body)));
-            field.AppendChild(new Run(new FieldChar { FieldCharType = FieldCharValues.End }));
-
-            return new SdtBlock(
-                new SdtProperties(new SdtContentDocPartObject(
-                    new DocPartGallery { Val = "Table of Contents" },
-                    new DocPartUnique())),
-                new SdtContentBlock(title, field));
+            return new SdtBlock(TocProperties(), new SdtContentBlock(Title(pageBreakBeforeTitle), Field(settings)));
         }
+
+        private static SdtProperties TocProperties() => new(new SdtContentDocPartObject(
+            new DocPartGallery { Val = "Table of Contents" }, new DocPartUnique()));
+
+        private static Paragraph Title(bool newPage)
+        {
+            return new Paragraph(TitleProperties(newPage), DocxInlineRenderer.TextRun("目录", DocxRunStyle.For(TocTitleStyle)));
+        }
+
+        private static ParagraphProperties TitleProperties(bool newPage) => new() { PageBreakBefore = newPage ? new() : null,
+            Indentation = WordElements.NoFirstLine(), Justification = WordElements.Center() };
+
+        private static Paragraph Field(DocxStyleSettings settings) => new(WordElements.Field(" TOC \\o \"1-4\" \\h \\z \\u ", Placeholder(settings)));
+
+        private static Run Placeholder(DocxStyleSettings settings) => DocxInlineRenderer.TextRun(
+            "右键此处选择“更新域”可生成目录。", DocxRunStyle.For(settings.For(ContentCategory.Body)));
     }
 }

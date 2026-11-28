@@ -33,27 +33,18 @@ namespace PersonalTools.MarkdownToWord
         /// </summary>
         public static string BuildPreviewHtml(string markdown, string? baseDir)
         {
-            string body = Markdown.ToHtml(markdown ?? string.Empty, PreviewPipeline)
-                .Replace("&lt;", "<", StringComparison.Ordinal)
-                .Replace("&quot;", "\"", StringComparison.Ordinal)
-                .Replace("&gt;", ">", StringComparison.Ordinal);
-            string baseTag = BuildBaseTag(baseDir);
-
-            return PreviewTemplate
-                .Replace("%%BASE%%", baseTag, StringComparison.Ordinal)
-                .Replace("%%BODY%%", body, StringComparison.Ordinal);
+            return PreviewTemplate(BuildBaseTag(baseDir), Markdown.ToHtml(markdown ?? string.Empty, PreviewPipeline));
         }
 
-        // 预览 HTML 模板（%%BASE%%/%%BODY%% 为占位符，避免与 CSS 大括号冲突）
         // CSP：script-src 'none' 禁止任何脚本执行（含 javascript: 链接），default-src 'none' 默认全禁，
         // 仅放行预览所需的内联样式与本地/远程图片；与 DisableHtml() 互补防御 XSS / 本地文件外泄。
-        private const string PreviewTemplate = """
+        private static string PreviewTemplate(string baseTag, string body) => $$"""
             <!DOCTYPE html>
             <html lang="zh-CN">
             <head>
             <meta charset="utf-8">
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self' file: data: http: https:; font-src 'self' file:; object-src 'none'; form-action 'none';">
-            %%BASE%%
+            {{baseTag}}
             <style>
               body { font-family: "宋体", SimSun, serif; font-size: 16px; line-height: 1.7; margin: 24px; color: #222; }
               h1,h2,h3,h4,h5,h6 { font-family: "黑体", SimHei, sans-serif; line-height: 1.4; margin: 1.2em 0 .6em; }
@@ -69,28 +60,19 @@ namespace PersonalTools.MarkdownToWord
             </style>
             </head>
             <body>
-            %%BODY%%
+            {{body}}
             </body>
             </html>
             """;
 
         private static string BuildBaseTag(string? baseDir)
         {
-            if (string.IsNullOrEmpty(baseDir))
-            {
-                return string.Empty;
-            }
-
-            try
-            {
-                // 末尾补分隔符，确保 base 作为目录解析相对路径
-                string withSep = baseDir.EndsWith(Path.DirectorySeparatorChar) ? baseDir : baseDir + Path.DirectorySeparatorChar;
-                return $"<base href=\"{new Uri(withSep).AbsoluteUri}\">";
-            }
-            catch (UriFormatException)
-            {
-                return string.Empty;
-            }
+            return Uri.TryCreate(DirectoryUrl(baseDir), UriKind.Absolute, out Uri? uri) && uri.IsFile
+                ? $"<base href=\"{System.Net.WebUtility.HtmlEncode(uri.AbsoluteUri)}\">" : string.Empty;
         }
+
+        private static string? DirectoryUrl(string? path) =>
+            string.IsNullOrEmpty(path) ? null : WithSeparator(path);
+        private static string WithSeparator(string path) => Path.EndsInDirectorySeparator(path) ? path : path + Path.DirectorySeparatorChar;
     }
 }

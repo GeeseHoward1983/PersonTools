@@ -5,7 +5,7 @@ using DocumentFormat.OpenXml.Wordprocessing;
 namespace PersonalTools.MarkdownToWord.Docx
 {
     /// <summary>
-    /// 分节与页码：封面、目录、正文各为一节（下一页分节符，避免手动分页符造成的多余空白页，需求 4）。
+    /// 分节与页码：封面与目录共享前置节，正文单独成节（下一页分节符，避免手动分页符造成的多余空白页，需求 4）。
     /// 仅正文节带页脚页码且从 1 开始；封面/目录节无页脚，故不显示页码（需求 5）。
     /// </summary>
     internal static class DocxSectionBuilder
@@ -17,49 +17,38 @@ namespace PersonalTools.MarkdownToWord.Docx
         /// </summary>
         public static Paragraph BuildSectionBreak()
         {
-            SectionProperties sectPr = new(
-                new SectionType { Val = SectionMarkValues.NextPage },
-                BuildPageSize(),
-                BuildPageMargin());
-
-            ParagraphProperties pPr = new(
-                new SpacingBetweenLines { Line = "1", LineRule = LineSpacingRuleValues.Exact },
-                new ParagraphMarkRunProperties(
-                    new Vanish(),
-                    new FontSize { Val = "2" },
-                    new FontSizeComplexScript { Val = "2" }),
-                sectPr);
-            return new Paragraph(pPr);
+            return new Paragraph(new ParagraphProperties(BreakSpacing(), HiddenMark(), BuildFrontSection()));
         }
 
-        /// <summary>正文末尾节：下一页起、页码从 1 开始、居中页脚显示页码。</summary>
-        public static SectionProperties BuildBodySection(MainDocumentPart mainPart)
-        {
-            string footerId = AddPageNumberFooter(mainPart);
-            return new SectionProperties(
-                new FooterReference { Type = HeaderFooterValues.Default, Id = footerId },
-                new SectionType { Val = SectionMarkValues.NextPage },
-                BuildPageSize(),
-                BuildPageMargin(),
-                new PageNumberType { Start = 1 });
-        }
+        internal static SectionProperties BuildFrontSection() => new(NextPage(), BuildPageSize(), BuildPageMargin());
+        private static SectionType NextPage() => new() { Val = SectionMarkValues.NextPage };
+        private static SpacingBetweenLines BreakSpacing() => new() { Line = "1", LineRule = LineSpacingRuleValues.Exact };
+        private static ParagraphMarkRunProperties HiddenMark() => new(new Vanish(), new FontSize { Val = "2" }, new FontSizeComplexScript { Val = "2" });
+
+        public static SectionProperties BuildBodySection(MainDocumentPart mainPart) => new(
+            FooterReference(mainPart), NextPage(), BuildPageSize(), BuildPageMargin(), new PageNumberType { Start = 1 });
+
+        private static FooterReference FooterReference(MainDocumentPart part) => new() { Type = HeaderFooterValues.Default, Id = AddPageNumberFooter(part) };
 
         private static string AddPageNumberFooter(MainDocumentPart mainPart)
         {
-            FooterPart footerPart = mainPart.AddNewPart<FooterPart>();
-
-            Paragraph paragraph = new(new ParagraphProperties(
-                new Indentation { FirstLine = "0", FirstLineChars = 0 }, // 重置首行缩进防页脚页码右移失中
-                new Justification { Val = JustificationValues.Center }));
-            paragraph.AppendChild(new Run(new FieldChar { FieldCharType = FieldCharValues.Begin }));
-            paragraph.AppendChild(new Run(new FieldCode(" PAGE ") { Space = SpaceProcessingModeValues.Preserve }));
-            paragraph.AppendChild(new Run(new FieldChar { FieldCharType = FieldCharValues.Separate }));
-            paragraph.AppendChild(new Run(new Text("1")));
-            paragraph.AppendChild(new Run(new FieldChar { FieldCharType = FieldCharValues.End }));
-
-            footerPart.Footer = new Footer(paragraph);
-            return mainPart.GetIdOfPart(footerPart);
+            return mainPart.GetIdOfPart(AddFooter(mainPart));
         }
+
+        private static FooterPart AddFooter(MainDocumentPart part)
+        {
+            return SetPageNumber(part.AddNewPart<FooterPart>());
+        }
+
+        private static FooterPart SetPageNumber(FooterPart part)
+        {
+            part.Footer = PageFooter();
+            return part;
+        }
+
+        private static Footer PageFooter() => new(PageNumber());
+        private static Paragraph PageNumber() => new(WordElements.Field(" PAGE ", new Run(new Text("1"))).Prepend<OpenXmlElement>(
+            new ParagraphProperties(WordElements.NoFirstLine(), WordElements.Center())));
 
         // A4 页面 + 1 英寸页边距，各节共用
         private static PageSize BuildPageSize() => new() { Width = 11906U, Height = 16838U };

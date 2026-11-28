@@ -19,33 +19,28 @@ namespace PersonalTools.MarkdownToWord.Docx
 
         public static void Build(NumberingDefinitionsPart part)
         {
-            AbstractNum abstractNum = new(
-                new MultiLevelType { Val = MultiLevelValues.Multilevel },
-                MakeLevel(0),
-                MakeLevel(1),
-                MakeLevel(2),
-                MakeLevel(3))
-            {
-                AbstractNumberId = OoxmlIds.HeadingAbstractNumId,
-            };
-
-            NumberingInstance numbering = new(
-                new AbstractNumId { Val = OoxmlIds.HeadingAbstractNumId })
-            {
-                NumberID = OoxmlIds.HeadingNumId,
-            };
-
-            part.Numbering = new Numbering(abstractNum, numbering);
+            part.Numbering = new Numbering(HeadingLevels(), HeadingInstance());
         }
+
+        private static AbstractNum HeadingLevels() => new(new MultiLevelType { Val = MultiLevelValues.Multilevel },
+            MakeLevel(0), MakeLevel(1), MakeLevel(2), MakeLevel(3)) { AbstractNumberId = OoxmlIds.HeadingAbstractNumId };
+
+        private static NumberingInstance HeadingInstance() => new(new AbstractNumId { Val = OoxmlIds.HeadingAbstractNumId }) { NumberID = OoxmlIds.HeadingNumId };
+
+        private static ParagraphStyleIdInLevel LevelStyle(int index) => new() { Val = OoxmlIds.HeadingStyleId(index + 1) };
+
+        private static LevelText NumberText(int index) => new() { Val = LevelTexts[index] };
+
+        private static LevelJustification LeftAligned() => new() { Val = LevelJustificationValues.Left };
 
         // 子元素顺序遵循 CT_Lvl：start → numFmt → pStyle → suff → lvlText → lvlJc
         private static Level MakeLevel(int ilvl) => new(
             new StartNumberingValue { Val = 1 },
             new NumberingFormat { Val = NumberFormatValues.Decimal },
-            new ParagraphStyleIdInLevel { Val = OoxmlIds.HeadingStyleId(ilvl + 1) },
+            LevelStyle(ilvl),
             new LevelSuffix { Val = LevelSuffixValues.Space }, // 编号后用空格而非制表位
-            new LevelText { Val = LevelTexts[ilvl] },
-            new LevelJustification { Val = LevelJustificationValues.Left })
+            NumberText(ilvl),
+            LeftAligned())
         {
             LevelIndex = ilvl,
         };

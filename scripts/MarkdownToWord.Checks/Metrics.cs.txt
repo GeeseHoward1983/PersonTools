@@ -1,0 +1,54 @@
+using System.IO;
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.CodeMetrics;
+
+const int threshold = 85;
+using var json = JsonDocument.Parse(File.ReadAllText(args[0]));
+var data = json.RootElement;
+var defines = data.GetProperty("Properties").GetProperty("DefineConstants").GetString()!.Split(';');
+var options = new CSharpParseOptions(LanguageVersion.Preview, preprocessorSymbols: defines);
+var root = Path.GetFullPath(args[1]) + Path.DirectorySeparatorChar;
+bool InScope(string path) => path.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+IEnumerable<string> Files(string group) => data.GetProperty("Items").GetProperty(group).EnumerateArray()
+    .Select(item => item.GetProperty("FullPath").GetString()!).Distinct(StringComparer.OrdinalIgnoreCase);
+
+var trees = Files("Compile").Where(p => InScope(p) || p.EndsWith("GlobalUsings.g.cs") || Path.GetFileName(p) == "AppLogger.cs")
+    .Select(p => CSharpSyntaxTree.ParseText(File.ReadAllText(p), options, p)).ToArray();
+var references = Files("ReferencePath").Select(p => MetadataReference.CreateFromFile(p));
+var original = CSharpCompilation.Create("MarkdownMetrics", trees, references,
+    new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+var generatorPath = Files("Analyzer").Single(p => Path.GetFileName(p) == "System.Text.RegularExpressions.Generator.dll");
+var generator = Assembly.LoadFrom(generatorPath).GetType("System.Text.RegularExpressions.Generator.RegexGenerator", throwOnError: true)!;
+var driver = CSharpGeneratorDriver.Create([((IIncrementalGenerator)Activator.CreateInstance(generator)!).AsSourceGenerator()], parseOptions: options);
+driver.RunGeneratorsAndUpdateCompilation(original, out var compilation, out var diagnostics);
+var errors = diagnostics.Concat(compilation.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+if (errors.Length != 0) throw new InvalidOperationException(string.Join(Environment.NewLine, errors.AsEnumerable()));
+
+var context = new CodeMetricsAnalysisContext(compilation, CancellationToken.None);
+var report = new Dictionary<ISymbol, MemberMetric>(SymbolEqualityComparer.Default);
+foreach (var tree in trees.Where(t => InScope(t.FilePath)))
+{
+    var model = compilation.GetSemanticModel(tree);
+    foreach (var declaration in tree.GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+    {
+        var type = model.GetDeclaredSymbol(declaration)!;
+        var metrics = await CodeAnalysisMetricData.ComputeAsync(type, context);
+        foreach (var m in Descendants(metrics).Where(m => m.Symbol is IMethodSymbol or IPropertySymbol or IEventSymbol))
+            report[m.Symbol] = new(m.Symbol.ToDisplayString(), Path.GetRelativePath(root, tree.FilePath), m.MaintainabilityIndex);
+    }
+}
+var members = report.Values.OrderBy(m => m.Name, StringComparer.Ordinal).ToArray();
+if (members.Length == 0) throw new InvalidOperationException("No MarkdownToWord members found.");
+File.WriteAllText(args[2], JsonSerializer.Serialize(members, new JsonSerializerOptions { WriteIndented = true }));
+var failed = members.Where(m => m.MI < threshold).ToArray();
+foreach (var m in failed) Console.WriteLine($"{m.File}: {m.Name}: MI={m.MI}");
+Console.WriteLine($"Members={members.Length}, min={members.Min(m => m.MI)}, below {threshold}={failed.Length}");
+Regression.Run();
+return failed.Length == 0 ? 0 : 1;
+
+static IEnumerable<CodeAnalysisMetricData> Descendants(CodeAnalysisMetricData m) => m.Children.SelectMany(c => Descendants(c).Prepend(c));
+internal sealed record MemberMetric(string Name, string File, int MI);

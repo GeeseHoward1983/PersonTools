@@ -1,0 +1,237 @@
+using System.IO;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Validation;
+using DocumentFormat.OpenXml.Wordprocessing;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
+using PersonalTools.MarkdownToWord;
+using PersonalTools.MarkdownToWord.Docx;
+using PersonalTools.MarkdownToWord.Models;
+
+internal static class Regression
+{
+    internal static void Run()
+    {
+        var root = Directory.CreateTempSubdirectory("MarkdownExport-");
+        try
+        {
+            CheckPreview(root.FullName);
+            Convert(root.FullName);
+            EmptyAndAtomic(root.FullName);
+            GridAndInlines(root.FullName);
+            CheckExportEdgeCases(root.FullName);
+            CheckSettings(root.FullName);
+        }
+        finally { root.Delete(true); }
+        Console.WriteLine("PASS: preview; DOCX content and schema (tabs, section boundaries, image fallback, table merges); reusable AST; settings; atomic publication.");
+    }
+
+    private static void Require(bool ok, string message) { if (!ok) throw new InvalidOperationException(message); }
+
+    private static void CheckPreview(string dir)
+    {
+        var html = MarkdownService.BuildPreviewHtml("`<sample>`\n\n<custom>text</custom>\n\n**bold**", dir);
+        Require(html.Contains("<code>&lt;sample&gt;</code>") && !html.Contains("<custom>"), "Preview reinterpreted escaped source as markup.");
+        Require(html.Contains("<strong>bold</strong>") && html.Contains("<base href=\"file:"), "Expected formatting/base URL.");
+    }
+
+    private static void Convert(string dir)
+    {
+        const string markdown = """
+            # 1. Cover
+
+            ## 1. First
+
+            [first](https://example.org) and [again](https://example.org), `code`, &copy; and 😀.
+
+            > quotation
+
+            3. three
+            1. four
+
+            | left | right |
+            | :--- | ----: |
+            | a    | b     |
+
+            ![A &amp; B](pixel.bin)
+
+            ![again](pixel.bin)
+
+            ![outside](../pixel.bin)
+
+            ### Second
+
+            ```text
+            1
+            2
+            ```
+
+            ## Third
+            """;
+        var asset = ConvertPng();
+        var docs = Directory.CreateDirectory(Path.Combine(dir, "docs")).FullName;
+        File.WriteAllBytes(Path.Combine(dir,"pixel.bin"),asset);
+        File.WriteAllBytes(Path.Combine(docs,"pixel.bin"),asset);
+        var ast = MarkdownService.Parse(markdown);
+        var settings = DocxStyleSettings.CreateDefault();
+        var path = Path.Combine(dir, "export.docx");
+        var title = (LiteralInline)((HeadingBlock)ast[0]).Inline!.FirstChild!;
+        DocxWriter.Write(ast, settings, path, docs);
+        Require(title.Content.ToString() == "1. Cover", "Export modified its input AST.");
+        using var package = WordprocessingDocument.Open(path, false);
+        Validate(package);
+        var main = package.MainDocumentPart!;
+        var body = main.Document!.Body!;
+        var texts = body.Descendants<Paragraph>().Select(p => string.Concat(p.Descendants<Text>().Select(t => t.Text))).ToArray();
+        foreach (var expected in new[]{"Cover","First","3. three","4. four","表 1","图 1 A & B","图 2 again","[图片未嵌入: ../pixel.bin]"})
+            Require(texts.Contains(expected), "Missing paragraph: " + expected + " in " + string.Join('|',texts));
+        Require(main.ImageParts.Count()==2 && main.HyperlinkRelationships.Count()==1,"Image or hyperlink relationship mismatch.");
+        Require(body.Elements<Paragraph>().Count(p => p.ParagraphProperties?.KeepNext != null && p.Descendants<Drawing>().Any()) == 2,
+            "Embedded figures should keep their captions with them.");
+        Require(body.Descendants<PageBreakBefore>().Count()==2 && body.Descendants<SectionProperties>().Count()==2,"Cover/TOC/chapter pagination.");
+        Require(body.Descendants<Table>().Single().Elements<TableRow>().Count()==2 && body.Descendants<TableCell>().Last().Descendants<Justification>().Single().Val!.Value==JustificationValues.Right,"Table geometry/alignment.");
+    }
+
+    private static byte[] ConvertPng() => System.Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII=");
+
+    private static void Validate(WordprocessingDocument doc)
+    {
+        var errors = new OpenXmlValidator().Validate(doc).Select(e => $"{e.Path?.XPath} {e.Description}").ToArray();
+        Require(errors.Length==0, string.Join(Environment.NewLine,errors));
+    }
+
+    private static void EmptyAndAtomic(string dir)
+    {
+        var settings=DocxStyleSettings.CreateDefault(); settings.GenerateToc=false;
+        var path=Path.Combine(dir,"empty.docx");
+        DocxWriter.Write(MarkdownService.Parse(""),settings,path,null);
+        using(var doc=WordprocessingDocument.Open(path,false)) {
+            Validate(doc); Require(doc.MainDocumentPart!.Document!.Body!.Elements<Paragraph>().Count()==1,"Empty document fallback.");
+        }
+        var original=File.ReadAllBytes(path); var files=Directory.GetFiles(dir).Order().ToArray();
+        try { AtomicOutput.Write(path, temp=> { File.WriteAllText(temp,"partial"); throw new IOException("interrupted"); }); }
+        catch(IOException e) when(e.Message=="interrupted") { }
+        Require(File.ReadAllBytes(path).SequenceEqual(original) && Directory.GetFiles(dir).Order().SequenceEqual(files),"Failed export damaged original or leaked a file.");
+    }
+
+    private static void GridAndInlines(string directory)
+    {
+        var ast = MarkdownService.Parse("Intro\n\n# 2024 report\n\n## 1.2. Details\n\nText [^x]\n\n[^x]: Note\n\n- [x] done");
+        var table = new Markdig.Extensions.Tables.Table();
+        var top = new Markdig.Extensions.Tables.TableRow { IsHeader = true };
+        top.Add(new Markdig.Extensions.Tables.TableCell { ColumnSpan = 2, RowSpan = 2 });
+        top.Add(new Markdig.Extensions.Tables.TableCell());
+        table.Add(top); var second = new Markdig.Extensions.Tables.TableRow(); second.Add(new Markdig.Extensions.Tables.TableCell()); table.Add(second);
+        ast.Add(table);
+        var settings = DocxStyleSettings.CreateDefault(); settings.GenerateToc = false;
+        var path = Path.Combine(directory, "grid.docx"); DocxWriter.Write(ast, settings, path, directory);
+        using var doc = WordprocessingDocument.Open(path, false); Validate(doc);
+        var body = doc.MainDocumentPart!.Document!.Body!;
+        var grid = body.Descendants<Table>().Single(); var rows = grid.Elements<TableRow>().ToArray();
+        Require(grid.GetFirstChild<TableGrid>()!.Elements<GridColumn>().Count() == 3, "Lost grid span.");
+        Require(rows.All(r => r.Elements<TableCell>().Count() == 2 && r.Descendants<GridSpan>().Single().Val!.Value == 2), "Lost merged column width.");
+        Require(rows[0].Descendants<VerticalMerge>().Single().Val!.Value == MergedCellValues.Restart && rows[1].Descendants<VerticalMerge>().Single().Val!.Value == MergedCellValues.Continue, "Lost vertical merge.");
+        var p = body.Elements<Paragraph>().ToArray();
+        Require(p.Any(x => x.InnerText == "2024 report" && x.ParagraphProperties?.ParagraphStyleId?.Val == "Heading1") &&
+                p.Any(x => x.InnerText == "Details" && x.ParagraphProperties?.ParagraphStyleId?.Val == "Heading2"), "No-cover heading mapping incorrect.");
+        Require(p.Any(x => x.InnerText.Contains("1. Note")) && p.Any(x => x.InnerText.Contains("☑ ")), "Lost footnote or task marker.");
+        var clean = DocxInlineRenderer.TextRun("a\u001b😀\ud800\uffffb", DocxRunStyle.For(settings.For(ContentCategory.Body)));
+        Require(clean.InnerText == "a😀b", "XML sanitization changed valid Unicode or left illegal characters.");
+    }
+
+    private static void CheckExportEdgeCases(string directory)
+    {
+        CheckCodeTabs(directory);
+        CheckCoverWithoutBody(directory);
+        CheckContentsWithoutBody(directory);
+        CheckMissingFigure(directory);
+        CheckParsedGrid(directory);
+    }
+
+    private static void CheckCodeTabs(string directory)
+    {
+        using var doc = ExportFixture(directory, "code-tabs", "```text\n\tfirst\tsecond\nthird\t\n```");
+        var body = doc.MainDocumentPart!.Document!.Body!;
+        var content = body.Descendants().Where(e => e is Text or TabChar or Break).Select(e => e switch
+        {
+            Text text => text.Text,
+            TabChar => "\t",
+            _ => "\n",
+        });
+        Require(content.SequenceEqual(["\t", "first", "\t", "second", "\n", "third", "\t"]),
+            "Code should preserve the positions of tabs and line breaks as Word elements.");
+    }
+
+    private static void CheckCoverWithoutBody(string directory)
+    {
+        using var doc = ExportFixture(directory, "cover-only", "# Cover\n\n<div>HTML is skipped.</div>");
+        var part = doc.MainDocumentPart!;
+        var body = part.Document!.Body!;
+        Require(body.InnerText == "Cover" && body.Descendants<SectionProperties>().Count() == 1 && !part.FooterParts.Any(),
+            "Cover with no renderable body should not start a new page with a numbered footer.");
+    }
+
+    private static void CheckContentsWithoutBody(string directory)
+    {
+        using var doc = ExportFixture(directory, "contents-only", "<!-- Nothing to render. -->", generateToc: true);
+        var part = doc.MainDocumentPart!;
+        var body = part.Document!.Body!;
+        Require(body.Descendants<FieldCode>().Any(field => field.Text.Contains("TOC", StringComparison.Ordinal)),
+            "The configured table of contents was lost when there was no body.");
+        Require(body.Descendants<SectionProperties>().Count() == 1 && !part.FooterParts.Any(),
+            "A TOC without a renderable body should not add an empty numbered section.");
+    }
+
+    private static void CheckMissingFigure(string directory)
+    {
+        using var doc = ExportFixture(directory, "missing-figure", "![Missing](does-not-exist.png)\n\nA normal paragraph.");
+        var body = doc.MainDocumentPart!.Document!.Body!;
+        var placeholder = body.Elements<Paragraph>().First();
+        Require(placeholder.InnerText == "[图片未嵌入: does-not-exist.png]" && placeholder.ParagraphProperties?.KeepNext == null,
+            "A missing figure has no caption and should not keep the next paragraph with it.");
+    }
+
+    private static void CheckParsedGrid(string directory)
+    {
+        const string markdown = """
+            +-----+-----+-----+
+            | A   | B   | C   |
+            +-----+     +-----+
+            | D   |     | E   |
+            +-----+-----+-----+
+            """;
+        using var doc = ExportFixture(directory, "parsed-grid", markdown);
+        var rows = doc.MainDocumentPart!.Document!.Body!.Descendants<TableRow>().ToArray();
+        Require(rows.Length == 2 && rows[1].Elements<TableCell>().Select(c => c.InnerText).SequenceEqual(["D", "", "E"]),
+            "A parsed grid table misplaced cells around a vertical merge.");
+        Require(rows[1].Descendants<VerticalMerge>().Single().Val!.Value == MergedCellValues.Continue,
+            "A parsed grid table lost the merge continuation.");
+    }
+
+    private static WordprocessingDocument ExportFixture(string directory, string name, string markdown, bool generateToc = false)
+    {
+        var settings = DocxStyleSettings.CreateDefault();
+        settings.GenerateToc = generateToc;
+        var path = Path.Combine(directory, name + ".docx");
+        DocxWriter.Write(MarkdownService.Parse(markdown), settings, path, directory);
+        using (var doc = WordprocessingDocument.Open(path, false)) Validate(doc);
+        return WordprocessingDocument.Open(path, false);
+    }
+
+    private static void CheckSettings(string dir)
+    {
+        var settings=DocxStyleSettings.CreateDefault(); var snap=settings.Snapshot(); settings.ForHeading(1).Bold=false;
+        Require(snap.ForHeading(1).Bold && snap.Rows.Count==6,"Snapshot shared mutable rows.");
+        var store = new DocxStyleSettingsStore(dir);
+        var current = Path.Combine(dir, "md2word-style.v2.json");
+        File.WriteAllText(Path.Combine(dir, "md2word-style.json"), """{"GenerateToc":false,"Rows":{"Heading1":{"WesternFont":"Arial"},"Body":null}}""");
+        var restored = store.Read();
+        Require(File.Exists(current) && !restored.GenerateToc && restored.ForHeading(1).Bold && restored.ForHeading(1).WesternFont == "Arial", "Partial legacy JSON lost fields or did not migrate.");
+        restored.ForHeading(1).Bold = false; store.Write(restored);
+        Require(!store.Read().ForHeading(1).Bold, "Explicit false not persisted.");
+        File.WriteAllText(current, """{"Rows":null}""");
+        Require(store.Read().Rows.Count == 6, "Null rows not handled.");
+        File.WriteAllText(current, "not JSON");
+        Require(store.Read().GenerateToc && store.Read().ForHeading(1).Bold, "Invalid JSON did not return clean defaults.");
+    }
+}

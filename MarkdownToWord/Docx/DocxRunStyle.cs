@@ -19,6 +19,9 @@ namespace PersonalTools.MarkdownToWord.Docx
         public bool Inserted { get; init; }    // EmphasisExtras: ++插入++（以下划线表示）
         public bool Highlight { get; init; }   // EmphasisExtras: ==高亮==
 
+        internal bool IsBold => Bold || Base.Bold;
+        internal bool IsUnderlined => Base.Underline || Hyperlink || Inserted;
+
         public static DocxRunStyle For(ContentStyleRow row) => new() { Base = row };
 
         public DocxRunStyle AsBold() => this with { Bold = true };
