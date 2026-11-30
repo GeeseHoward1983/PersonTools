@@ -1,99 +1,47 @@
+using PersonalTools.Utils;
 using System.IO;
 
 namespace PersonalTools.PEAnalyzer.Parsers
 {
-    /// <summary>
-    /// 依赖 DLL 名称 → 完整路径解析：依次在文件所在目录、System32/SysWOW64、Windows 目录、PATH 中查找。
-    /// 按目标 PE 位数优先匹配的系统目录（32位优先 SysWOW64，64位优先 System32）。找不到返回 null。
-    /// </summary>
+    /// <summary>为依赖树查找本机候选文件，不模拟 Windows 加载器，也不加载 DLL。</summary>
     internal static class DependencyResolver
     {
-        // PATH 在应用生命周期内基本不变：解析一次并缓存，避免每次依赖解析回退到 PATH 时都重新读取并 split
-        private static readonly string[] PathDirectories = ParsePathDirectories();
+        private static readonly string[] PathDirectories = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        private static string[] ParsePathDirectories()
+        public static string? Resolve(string dllName, string? baseDir, bool? targetIs64Bit)
+            => PathSafety.IsBareFileName(dllName) ? FindCandidate(dllName, SearchDirectories(baseDir, targetIs64Bit)) : null;
+
+        private static string? FindCandidate(string dllName, IEnumerable<string?> directories)
+            => directories.OfType<string>().Select(dir => ResolveCandidate(dir, dllName)).FirstOrDefault(File.Exists);
+
+        private static string? ResolveCandidate(string directory, string dllName)
         {
-            string? pathEnv = Environment.GetEnvironmentVariable("PATH");
-            return string.IsNullOrEmpty(pathEnv)
-                ? []
-                : pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            try { return string.IsNullOrEmpty(directory) ? null : Path.GetFullPath(Path.Combine(directory, dllName)); }
+            catch (Exception ex) when (IsPathError(ex)) { return null; }
         }
 
-        /// <param name="targetIs64Bit">目标 PE 位数：true=64位优先 System32；false=32位优先 SysWOW64；null=未知，按 System32 优先。</param>
-        public static string? Resolve(string dllName, string? baseDir, bool? targetIs64Bit = null)
-        {
-            if (string.IsNullOrWhiteSpace(dllName))
-            {
-                return null;
-            }
+        private static bool IsPathError(Exception ex)
+            => ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException;
 
-            // 安全：dllName 取自被分析(可能恶意)PE 的导入表，必须为纯文件名。
-            // 含目录分隔符/..、绝对路径或 UNC 时，Path.Combine 会跳出预期搜索目录，
-            // 造成任意路径探测/打开，UNC 还会触发出站 SMB 泄露 NTLM 凭据，故一律拒绝。
-            // 判定统一走 PathSafety.IsBareFileName（与 PEImportParser 同一防线）。
-            if (!PersonalTools.Utils.PathSafety.IsBareFileName(dllName))
-            {
-                return null;
-            }
+        private static IEnumerable<string?> SearchDirectories(string? baseDir, bool? targetIs64Bit)
+            => SystemDirectories(Environment.GetFolderPath(Environment.SpecialFolder.Windows), targetIs64Bit)
+                .Prepend(baseDir).Concat(PathDirectories);
 
-            foreach (string? dir in EnumerateSearchDirs(baseDir, targetIs64Bit))
-            {
-                if (string.IsNullOrEmpty(dir))
-                {
-                    continue;
-                }
+        private static IEnumerable<string?> SystemDirectories(string windows, bool? targetIs64Bit)
+            => OrderedSystemDirectories(NativeSystemDirectory(windows),
+                WindowsDirectory(windows, "SysWOW64"), targetIs64Bit).Concat([WindowsDirectory(windows, "System"), windows]);
 
-                try
-                {
-                    string candidate = Path.Combine(dir, dllName);
-                    if (File.Exists(candidate))
-                    {
-                        return Path.GetFullPath(candidate);
-                    }
-                }
-                catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException)
-                {
-                    // dllName 含非法路径字符（ArgumentException）；或 Path.GetFullPath 因路径过长
-                    // （PathTooLongException 派生自 IOException）、格式不受支持（NotSupportedException）、
-                    // 权限不足（SecurityException）抛错——均源自本机环境而非畸形输入，跳过该候选继续下一个目录
-                    continue;
-                }
-            }
+        private static string NativeSystemDirectory(string windows)
+            => WindowsDirectory(windows, NativeSystemDirectoryName()) ?? Environment.SystemDirectory;
 
-            return null;
-        }
+        private static string NativeSystemDirectoryName()
+            => Environment.Is64BitOperatingSystem && !Environment.Is64BitProcess ? "Sysnative" : "System32";
 
-        private static IEnumerable<string?> EnumerateSearchDirs(string? baseDir, bool? targetIs64Bit)
-        {
-            yield return baseDir;                            // 与被分析文件同目录（应用目录，最高优先）
+        private static string? WindowsDirectory(string windows, string name)
+            => string.IsNullOrEmpty(windows) ? null : Path.Combine(windows, name);
 
-            string system32 = Environment.SystemDirectory;  // 本进程为64位 → 真实 System32（64位系统 DLL）
-            string windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-            string? sysWow64 = string.IsNullOrEmpty(windir) ? null : Path.Combine(windir, "SysWOW64"); // 32位系统 DLL
-
-            // 按目标位数决定 System32 / SysWOW64 的优先顺序
-            if (targetIs64Bit == false)
-            {
-                yield return sysWow64;   // 32位目标优先 SysWOW64
-                yield return system32;
-            }
-            else
-            {
-                yield return system32;   // 64位/未知优先 System32
-                yield return sysWow64;
-            }
-
-            if (!string.IsNullOrEmpty(windir))
-            {
-                yield return Path.Combine(windir, "System"); // 16位系统目录（历史遗留）
-                yield return windir;                         // Windows 目录
-            }
-
-            // PATH 环境变量中的各目录（与 Windows 默认 DLL 搜索顺序一致，置于最后）
-            foreach (string dir in PathDirectories)
-            {
-                yield return dir;
-            }
-        }
+        private static string?[] OrderedSystemDirectories(string system32, string? sysWow64, bool? targetIs64Bit)
+            => targetIs64Bit == false ? [sysWow64, system32] : [system32, sysWow64];
     }
 }

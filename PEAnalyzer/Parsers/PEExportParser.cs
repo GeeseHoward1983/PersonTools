@@ -1,176 +1,66 @@
 using PersonalTools.PEAnalyzer.Models;
 using System.IO;
-using System.Runtime.InteropServices;
 
 namespace PersonalTools.PEAnalyzer.Parsers
 {
-    /// <summary>
-    /// PE文件导出表解析器
-    /// 专门负责解析PE文件的导出表信息
-    /// </summary>
     internal static class PEExportParser
     {
-        /// <summary>
-        /// 解析导出表
-        /// </summary>
-        /// <param name="fs">文件流</param>
-        /// <param name="reader">二进制读取器</param>
-        /// <param name="peInfo">PE文件信息</param>
-        internal static void ParseExportTable(FileStream fs, BinaryReader reader, PEInfo peInfo)
+        internal static void ParseExportTable(FileStream fs, BinaryReader reader, PEInfo info)
+            => info.ExportFunctions.AddRange(new ExportTableReader(new PEImageReader(reader, info)).ReadExports());
+
+        private sealed class ExportTableReader(PEImageReader image)
         {
-            try
-            {
-                // 导出表在数据目录的第1项 (IMAGE_DIRECTORY_ENTRY_EXPORT)
-                if (peInfo.OptionalHeader.DataDirectory.Length > PEConstants.DirectoryExport &&
-                    peInfo.OptionalHeader.DataDirectory[PEConstants.DirectoryExport].VirtualAddress != 0)
-                {
-                    uint exportRVA = peInfo.OptionalHeader.DataDirectory[PEConstants.DirectoryExport].VirtualAddress;
-                    uint exportSize = peInfo.OptionalHeader.DataDirectory[PEConstants.DirectoryExport].Size;
-                    long exportOffset = PEParserUtils.RvaToOffset(exportRVA, peInfo.SectionHeaders, PEConstants.ExportDirectorySize);
+            internal IEnumerable<ExportFunctionInfo> ReadExports()
+                => ReadExports(image.Directory(PEConstants.DirectoryExport));
 
-                    if (exportOffset != -1 && exportOffset < fs.Length)
-                    {
-                        fs.Position = exportOffset;
+            private IEnumerable<ExportFunctionInfo> ReadExports(IMAGE_DATA_DIRECTORY directory)
+                => image.MapDirectory(directory).GetOffset(PEConstants.ExportDirectorySize) is >= 0 and var offset
+                    ? ReadExports(image.ReadStruct<IMAGE_EXPORT_DIRECTORY>(offset), directory) : [];
 
-                        if (fs.Position + PEConstants.ExportDirectorySize > fs.Length)
-                        {
-                            return;
-                        }
+            private IEnumerable<ExportFunctionInfo> ReadExports(IMAGE_EXPORT_DIRECTORY table, IMAGE_DATA_DIRECTORY directory)
+                => ReadAddresses(table).Index().Where(entry => entry.Item != 0)
+                    .SelectMany(WithNames(ReadNames(table), table.Base, directory));
 
-                        IMAGE_EXPORT_DIRECTORY exportDir = new()
-                        {
-                            Characteristics = reader.ReadUInt32(),
-                            TimeDateStamp = reader.ReadUInt32(),
-                            MajorVersion = reader.ReadUInt16(),
-                            MinorVersion = reader.ReadUInt16(),
-                            Name = reader.ReadUInt32(),
-                            Base = reader.ReadUInt32(),
-                            NumberOfFunctions = reader.ReadUInt32(),
-                            NumberOfNames = reader.ReadUInt32(),
-                            AddressOfFunctions = reader.ReadUInt32(),
-                            AddressOfNames = reader.ReadUInt32(),
-                            AddressOfNameOrdinals = reader.ReadUInt32()
-                        };
+            private Func<(int Index, uint Item), IEnumerable<ExportFunctionInfo>> WithNames(ILookup<ushort, string> names, uint baseOrdinal, IMAGE_DATA_DIRECTORY directory)
+                => entry => BuildExports(entry.Item, (long)baseOrdinal + entry.Index, names[(ushort)entry.Index], directory);
 
-                        List<uint> functionAddresses = ReadUIntListAtRva<uint>(fs, reader, peInfo.SectionHeaders, exportDir.AddressOfFunctions, exportDir.NumberOfFunctions);
-                        List<uint> functionNameRVAs = ReadUIntListAtRva<uint>(fs, reader, peInfo.SectionHeaders, exportDir.AddressOfNames, exportDir.NumberOfNames);
-                        List<ushort> nameOrdinals = ReadUIntListAtRva<ushort>(fs, reader, peInfo.SectionHeaders, exportDir.AddressOfNameOrdinals, exportDir.NumberOfNames);
-                        Dictionary<int, string> functionNames = BuildExportFunctionNameMap(fs, reader, peInfo.SectionHeaders, functionNameRVAs, nameOrdinals);
+            private uint[] ReadAddresses(IMAGE_EXPORT_DIRECTORY table)
+                => ReadTable<uint>(table.AddressOfFunctions, table.NumberOfFunctions);
 
-                        for (int i = 0; i < functionAddresses.Count; i++)
-                        {
-                            // EAT 中 RVA==0 是未分配序号的空槽（序号空洞），并非真实导出；
-                            // 跳过以免在导出列表产生「Ordinal_N, RVA 0x00000000」幻影项
-                            if (functionAddresses[i] == 0)
-                            {
-                                continue;
-                            }
+            private ILookup<ushort, string> ReadNames(IMAGE_EXPORT_DIRECTORY table)
+                => CreateNameLookup(ReadNameAddresses(table).Zip(ReadOrdinals(table)).Select(ReadNamedOrdinal));
 
-                            peInfo.ExportFunctions.Add(BuildExportFunction(
-                                fs, reader, peInfo.SectionHeaders, i, functionAddresses[i],
-                                exportDir.Base, functionNames, exportRVA, exportSize));
-                        }
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
-            {
-                // 忽略导出表解析错误
-                Utils.AppLogger.Log($"导出表解析错误: {ex.Message}");
-            }
-        }
+            private (ushort Ordinal, string Name) ReadNamedOrdinal((uint First, ushort Second) pair)
+                => (pair.Second, image.ReadName(pair.First));
 
-        // 构造单个导出函数项（含序号、名称、转发目标）
-        private static ExportFunctionInfo BuildExportFunction(FileStream fs, BinaryReader reader, List<IMAGE_SECTION_HEADER> sections, int i, uint functionRVA, uint baseOrdinal, Dictionary<int, string> functionNames, uint exportRVA, uint exportSize)
-        {
-            // baseOrdinal 取自不可信导出目录，i+baseOrdinal 用 long 计算避免回绕；
-            // 序号超出 int 范围时夹到 int.MaxValue，防止 (int) 强转得到负序号
-            long ordinal = (long)i + baseOrdinal;
-            ExportFunctionInfo exportFunc = new()
-            {
-                Ordinal = ordinal > int.MaxValue ? int.MaxValue : (int)ordinal,
-                RVA = functionRVA
-            };
+            private static ILookup<ushort, string> CreateNameLookup(IEnumerable<(ushort Ordinal, string Name)> entries)
+                => entries.Where(HasName).ToLookup(entry => entry.Ordinal, entry => entry.Name);
 
-            // 名称来自导出名称表，而非函数 RVA 指向的代码字节。
-            exportFunc.Name = functionNames.TryGetValue(i, out string? name)
-                ? name
-                : $"Ordinal_{exportFunc.Ordinal}";
+            private static bool HasName((ushort Ordinal, string Name) entry) => entry.Name.Length != 0;
 
-            // 仅位于导出目录范围内的 EAT 项才是转发字符串；普通函数 RVA 必须保留上述名称。
-            // 使用 long 计算目录结尾，避免 RVA + Size 在 uint 上溢出。
-            if (functionRVA >= exportRVA && (long)functionRVA < (long)exportRVA + exportSize)
-            {
-                string forwarder = ReadForwarderString(fs, reader, sections, functionRVA);
-                if (!string.IsNullOrEmpty(forwarder))
-                {
-                    exportFunc.Name += $" (forwarded -> {forwarder})";
-                }
-            }
+            private uint[] ReadNameAddresses(IMAGE_EXPORT_DIRECTORY table)
+                => ReadTable<uint>(table.AddressOfNames, table.NumberOfNames);
 
-            return exportFunc;
-        }
+            private ushort[] ReadOrdinals(IMAGE_EXPORT_DIRECTORY table)
+                => ReadTable<ushort>(table.AddressOfNameOrdinals, table.NumberOfNames);
 
-        static T ReaderUInt<T>(BinaryReader reader)
-        {
-            return Marshal.SizeOf<T>() switch
-            {
-                2 => (T)(object)reader.ReadUInt16(),
-                4 => (T)(object)reader.ReadUInt32(),
-                _ => throw new NotSupportedException($"Unsupported type size: {Marshal.SizeOf<T>()}")
-            };
-        }
+            private T[] ReadTable<T>(uint rva, uint count) where T : unmanaged
+                => image.ReadTable<T>(image.Map(rva), (int)Math.Min(count, PEConstants.MaxExportEntries));
 
+            private IEnumerable<ExportFunctionInfo> BuildExports(uint rva, long ordinal, IEnumerable<string> names, IMAGE_DATA_DIRECTORY directory)
+                => ordinal > int.MaxValue ? [] : FormatExports(rva, (int)ordinal, names, ReadForwarder(rva, directory));
 
-        static List<T> ReadFunc<T>(BinaryReader reader, int clampedCount)
-        {
-            List<T> result = new(clampedCount);
-            for (uint i = 0; i < clampedCount; i++)
-            {
-                result.Add(ReaderUInt<T>(reader));
-            }
+            private static IEnumerable<ExportFunctionInfo> FormatExports(uint rva, int ordinal, IEnumerable<string> names, string forwarder)
+                => names.DefaultIfEmpty($"Ordinal_{ordinal}").Select(name => new ExportFunctionInfo { Ordinal = ordinal, RVA = rva, Name = ExportName(name, forwarder) });
 
-            return result;
-        }
+            private static string ExportName(string name, string forwarder)
+                => forwarder.Length == 0 ? name : $"{name} (forwarded -> {forwarder})";
 
-        private static List<T> ReadUIntListAtRva<T>(FileStream fs, BinaryReader reader, List<IMAGE_SECTION_HEADER> sections, uint rva, uint count)
-        {
-            return rva switch
-            {
-                0 => [],
-                _ => count switch
-                {
-                    0 => [],
-                    _ => PEParserUtils.ReadAtOffset(fs, PEParserUtils.RvaToOffset(rva, sections, Math.Min(count, PEConstants.MaxExportEntries) * (uint)Marshal.SizeOf<T>(), fs.Length), [], () =>
-                    {
-                        return ReadFunc<T>(reader, (int)Math.Min(count, PEConstants.MaxExportEntries));
-                    })
-                }
-            };
-        }
+            private string ReadForwarder(uint rva, IMAGE_DATA_DIRECTORY directory)
+                => ForwarderBytes(rva, directory) is > 0 and var length ? image.ReadName(image.Map(rva).Limit(length)) : string.Empty;
 
-        private static string ReadForwarderString(FileStream fs, BinaryReader reader, List<IMAGE_SECTION_HEADER> sections, uint rva)
-        {
-            long offset = PEParserUtils.RvaToOffset(rva, sections);
-            return PEParserUtils.ReadAtOffset(fs, offset, string.Empty, () => PEParserUtils.ReadNullTerminatedString(reader));
-        }
-
-        private static Dictionary<int, string> BuildExportFunctionNameMap(FileStream fs, BinaryReader reader, List<IMAGE_SECTION_HEADER> sections, List<uint> nameRVAs, List<ushort> ordinals)
-        {
-            Dictionary<int, string> result = [];
-            int entryCount = Math.Min(nameRVAs.Count, ordinals.Count);
-
-            for (int i = 0; i < entryCount; i++)
-            {
-                long nameOffset = PEParserUtils.RvaToOffset(nameRVAs[i], sections);
-                string functionName = PEParserUtils.ReadAtOffset(fs, nameOffset, string.Empty, () => PEParserUtils.ReadNullTerminatedString(reader));
-                if (!string.IsNullOrEmpty(functionName))
-                {
-                    result[ordinals[i]] = functionName;
-                }
-            }
-
-            return result;
+            private static long ForwarderBytes(uint rva, IMAGE_DATA_DIRECTORY directory)
+                => rva < directory.VirtualAddress ? 0 : (long)directory.VirtualAddress + directory.Size - rva;
         }
     }
 }

@@ -1,261 +1,160 @@
 using PersonalTools.PEAnalyzer.Models;
 using System.IO;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace PersonalTools.PEAnalyzer.Parsers
 {
-    /// <summary>
-    /// PE文件头解析器
-    /// 专门负责解析PE文件的各种头结构
-    /// </summary>
     internal static class PEHeaderParser
     {
-        /// <summary>
-        /// 解析DOS头
-        /// </summary>
-        /// <param name="reader">二进制读取器</param>
-        /// <returns>DOS头结构</returns>
-        internal static IMAGE_DOS_HEADER ParseDosHeader(BinaryReader reader)
+        private const int DosHeaderSize = 64;
+        private const int NtHeaderSize = 24;
+
+        internal static PEInfo ParseHeaders(BinaryReader reader, string filePath)
+            => ParseHeaders(reader, new PEInfo { FilePath = filePath });
+
+        private static PEInfo ParseHeaders(BinaryReader reader, PEInfo info)
         {
-            return new IMAGE_DOS_HEADER
-            {
-                e_magic = reader.ReadUInt16(),
-                e_cblp = reader.ReadUInt16(),
-                e_cp = reader.ReadUInt16(),
-                e_crlc = reader.ReadUInt16(),
-                e_cparhdr = reader.ReadUInt16(),
-                e_minalloc = reader.ReadUInt16(),
-                e_maxalloc = reader.ReadUInt16(),
-                e_ss = reader.ReadUInt16(),
-                e_sp = reader.ReadUInt16(),
-                e_csum = reader.ReadUInt16(),
-                e_ip = reader.ReadUInt16(),
-                e_cs = reader.ReadUInt16(),
-                e_lfarlc = reader.ReadUInt16(),
-                e_ovno = reader.ReadUInt16(),
-                e_res1 = [reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16()],
-                e_oemid = reader.ReadUInt16(),
-                e_oeminfo = reader.ReadUInt16(),
-                e_res2 = [
-                    reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(),
-                    reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16()
-                ],
-                e_lfanew = reader.ReadUInt32()
-            };
+            ParseNtImage(reader, info, ReadDosHeader(reader));
+            return info;
         }
 
-        private static IMAGE_FILE_HEADER CreateFileHeader(BinaryReader reader)
+        private static IMAGE_DOS_HEADER ReadDosHeader(BinaryReader reader)
+            => ValidateDosHeader(ReadLayout<IMAGE_DOS_HEADER>(reader), reader.BaseStream.Length);
+
+        private static IMAGE_DOS_HEADER ValidateDosHeader(IMAGE_DOS_HEADER dos, long length) => dos switch
         {
-            return new IMAGE_FILE_HEADER
-            {
-                Machine = reader.ReadUInt16(),
-                NumberOfSections = reader.ReadUInt16(),
-                TimeDateStamp = reader.ReadUInt32(),
-                PointerToSymbolTable = reader.ReadUInt32(),
-                NumberOfSymbols = reader.ReadUInt32(),
-                SizeOfOptionalHeader = reader.ReadUInt16(),
-                Characteristics = reader.ReadUInt16()
-            };
+            { e_magic: not PEConstants.DosSignature } => throw new InvalidDataException("DOS 头签名错误。"),
+            { e_lfanew: < DosHeaderSize } => throw new InvalidDataException("e_lfanew 指向 DOS 头内部。"),
+            _ when dos.e_lfanew > length - NtHeaderSize => throw new InvalidDataException("NT 头不完整。"),
+            _ => dos,
+        };
+
+        private static void ParseNtImage(BinaryReader reader, PEInfo info, IMAGE_DOS_HEADER dos)
+        {
+            info.DosHeader = dos;
+            info.NtHeaders = ReadNtHeader(reader, dos.e_lfanew);
+            ParseOptionalAndSectionHeaders(reader, info, info.NtHeaders.FileHeader);
         }
 
-        /// <summary>
-        /// 解析NT头
-        /// </summary>
-        /// <param name="reader">二进制读取器</param>
-        /// <returns>NT头结构</returns>
-        internal static IMAGE_NT_HEADERS ParseNtHeaders(BinaryReader reader)
+        private static IMAGE_NT_HEADERS ReadNtHeader(BinaryReader reader, uint offset)
         {
-            return new()
-            {
-                Signature = reader.ReadUInt32(),
-                FileHeader = CreateFileHeader(reader)
-            };
+            reader.BaseStream.Position = offset;
+            return ParseNtHeaders(reader);
         }
 
-        private static IMAGE_OPTIONAL_HEADER CreateNomarlOptionalHeader(BinaryReader reader)
+        private static IMAGE_NT_HEADERS ParseNtHeaders(BinaryReader reader)
+            => reader.ReadUInt32() == PEConstants.NtSignature
+                ? new() { Signature = PEConstants.NtSignature, FileHeader = ReadStruct<IMAGE_FILE_HEADER>(reader) }
+                : throw new InvalidDataException("NT 头签名错误。");
+
+        private static void ParseOptionalAndSectionHeaders(BinaryReader reader, PEInfo info, IMAGE_FILE_HEADER file)
         {
-                return new()
-                {
-                    // 读取通用部分
-                    Magic = reader.ReadUInt16(),
-                    MajorLinkerVersion = reader.ReadByte(),
-                    MinorLinkerVersion = reader.ReadByte(),
-                    SizeOfCode = reader.ReadUInt32(),
-                    SizeOfInitializedData = reader.ReadUInt32(),
-                    SizeOfUninitializedData = reader.ReadUInt32(),
-                    AddressOfEntryPoint = reader.ReadUInt32(),
-                    BaseOfCode = reader.ReadUInt32()
-                };
+            info.OptionalHeader = ParseOptionalHeader(reader, file.SizeOfOptionalHeader);
+            info.SectionHeaders = ParseSectionHeaders(reader, file.NumberOfSections);
         }
 
-        private static void CreateNomarlOptionalHeader2(ref IMAGE_OPTIONAL_HEADER optionalHeader, BinaryReader reader)
+        private static IMAGE_OPTIONAL_HEADER ParseOptionalHeader(BinaryReader reader, ushort size)
         {
-            (optionalHeader.SectionAlignment, optionalHeader.FileAlignment, optionalHeader.MajorOperatingSystemVersion, optionalHeader.MinorOperatingSystemVersion, optionalHeader.MajorImageVersion, optionalHeader.MinorImageVersion, optionalHeader.MajorSubsystemVersion, optionalHeader.MinorSubsystemVersion, optionalHeader.Win32VersionValue, optionalHeader.SizeOfImage, optionalHeader.SizeOfHeaders, optionalHeader.CheckSum, optionalHeader.Subsystem, optionalHeader.DllCharacteristics) = (reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt16(), reader.ReadUInt16()); // 保留字段，暂不使用
+            long end = ValidateOptionalHeaderRange(reader.BaseStream, size);
+            return ReadOptionalHeader(reader, size, end);
         }
 
-        /// <summary>
-        /// 解析可选头
-        /// </summary>
-        /// <param name="reader">二进制读取器</param>
-        /// <param name="sizeOfOptionalHeader">可选头大小</param>
-        /// <returns>可选头结构</returns>
-        internal static IMAGE_OPTIONAL_HEADER ParseOptionalHeader(BinaryReader reader, ushort sizeOfOptionalHeader)
+        private static long ValidateOptionalHeaderRange(Stream stream, ushort size)
+            => size >= sizeof(ushort) && size <= stream.Length - stream.Position
+                ? stream.Position + size : throw new InvalidDataException("可选头大小不正确。");
+
+        private static IMAGE_OPTIONAL_HEADER ReadOptionalHeader(BinaryReader reader, ushort size, long end)
         {
-            return ParseOptionalHeaderCore(reader, sizeOfOptionalHeader, reader.BaseStream.Position);
+            ushort magic = reader.ReadUInt16();
+            return ReadOptionalFields(reader, end, ValidateOptionalMagic(magic, size));
         }
 
-        private static IMAGE_OPTIONAL_HEADER ParseOptionalHeaderCore(BinaryReader reader, ushort sizeOfOptionalHeader, long optionalHeaderStart)
+        private static bool ValidateOptionalMagic(ushort magic, ushort size) => magic switch
         {
-            IMAGE_OPTIONAL_HEADER optionalHeader = CreateNomarlOptionalHeader(reader);
-            return ParseOptionalHeaderCore2(ref optionalHeader, reader, sizeOfOptionalHeader, optionalHeaderStart);
+            PEConstants.Pe32Magic when size >= PEConstants.Pe32OptionalHeaderBaseSize => false,
+            PEConstants.Pe32PlusMagic when size >= PEConstants.Pe32PlusOptionalHeaderBaseSize => true,
+            _ => throw new InvalidDataException($"可选头魔数无效或长度不足：0x{magic:X4}。"),
+        };
+
+        private static IMAGE_OPTIONAL_HEADER ReadOptionalFields(BinaryReader reader, long end, bool is64Bit)
+        {
+            IMAGE_OPTIONAL_HEADER header = ReadStandardFields(reader, is64Bit);
+            ReadWindowsFields(reader, ref header, is64Bit);
+            return FinishOptionalHeader(reader, header, end);
         }
 
-        private static IMAGE_OPTIONAL_HEADER ParseOptionalHeaderCore2(ref IMAGE_OPTIONAL_HEADER optionalHeader, BinaryReader reader, ushort sizeOfOptionalHeader, long optionalHeaderStart)
+        private static IMAGE_OPTIONAL_HEADER ReadStandardFields(BinaryReader reader, bool is64Bit) => new()
         {
-            ParseOptionalHeaderCore3(ref optionalHeader, reader, sizeOfOptionalHeader, optionalHeaderStart, ValidateOptionalHeaderMagic(optionalHeader.Magic, sizeOfOptionalHeader));
-            // 数据目录可能少于 16 项，或可选头尾部带有填充；节表始终从声明的可选头结尾开始。
-            reader.BaseStream.Position = optionalHeaderStart + sizeOfOptionalHeader;
-            return optionalHeader;
+            Magic = is64Bit ? PEConstants.Pe32PlusMagic : PEConstants.Pe32Magic,
+            MajorLinkerVersion = reader.ReadByte(), MinorLinkerVersion = reader.ReadByte(),
+            SizeOfCode = reader.ReadUInt32(), SizeOfInitializedData = reader.ReadUInt32(), SizeOfUninitializedData = reader.ReadUInt32(),
+            AddressOfEntryPoint = reader.ReadUInt32(), BaseOfCode = reader.ReadUInt32(),
+            BaseOfData = is64Bit ? 0 : reader.ReadUInt32(), ImageBase = ReadNativeWord(reader, is64Bit),
+        };
+
+        private static void ReadWindowsFields(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header, bool is64Bit)
+        {
+            ReadAlignmentAndVersions(reader, ref header);
+            ReadImageLayout(reader, ref header);
+            ReadMemoryLimits(reader, ref header, is64Bit);
         }
 
-        private static void ParseOptionalHeaderCore3(ref IMAGE_OPTIONAL_HEADER optionalHeader, BinaryReader reader, ushort sizeOfOptionalHeader, long optionalHeaderStart, bool is64Bit)
+        private static void ReadAlignmentAndVersions(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header)
+            => (header.SectionAlignment, header.FileAlignment, header.MajorOperatingSystemVersion, header.MinorOperatingSystemVersion,
+                header.MajorImageVersion, header.MinorImageVersion, header.MajorSubsystemVersion, header.MinorSubsystemVersion)
+                = (reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt16(), reader.ReadUInt16(),
+                   reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16());
+
+        private static void ReadImageLayout(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header)
+            => (header.Win32VersionValue, header.SizeOfImage, header.SizeOfHeaders, header.CheckSum, header.Subsystem, header.DllCharacteristics)
+                = (reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt16(), reader.ReadUInt16());
+
+        private static void ReadMemoryLimits(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header, bool is64Bit)
+            => (header.SizeOfStackReserve, header.SizeOfStackCommit, header.SizeOfHeapReserve, header.SizeOfHeapCommit)
+                = (ReadNativeWord(reader, is64Bit), ReadNativeWord(reader, is64Bit), ReadNativeWord(reader, is64Bit), ReadNativeWord(reader, is64Bit));
+
+        private static ulong ReadNativeWord(BinaryReader reader, bool is64Bit)
+            => is64Bit ? reader.ReadUInt64() : reader.ReadUInt32();
+
+        private static IMAGE_OPTIONAL_HEADER FinishOptionalHeader(BinaryReader reader, IMAGE_OPTIONAL_HEADER header, long end)
         {
-            ReadImageBaseFields(reader, ref optionalHeader, is64Bit);
-            ParseOptionalHeaderCore4(ref optionalHeader, reader, sizeOfOptionalHeader, optionalHeaderStart, is64Bit);
+            ReadDirectoryFields(reader, ref header, end);
+            reader.BaseStream.Position = end; // 节表从声明的可选头末尾开始，不能把填充当成节头。
+            return header;
         }
 
-        private static void ParseOptionalHeaderCore4(ref IMAGE_OPTIONAL_HEADER optionalHeader, BinaryReader reader, ushort sizeOfOptionalHeader, long optionalHeaderStart, bool is64Bit)
+        private static void ReadDirectoryFields(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header, long end)
+            => (header.LoaderFlags, header.NumberOfRvaAndSizes, header.DataDirectory) = ReadDirectoryTable(reader, end);
+
+        private static (uint LoaderFlags, uint Count, IMAGE_DATA_DIRECTORY[] Entries) ReadDirectoryTable(BinaryReader reader, long end)
+            => ReadDirectoryEntries(reader, end, reader.ReadUInt32(), reader.ReadUInt32());
+
+        private static (uint, uint, IMAGE_DATA_DIRECTORY[]) ReadDirectoryEntries(BinaryReader reader, long end, uint flags, uint count)
+            => (flags, count, ReadDirectories(reader, DirectoryCount(end - reader.BaseStream.Position, count)));
+
+        private static int DirectoryCount(long available, uint declared)
+            => (int)Math.Min(Math.Min(declared, PEConstants.MaxDataDirectories), available / PEConstants.DataDirectoryEntrySize);
+
+        private static IMAGE_DATA_DIRECTORY[] ReadDirectories(BinaryReader reader, int count)
+            => Enumerable.Range(0, count).Select(_ => ReadStruct<IMAGE_DATA_DIRECTORY>(reader)).ToArray();
+
+        private static List<IMAGE_SECTION_HEADER> ParseSectionHeaders(BinaryReader reader, ushort count)
+            => Enumerable.Range(0, count).Select(_ => ReadLayout<IMAGE_SECTION_HEADER>(reader)).ToList();
+
+        // 固定布局只用于 Windows 支持的小端平台。含 ByValArray 的 DOS/节头须使用 Marshal 展开内联数组。
+        private static T ReadLayout<T>(BinaryReader reader) where T : struct
+            => ReadPinnedLayout<T>(reader.BaseStream, GC.AllocateUninitializedArray<byte>(Marshal.SizeOf<T>(), pinned: true));
+
+        private static T ReadPinnedLayout<T>(Stream stream, byte[] buffer) where T : struct
         {
-            CreateNomarlOptionalHeader2(ref optionalHeader, reader);
-            ParseOptionalHeaderCore5(ref optionalHeader, reader, sizeOfOptionalHeader, optionalHeaderStart, is64Bit);
+            stream.ReadExactly(buffer);
+            T value = Marshal.PtrToStructure<T>(Marshal.UnsafeAddrOfPinnedArrayElement(buffer, 0));
+            GC.KeepAlive(buffer);
+            return value;
         }
 
-        private static void ParseOptionalHeaderCore5(ref IMAGE_OPTIONAL_HEADER optionalHeader, BinaryReader reader, ushort sizeOfOptionalHeader, long optionalHeaderStart, bool is64Bit)
-        {
-            ReadStackHeapFields(reader, ref optionalHeader, is64Bit);
-
-            ParseOptionalHeaderCore6(ref optionalHeader, reader, sizeOfOptionalHeader, optionalHeaderStart);
-        }
-
-        private static void ParseOptionalHeaderCore6(ref IMAGE_OPTIONAL_HEADER optionalHeader, BinaryReader reader, ushort sizeOfOptionalHeader, long optionalHeaderStart)
-        {
-            optionalHeader.LoaderFlags = reader.ReadUInt32();
-            optionalHeader.NumberOfRvaAndSizes = reader.ReadUInt32();
-            // NumberOfRvaAndSizes 已读取，不可再次 ReadUInt32，否则会吞掉首个目录的 RVA。
-            optionalHeader.DataDirectory = ReadDataDirectories(reader, optionalHeader.NumberOfRvaAndSizes, optionalHeaderStart + sizeOfOptionalHeader);
-        }
-
-        /// <summary>
-        /// 校验可选头魔数与最小长度，返回是否为 64 位（PE32+）。
-        /// </summary>
-        private static bool ValidateOptionalHeaderMagic(ushort magic, ushort sizeOfOptionalHeader)
-        {
-            return magic switch
-            {
-                PEConstants.Pe32Magic when sizeOfOptionalHeader >= PEConstants.Pe32OptionalHeaderBaseSize => false,
-                PEConstants.Pe32Magic => throw new InvalidDataException("文件不是有效的PE文件: PE32 可选头过短。"),
-                PEConstants.Pe32PlusMagic when sizeOfOptionalHeader >= PEConstants.Pe32PlusOptionalHeaderBaseSize => true,
-                PEConstants.Pe32PlusMagic => throw new InvalidDataException("文件不是有效的PE文件: PE32+ 可选头过短。"),
-                _ => throw new InvalidDataException($"文件不是有效的PE文件: Unsupported optional header magic 0x{magic:X4}.")
-            };
-        }
-
-        /// <summary>
-        /// 读取 ImageBase 与 BaseOfData（位数相关：PE32 各 4 字节；PE32+ 的 ImageBase 为 8 字节且无 BaseOfData）。
-        /// </summary>
-        private static void ReadImageBaseFields(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER optionalHeader, bool is64Bit)
-        {
-            if (is64Bit)
-            {
-                optionalHeader.BaseOfData = 0; // PE32+ 没有 BaseOfData 字段
-                optionalHeader.ImageBase = reader.ReadUInt64();
-            }
-            else
-            {
-                optionalHeader.BaseOfData = reader.ReadUInt32();
-                optionalHeader.ImageBase = reader.ReadUInt32();
-            }
-        }
-
-        /// <summary>
-        /// 读取栈/堆的保留与提交大小（位数相关：PE32 为 4 字节，PE32+ 为 8 字节）。
-        /// </summary>
-        private static void ReadStackHeapFields(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER optionalHeader, bool is64Bit)
-        {
-            (optionalHeader.SizeOfStackReserve, optionalHeader.SizeOfStackCommit, optionalHeader.SizeOfHeapReserve, optionalHeader.SizeOfHeapCommit) = is64Bit
-                ? (reader.ReadUInt64(), reader.ReadUInt64(), reader.ReadUInt64(), reader.ReadUInt64())
-                : (reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32());
-        }
-
-        private static int GetDataDirCount(BinaryReader reader, uint numberOfRvaAndSizes, long optionalHeaderEnd)
-        {
-            return GetDataDirCount2((int)Math.Min(numberOfRvaAndSizes, PEConstants.MaxDataDirectories), (optionalHeaderEnd - reader.BaseStream.Position) / 8, (reader.BaseStream.Length - reader.BaseStream.Position) / 8);
-        }
-
-        private static int GetDataDirCount2(int dataDirCount, long maxByOptionalHeader, long available)
-        {
-            return GetDataDirCount3(maxByOptionalHeader < dataDirCount ? (int)Math.Max(0, maxByOptionalHeader) : dataDirCount, available);
-        }
-
-        private static int GetDataDirCount3(int dataDirCount, long available)
-        {
-            return available < dataDirCount ? (int)Math.Max(0, available) : dataDirCount;
-        }
-        /// <summary>
-        /// 读取数据目录数组（每项 8 字节，最多 16 项；项布局与位数无关）。
-        /// </summary>
-        private static IMAGE_DATA_DIRECTORY[] ReadDataDirectories(BinaryReader reader, uint numberOfRvaAndSizes, long optionalHeaderEnd)
-        {
-            IMAGE_DATA_DIRECTORY[] dataDirectory = new IMAGE_DATA_DIRECTORY[GetDataDirCount(reader, numberOfRvaAndSizes, optionalHeaderEnd)];
-            for (int i = 0; i < dataDirectory.Length; i++)
-            {
-                dataDirectory[i] = new IMAGE_DATA_DIRECTORY
-                {
-                    VirtualAddress = reader.ReadUInt32(),
-                    Size = reader.ReadUInt32()
-                };
-            }
-            return dataDirectory;
-        }
-
-        private static IMAGE_SECTION_HEADER NewIMAGE_SECTION_HEADER(BinaryReader reader)
-        {
-            return new IMAGE_SECTION_HEADER
-            {
-                Name = reader.ReadBytes(8),
-                VirtualSize = reader.ReadUInt32(),
-                VirtualAddress = reader.ReadUInt32(),
-                SizeOfRawData = reader.ReadUInt32(),
-                PointerToRawData = reader.ReadUInt32(),
-                PointerToRelocations = reader.ReadUInt32(),
-                PointerToLinenumbers = reader.ReadUInt32(),
-                NumberOfRelocations = reader.ReadUInt16(),
-                NumberOfLinenumbers = reader.ReadUInt16(),
-                Characteristics = reader.ReadUInt32()
-            };
-        }
-
-        private static void SetSectionHeadersCore(List<IMAGE_SECTION_HEADER> sections, BinaryReader reader, ushort numberOfSections)
-        {
-            for (int i = 0; i < numberOfSections; i++)
-            {
-                sections.Add(NewIMAGE_SECTION_HEADER(reader));
-            }
-        }
-        private static List<IMAGE_SECTION_HEADER> SetSectionHeaders(List<IMAGE_SECTION_HEADER> sections, BinaryReader reader, ushort numberOfSections)
-        {
-            SetSectionHeadersCore(sections, reader, numberOfSections);
-            return sections;
-        }
-
-        /// <summary>
-        /// 解析节头
-        /// </summary>
-        /// <param name="reader">二进制读取器</param>
-        /// <param name="numberOfSections">节的数量</param>
-        /// <returns>节头列表</returns>
-        internal static List<IMAGE_SECTION_HEADER> ParseSectionHeaders(BinaryReader reader, ushort numberOfSections)
-        {
-            return SetSectionHeaders([], reader, numberOfSections);
-        }
+        private static T ReadStruct<T>(BinaryReader reader) where T : unmanaged
+            => MemoryMarshal.Read<T>(reader.ReadBytes(Unsafe.SizeOf<T>()));
     }
 }

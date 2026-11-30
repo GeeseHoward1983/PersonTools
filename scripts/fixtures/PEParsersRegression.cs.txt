@@ -1,0 +1,251 @@
+using System.Collections;
+using System.IO;
+using System.Reflection;
+using System.Reflection.PortableExecutable;
+using System.Text;
+
+// Synthetic on-disk fixtures and cross-checks against the .NET PE reader and reflection.
+internal static partial class Program
+{
+    private static void CheckImports(bool x64, bool legacyDelay, bool boundWithoutLookup = false)
+    {
+        byte[] image = MinimalPE(x64);
+        ImportDirectories(image, x64, legacyDelay, boundWithoutLookup);
+        WithFile(image, path =>
+        {
+            object info = Parse(path);
+            var imports = ((IEnumerable)Get(info, "ImportFunctions")).Cast<object>().ToArray();
+            string Dump(object entry) => $"{Get(entry, "DllName")}:{Get(entry, "FunctionName")}:{Get(entry, "Ordinal")}:{Get(entry, "IsDelayLoaded")}:{Get(entry, "IsOrdinalImport")}";
+            string[] expected =
+            [
+                .. boundWithoutLookup ? Array.Empty<string>() : ["normal.dll:NormalName:17:False:False"],
+                "delay.dll:DelayName:29:True:False", "delay.dll:#33:33:True:True"
+            ];
+            Equal(string.Join(";", expected), string.Join(";", imports.Select(Dump)), "import functions");
+            var dependencies = ((IEnumerable)Get(info, "Dependencies")).Cast<object>().Select(d => Get(d, "Name"));
+            Equal("normal.dll;delay.dll", string.Join(";", dependencies), "import dependencies");
+        });
+    }
+
+    private static void ImportDirectories(byte[] image, bool x64, bool legacyDelay, bool boundWithoutLookup)
+    {
+        int directories = 0x98 + (x64 ? 112 : 96);
+        U32(image, directories + 8, 0x1100);
+        U32(image, directories + 12, 20); // Only the first descriptor belongs to this directory.
+        U32(image, directories + 13 * 8, 0x1180); U32(image, directories + 13 * 8 + 4, 64);
+        U32(image, 0x304, boundWithoutLookup ? 1u : 0u); // no ILT: unbound images use FirstThunk
+        U32(image, 0x30c, 0x1c0); U32(image, 0x310, 0x1240);
+        U32(image, 0x320, 0x1d0); // outside the declared directory, is not a dependency
+        U32(image, 0x324, 0x1240);
+        Encoding.ASCII.GetBytes("normal.dll\0").CopyTo(image, 0x1c0); // valid RVA in SizeOfHeaders
+        Encoding.ASCII.GetBytes("outside.dll\0").CopyTo(image, 0x1d0);
+        Encoding.ASCII.GetBytes("delay.dll\0").CopyTo(image, 0x410);
+        U32(image, 0x380, legacyDelay ? 0u : 1u);
+        uint bias = legacyDelay ? 0x400000u : 0;
+        U32(image, 0x384, bias + 0x1210);
+        U32(image, 0x38c, bias + 0x1260); // IAT is deliberately different from INT
+        U32(image, 0x390, bias + 0x1280);
+        U32(image, 0x440, 0x1300); U32(image, 0x480, bias + 0x1320);
+        if (x64) BitConverter.GetBytes(0x8000000000000021UL).CopyTo(image, 0x488);
+        else U32(image, 0x484, 0x80000021);
+        U16(image, 0x500, 17); Encoding.ASCII.GetBytes("NormalName\0").CopyTo(image, 0x502);
+        U16(image, 0x520, 29); Encoding.ASCII.GetBytes("DelayName\0").CopyTo(image, 0x522);
+    }
+
+    private static void CheckPagedImportThunks()
+    {
+        byte[] image = MinimalPE(true);
+        const int importDirectory = 0x98 + 112 + 8;
+        U32(image, importDirectory, 0x1100); U32(image, importDirectory + 4, 40);
+        U32(image, 0x300, 0x1700); U32(image, 0x30c, 0x1200);
+        Encoding.ASCII.GetBytes("many.dll\0").CopyTo(image, 0x400);
+        for (int i = 0; i < 257; i++) BitConverter.GetBytes(0x8000000000000000UL | (uint)(i + 1)).CopyTo(image, 0x900 + i * 8);
+        WithFile(image, path =>
+        {
+            var imports = ((IEnumerable)Get(Parse(path), "ImportFunctions")).Cast<object>().ToArray();
+            Equal(257, imports.Length, "number of thunks across the page boundary");
+            Equal("#257", (string)Get(imports[^1], "FunctionName"), "last thunk after the page boundary");
+        });
+    }
+
+    private static void CheckThunkSectionEnd()
+    {
+        byte[] image = MinimalPE(false);
+        const int importDirectory = 0x98 + 96 + 8;
+        U32(image, importDirectory, 0x1100); U32(image, importDirectory + 4, 40);
+        U32(image, 0x300, 0x1ffc); U32(image, 0x30c, 0x1200);
+        Encoding.ASCII.GetBytes("ends.dll\0").CopyTo(image, 0x400);
+        U32(image, 0x11fc, 0x80000001);
+        Array.Resize(ref image, image.Length + 16); // overlay isn't part of the section
+        U32(image, 0x1200, 0x80000002);
+        WithFile(image, path =>
+        {
+            var imports = ((IEnumerable)Get(Parse(path), "ImportFunctions")).Cast<object>().ToArray();
+            Equal(1, imports.Length, "thunk table ends at its section boundary");
+            Equal("#1", (string)Get(imports[0], "FunctionName"), "last in-section thunk");
+        });
+    }
+
+    private static void CheckOptionalDirectoryRecovery()
+    {
+        WithFile(MinimalPE(), path =>
+        {
+            object info = Parse(path);
+            bool secondRan = false;
+            object result = RunDirectoryStages(path, info,
+                (_, _, _) => throw new InvalidDataException("Test optional directory error"),
+                (stream, reader, current) =>
+                {
+                    Equal(true, ReferenceEquals(stream, reader.BaseStream), "stages share the reader's stream");
+                    Equal(true, ReferenceEquals(info, current), "stages share the PE result");
+                    secondRan = true;
+                });
+
+            Equal(true, secondRan, "recoverable directory error does not stop later stages");
+            Equal(true, ReferenceEquals(info, result), "pipeline returns the parsed header result");
+        });
+    }
+
+    private static void CheckUnexpectedDirectoryError()
+    {
+        WithFile(MinimalPE(), path =>
+        {
+            var error = new InvalidOperationException("Test unexpected directory error");
+            bool secondRan = false;
+            void ThrowUnexpected(FileStream _, BinaryReader __, object ___) => throw error;
+            try
+            {
+                RunDirectoryStages(path, Parse(path), ThrowUnexpected, (_, _, _) => secondRan = true);
+            }
+            catch (TargetInvocationException ex) when (ReferenceEquals(error, ex.InnerException))
+            {
+                Equal(false, secondRan, "unexpected error stops the directory pipeline");
+                Equal(true, error.StackTrace?.Contains(nameof(ThrowUnexpected), StringComparison.Ordinal) == true,
+                    "unexpected error preserves the original stack");
+                return;
+            }
+
+            throw new InvalidOperationException("The directory pipeline swallowed an unexpected exception.");
+        });
+    }
+
+    private static object RunDirectoryStages(string path, object info, params Action<FileStream, BinaryReader, object>[] stages)
+    {
+        var core = assembly.GetType("PersonalTools.PEAnalyzer.Parsers.PEParser")!;
+        var pipeline = core.GetNestedType("DirectoryPipeline", BindingFlags.NonPublic)!;
+        var stageType = core.GetNestedType("ContentParser", BindingFlags.NonPublic)!;
+        Array callbacks = Array.CreateInstance(stageType, stages.Length);
+        for (int i = 0; i < stages.Length; i++)
+            callbacks.SetValue(Delegate.CreateDelegate(stageType, stages[i].Target, stages[i].Method), i);
+
+        using BinaryReader reader = new(File.OpenRead(path));
+        var ctor = pipeline.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Single();
+        object runner = ctor.Invoke([reader, info]);
+        return pipeline.GetMethod("ParseContentDirectories", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(runner, [callbacks])!;
+    }
+
+    private static void CheckDependencyResolver()
+    {
+        var resolve = assembly.GetType("PersonalTools.PEAnalyzer.Parsers.DependencyResolver")!
+            .GetMethod("Resolve", BindingFlags.Static | BindingFlags.Public)!;
+        string temp = Path.Combine(Path.GetTempPath(), $"PersonTools-pe-path-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(temp);
+        string candidate = Path.Combine(temp, "local.dll");
+        try
+        {
+            File.WriteAllText(candidate, "Not loaded; only path resolution is under test.");
+            Equal(candidate, (string?)resolve.Invoke(null, ["local.dll", temp, true]), "same-directory dependency candidate");
+            Equal<string?>(null, (string?)resolve.Invoke(null, [@".\local.dll", temp, true]), "non-bare dependency rejected");
+            Equal<string?>(null, (string?)resolve.Invoke(null, [candidate, temp, true]), "absolute dependency rejected");
+        }
+        finally { File.Delete(candidate); Directory.Delete(temp); }
+    }
+
+    private static void CheckExportAliasesAndForwarderBounds()
+    {
+        byte[] image = ExportFixture(true);
+        U32(image, 0x600 + 24, 4);
+        U32(image, 0x66c, 0x14c0); U16(image, 0x676, 0);
+        Encoding.ASCII.GetBytes("Alias\0").CopyTo(image, 0x6c0);
+        U32(image, 0x648, 0x14fc);
+        Encoding.ASCII.GetBytes("out.Target\0").CopyTo(image, 0x6fc); // terminator beyond the export directory
+        WithFile(image, path =>
+        {
+            var names = ((IEnumerable)Get(Parse(path), "ExportFunctions")).Cast<object>()
+                .Select(entry => $"{Get(entry, "Ordinal")}:{Get(entry, "Name")}");
+            Equal("7:Before;7:Alias;8:Ordinal_8;9:Forwarded;11:After", string.Join(";", names), "aliases and forwarder boundary");
+        });
+    }
+
+    private static void CheckManagedTypes()
+    {
+        Assembly self = typeof(Program).Assembly;
+        using PEReader pe = new(File.OpenRead(self.Location));
+        object info = Parse(self.Location);
+        object clr = Get(info, "CLRInfo");
+        var cor = pe.PEHeaders.CorHeader!;
+        Equal((uint)cor.Flags, (uint)Get(clr, "Flags"), "COR flags");
+        Equal((uint)cor.EntryPointTokenOrRelativeVirtualAddress, (uint)Get(clr, "EntryPointTokenOrRva"), "COR entry point");
+        var types = ((IEnumerable)Get(info, "ExportFunctions")).Cast<object>().Select(entry => (string)Get(entry, "Name"));
+        Equal(string.Join(";", self.GetExportedTypes().Select(t => t.FullName).Order(StringComparer.Ordinal)),
+            string.Join(";", types.Order(StringComparer.Ordinal)), "all public CLR type definitions");
+    }
+
+    private static void CheckDeclaredMetadataSize()
+    {
+        string path = typeof(Program).Assembly.Location;
+        using PEReader pe = new(File.OpenRead(path));
+        var headers = pe.PEHeaders;
+        int offset = headers.CorHeaderStartOffset;
+        byte[] image = File.ReadAllBytes(path);
+        U32(image, offset + 12, 16); // full metadata is on disk but is outside the declared range
+        WithFile(image, fixture =>
+        {
+            object info = Parse(fixture);
+            Equal(true, Get(info, "CLRInfo") is not null, "valid COR header remains visible");
+            Equal(0, ((IEnumerable)Get(info, "ExportFunctions")).Cast<object>().Count(), "truncated metadata must not yield types");
+        });
+    }
+
+    private static void CheckOptionalHeaderAndSections()
+    {
+        byte[] image = MinimalPE(false);
+        const int optional = 0x98;
+        U32(image, optional + 92, 1); // fewer directories; padding before the section is retained
+        U32(image, optional + 24, 0x1020); U32(image, optional + 72, 0x345600);
+        WithFile(image, path =>
+        {
+            object info = Parse(path);
+            object header = Get(info, "OptionalHeader");
+            Equal(0x1020u, (uint)Get(header, "BaseOfData"), "PE32 BaseOfData");
+            Equal(0x345600UL, (ulong)Get(header, "SizeOfStackReserve"), "PE32 stack reserve");
+            Equal(1, ((Array)Get(header, "DataDirectory")).Length, "directory count");
+            object section = ((IEnumerable)Get(info, "SectionHeaders")).Cast<object>().Single();
+            Equal(0x1000u, (uint)section.GetType().GetField("VirtualAddress")!.GetValue(section)!, "section after optional header padding");
+        });
+        U16(image, 0x94, 1);
+        WithFile(image, AssertInvalidHeader);
+        U16(image, 0x94, 224);
+        WithFile(image[..(optional + 224 + 38)], AssertInvalidHeader);
+    }
+
+    private static void AssertInvalidHeader(string path)
+    {
+        try { _ = Parse(path); }
+        catch (TargetInvocationException ex) when (ex.InnerException is InvalidDataException or EndOfStreamException) { return; }
+        throw new InvalidOperationException("A truncated header was accepted.");
+    }
+}
+
+public sealed class ParserFixtureAlpha;
+public sealed class ParserFixtureBeta
+{
+    public sealed class Nested;
+    private sealed class Hidden;
+}
+internal sealed class ParserFixtureInternal
+{
+    public sealed class HiddenByParent;
+}
+public sealed class ParserFixtureGamma;

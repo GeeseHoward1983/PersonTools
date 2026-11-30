@@ -9,11 +9,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$testDir = Join-Path ([System.IO.Path]::GetTempPath()) ('PersonTools-PE-Regression-' + [Guid]::NewGuid().ToString('N'))
 if ([string]::IsNullOrWhiteSpace($SamplePath)) {
     $SamplePath = Join-Path $repoRoot 'bin/Release/net10.0-windows7.0/TGFVProcessAPI.dll'
+    if (!(Test-Path -LiteralPath $SamplePath -PathType Leaf)) {
+        $SamplePath = Join-Path ([Environment]::SystemDirectory) 'kernel32.dll'
+    }
 }
 $sample = (Resolve-Path -LiteralPath $SamplePath).Path
-$testDir = Join-Path ([System.IO.Path]::GetTempPath()) ('PersonTools-PE-Regression-' + [Guid]::NewGuid().ToString('N'))
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 
 $project = @'
@@ -42,7 +45,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 
-internal static class Program
+internal static partial class Program
 {
     private static Assembly assembly = null!;
     private static string sample = null!;
@@ -53,8 +56,8 @@ internal static class Program
         sample = args[1];
         (string Name, Action Run)[] tests =
         [
-            ("TGFVProcessAPI export names and RVAs", () => CheckExports(sample)),
-            ("TGFVProcessAPI version strings", () => CheckVersions(sample)),
+            ("Sample export names and RVAs", () => CheckExports(sample)),
+            ("Sample version strings", () => CheckVersions(sample)),
             ("x64 Windows DLL exports", () => CheckExports(Path.Combine(Environment.SystemDirectory, "kernel32.dll"))),
             ("x86 Windows DLL exports", () => CheckExports(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "SysWOW64", "kernel32.dll"))),
             ("Windows DLL version strings", () => CheckVersions(Path.Combine(Environment.SystemDirectory, "kernel32.dll"))),
@@ -65,7 +68,20 @@ internal static class Program
             ("String-only version resource survives a broken language leaf", () => WithFile(VersionFixture(true), CheckVersionFixture)),
             ("Truncated version resource stays within its declared data size", CheckTruncatedVersion),
             ("Certificate table is read from its file offset", CheckCertificate),
-            ("Unsigned sample is not reported as a broken certificate", CheckUnsigned)
+            ("Unsigned sample is not reported as a broken certificate", CheckUnsigned),
+            ("PE32 standard and delay imports with names, hints and ordinals", () => CheckImports(false, false)),
+            ("PE32+ standard and delay imports with 64-bit thunks", () => CheckImports(true, false)),
+            ("PE32 legacy delay descriptor and name thunks use VAs", () => CheckImports(false, true)),
+            ("Bound IAT is not decoded as an import lookup table", () => CheckImports(false, false, true)),
+            ("Export aliases and forwarder boundaries", CheckExportAliasesAndForwarderBounds),
+            ("CLR type definitions match reflection", CheckManagedTypes),
+            ("CLR metadata respects the declared directory size", CheckDeclaredMetadataSize),
+            ("Optional header padding and truncated headers", CheckOptionalHeaderAndSections),
+            ("Long thunk table crosses a read page", CheckPagedImportThunks),
+            ("Unterminated thunk table does not read file overlay", CheckThunkSectionEnd),
+            ("Dependency lookup accepts only bare filenames", CheckDependencyResolver),
+            ("An unreadable optional directory does not stop later stages", CheckOptionalDirectoryRecovery),
+            ("Unexpected directory errors propagate with the original stack", CheckUnexpectedDirectoryError)
         ];
         int failures = 0;
         foreach (var test in tests)
@@ -281,12 +297,12 @@ internal static class Program
             if (!((string)Get(info, "CertificateInfo")).Contains("PKCS#7")) throw new InvalidOperationException("Certificate table was not read from its file offset.");
         });
     }
-    private static void CheckUnsigned()
+    private static void CheckUnsigned() => WithFile(MinimalPE(), path =>
     {
-        object info = Get(Parse(sample), "AdditionalInfo");
+        object info = Get(Parse(path), "AdditionalInfo");
         Equal(false, (bool)Get(info, "IsSigned"), "Unsigned sample");
         Equal("未包含数字签名", (string)Get(info, "CertificateInfo"), "Absent certificate message");
-    }
+    });
     private static void CheckView()
     {
         _ = Application.Current ?? new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -334,7 +350,11 @@ New-Item -ItemType Directory -Path $testDir | Out-Null
 $projectPath = Join-Path $testDir 'Regression.csproj'
 [System.IO.File]::WriteAllText($projectPath, $project, $utf8)
 [System.IO.File]::WriteAllText((Join-Path $testDir 'Program.cs'), $source, $utf8)
-dotnet run --project $projectPath -c $Configuration -- $assemblyPath $sample
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures/PEParsersRegression.cs.txt') -Destination (Join-Path $testDir 'ParserChecks.cs')
+# The view and PE parser compare embedded resources, not localized system MUI satellite files.
+$testSample = Join-Path $testDir ([IO.Path]::GetFileName($sample))
+Copy-Item -LiteralPath $sample -Destination $testSample
+dotnet run --project $projectPath -c $Configuration -- $assemblyPath $testSample
 $exitCode = $LASTEXITCODE
 Write-Verbose "测试项目保留在临时目录以便排查：$testDir"
 exit $exitCode

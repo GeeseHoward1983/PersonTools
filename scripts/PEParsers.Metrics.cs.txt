@@ -1,0 +1,71 @@
+using System.Text.Json;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CodeMetrics;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+using var json = JsonDocument.Parse(File.ReadAllText(args[0]));
+var inputs = json.RootElement.GetProperty("Items");
+var directory = Path.GetFullPath(args[1]);
+var defines = json.RootElement.GetProperty("Properties").GetProperty("DefineConstants").GetString()!;
+var options = new CSharpParseOptions(LanguageVersion.Preview, preprocessorSymbols: defines.Split(';', StringSplitOptions.RemoveEmptyEntries));
+var files = Paths("Compile").ToArray();
+var trees = files.Select(p => CSharpSyntaxTree.ParseText(File.ReadAllText(p), options, p)).ToList();
+var refs = Paths("ReferencePath").Select(p => MetadataReference.CreateFromFile(p));
+var compilation = CSharpCompilation.Create("PEParserMetrics", trees, refs,
+    new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+var parserTrees = trees.Where(t => t.FilePath.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).ToArray();
+var errors = parserTrees.SelectMany(t => compilation.GetSemanticModel(t).GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+if (errors.Length > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, errors.Select(d => d.ToString())));
+var types = parserTrees.SelectMany(t => t.GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>()
+    .Select(node => (INamedTypeSymbol)compilation.GetSemanticModel(t).GetDeclaredSymbol(node)!))
+    .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+var context = new CodeMetricsAnalysisContext(compilation, CancellationToken.None);
+var reports = new List<CodeAnalysisMetricData>();
+foreach (var type in types) reports.Add(await CodeAnalysisMetricData.ComputeAsync(type, context));
+var rows = reports.SelectMany(Flatten).Where(r => !r.Symbol.IsImplicitlyDeclared)
+    .GroupBy(r => r.Symbol, SymbolEqualityComparer.Default).Select(group => group.First()).Select(r => new
+    {
+        Name = r.Symbol.ToDisplayString(), Kind = r.Symbol.Kind.ToString(), r.MaintainabilityIndex, r.CyclomaticComplexity, r.ExecutableLines,
+        IsInterface = IsParserInterface(r.Symbol), IsPipelineMethod = IsPipelineMethod(r.Symbol)
+    }).OrderBy(r => r.MaintainabilityIndex).ThenBy(r => r.Name, StringComparer.Ordinal).ToArray();
+File.WriteAllText(args[3], JsonSerializer.Serialize(rows, new JsonSerializerOptions { WriteIndented = true }));
+var minimum = int.Parse(args[2]);
+foreach (var row in rows.Where(r => r.IsInterface || r.IsPipelineMethod || r.Kind == "NamedType"))
+    Console.WriteLine($"MI={row.MaintainabilityIndex} CC={row.CyclomaticComplexity} Lines={row.ExecutableLines} {row.Name}");
+var interfaces = rows.Where(r => r.IsInterface).ToArray();
+var pipelineMethods = rows.Where(r => r.IsPipelineMethod).ToArray();
+Console.WriteLine($"{interfaces.Count(r => r.MaintainabilityIndex >= minimum)}/{interfaces.Length} callable interfaces reach MI >= {minimum}.");
+Console.WriteLine($"{pipelineMethods.Count(r => r.MaintainabilityIndex >= minimum)}/{pipelineMethods.Length} PEParser pipeline methods reach MI >= {minimum}.");
+Console.WriteLine($"{rows.Count(r => r.MaintainabilityIndex >= minimum)}/{rows.Length} total measured symbols reach MI >= {minimum}.");
+return interfaces.Length == 0 || pipelineMethods.Length == 0 ||
+    rows.Any(r => (r.IsInterface || r.IsPipelineMethod) && r.MaintainabilityIndex < minimum) ? 1 : 0;
+
+static bool IsPipelineMethod(ISymbol symbol)
+{
+    if (symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.Constructor }) return false;
+    var type = symbol.ContainingType;
+    while (type.ContainingType is { } containing) type = containing;
+    return type.ToDisplayString() == "PersonalTools.PEAnalyzer.Parsers.PEParser";
+}
+
+static bool IsParserInterface(ISymbol symbol)
+{
+    if (symbol is not (IMethodSymbol or IPropertySymbol) || symbol.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal))
+        return false;
+    if (symbol is IMethodSymbol { MethodKind: MethodKind.PropertyGet or MethodKind.PropertySet })
+        return false; // The containing property is the callable interface.
+    for (var type = symbol.ContainingType; type is not null; type = type.ContainingType)
+        if (type.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal)) return false;
+    return true;
+}
+
+IEnumerable<string> Paths(string item) => inputs.GetProperty(item).EnumerateArray()
+    .Select(i => i.GetProperty("FullPath").GetString()!).Distinct(StringComparer.OrdinalIgnoreCase);
+
+static IEnumerable<CodeAnalysisMetricData> Flatten(CodeAnalysisMetricData metric)
+{
+    yield return metric;
+    foreach (var child in metric.Children)
+        foreach (var item in Flatten(child)) yield return item;
+}

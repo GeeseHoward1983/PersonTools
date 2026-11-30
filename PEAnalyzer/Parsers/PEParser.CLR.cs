@@ -1,158 +1,91 @@
 using PersonalTools.PEAnalyzer.Models;
-using PersonalTools.PEAnalyzer.Resources;
+using System.Collections.Immutable;
 using System.IO;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
 
 namespace PersonalTools.PEAnalyzer.Parsers
 {
-    /// <summary>
-    /// PE文件解析器CLR信息解析模块
-    /// 专门负责解析.NET程序集的CLR运行时头信息
-    /// </summary>
-    internal static partial class PEParserCLR
+    internal static class PEParserCLR
     {
-        /// <summary>
-        /// 解析CLR运行时头信息
-        /// </summary>
-        /// <param name="fs">文件流</param>
-        /// <param name="reader">二进制读取器</param>
-        /// <param name="peInfo">PE文件信息</param>
-        internal static void ParseCLRHeaderInfo(FileStream fs, BinaryReader reader, PEInfo peInfo)
+        // 使用 MetadataReader 读取元数据，限制一次分配的体积与展示的类型数。
+        private const int MaxMetadataBytes = 64 * 1024 * 1024;
+        private const int MaxNestedTypeDepth = 128;
+
+        internal static void ParseCLRHeaderInfo(FileStream fs, BinaryReader reader, PEInfo info)
+            => new ClrDirectoryReader(new PEImageReader(reader, info), info).ReadClrDirectory();
+
+        private sealed class ClrDirectoryReader(PEImageReader image, PEInfo info)
         {
-            try
+            internal void ReadClrDirectory() => ReadClrHeader(image.MapDirectory(image.Directory(PEConstants.DirectoryClrHeader)));
+
+            private void ReadClrHeader(PEFileRange range)
             {
-                // CLR运行时头在数据目录中的索引是14 (从0开始计数)
-
-                // 检查是否存在CLR运行时头
-                if (peInfo.OptionalHeader.DataDirectory.Length > PEConstants.DirectoryClrHeader &&
-                    peInfo.OptionalHeader.DataDirectory[PEConstants.DirectoryClrHeader].VirtualAddress != 0)
-                {
-                    uint clrHeaderRVA = peInfo.OptionalHeader.DataDirectory[PEConstants.DirectoryClrHeader].VirtualAddress;
-                    long clrHeaderOffset = PEParserUtils.RvaToOffset(clrHeaderRVA, peInfo.SectionHeaders, PEConstants.Cor20HeaderMinSize, fs.Length);
-
-                    if (clrHeaderOffset != -1 && clrHeaderOffset < fs.Length)
-                    {
-                        // 解析CLR运行时头
-                        ParseCLRHeader(fs, reader, peInfo, clrHeaderOffset);
-                    }
-                }
+                if (range.GetOffset(PEConstants.Cor20HeaderMinSize) >= 0)
+                    ReadClrHeader(range, image.ReadStruct<IMAGE_COR20_HEADER>(range.Offset));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+
+            private void ReadClrHeader(PEFileRange range, IMAGE_COR20_HEADER header)
             {
-                // CLR头解析错误不中断程序执行
-                Utils.AppLogger.Log($"CLR运行时头解析错误: {ex.Message}");
+                if (header.cb >= PEConstants.Cor20HeaderMinSize && header.cb <= range.Length)
+                    ApplyClrHeader(header);
+            }
+
+            private void ApplyClrHeader(IMAGE_COR20_HEADER header)
+            {
+                info.CLRInfo = CreateClrInfo(header, info.NtHeaders.FileHeader.Machine);
+                ReadMetadata(image.MapDirectory(header.MetaData), header.MetaData.Size);
+            }
+
+            private void ReadMetadata(PEFileRange range, uint size)
+            {
+                if (size is > 0 and <= MaxMetadataBytes && range.Length == size)
+                    CollectPublicTypes(image.ReadBytes(range.Offset, (int)size), info.ExportFunctions);
             }
         }
 
-        /// <summary>
-        /// 解析CLR运行时头
-        /// </summary>
-        /// <param name="fs">文件流</param>
-        /// <param name="reader">二进制读取器</param>
-        /// <param name="peInfo">PE文件信息</param>
-        /// <param name="clrHeaderOffset">CLR头偏移</param>
-        private static void ParseCLRHeader(FileStream fs, BinaryReader reader, PEInfo peInfo, long clrHeaderOffset)
+        private static CLRInfo CreateClrInfo(IMAGE_COR20_HEADER header, ushort machine) => new()
         {
-            try
-            {
-                fs.Position = clrHeaderOffset;
+            MajorRuntimeVersion = header.MajorRuntimeVersion, MinorRuntimeVersion = header.MinorRuntimeVersion,
+            Flags = header.Flags, EntryPointTokenOrRva = header.EntryPointTokenOrRva, PEMachineType = machine,
+            HasMetaData = HasDirectory(header.MetaData), HasResources = HasDirectory(header.Resources), HasStrongNameSignature = HasDirectory(header.StrongNameSignature),
+            IsILonly = HasFlag(header, CorFlags.ILOnly), Is32BitRequired = HasFlag(header, CorFlags.Requires32Bit),
+            Is32BitPreferred = HasFlag(header, CorFlags.Prefers32Bit), IsStrongNameSigned = HasFlag(header, CorFlags.StrongNameSigned),
+        };
 
-                // 检查是否有足够的数据读取IMAGE_COR20_HEADER
-                if (fs.Position + PEConstants.Cor20HeaderMinSize > fs.Length) // IMAGE_COR20_HEADER最小大小为72字节
-                {
-                    return;
-                }
+        private static bool HasDirectory(IMAGE_DATA_DIRECTORY directory) => directory.VirtualAddress != 0 && directory.Size != 0;
+        private static bool HasFlag(IMAGE_COR20_HEADER header, CorFlags flag) => ((CorFlags)header.Flags & flag) != 0;
 
-                // 读取CLR运行时头
-                IMAGE_COR20_HEADER clrHeader = ReadCor20Header(reader);
-
-                // cb 合理性校验：COR20 头声明大小不应小于已知最小值，也不应超过文件长度。
-                // 畸形 cb 视为非法，安全降级（不解析 CLR），避免按错误结构继续推进。
-                if (clrHeader.cb < PEConstants.Cor20HeaderMinSize || clrHeader.cb > fs.Length)
-                {
-                    return;
-                }
-
-                // 保存CLR信息到PEInfo
-                BuildClrInfo(clrHeader, peInfo);
-
-                // 解析元数据以获取导出类信息
-                if (clrHeader.MetaData.VirtualAddress != 0)
-                {
-                    ParseMetaData(fs, reader, peInfo, clrHeader.MetaData.VirtualAddress);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Utils.AppLogger.Log($"CLR头解析错误: {ex.Message}");
-            }
+        private static void CollectPublicTypes(byte[] bytes, List<ExportFunctionInfo> exports)
+        {
+            using var provider = MetadataReaderProvider.FromMetadataImage(ImmutableCollectionsMarshal.AsImmutableArray(bytes));
+            exports.AddRange(ReadPublicTypes(provider.GetMetadataReader(MetadataReaderOptions.None)).ToArray());
         }
 
-        // 从当前位置读取 IMAGE_COR20_HEADER（72 字节：cb + 运行时版本 + 8 个数据目录 + Flags/EntryPoint）
-        private static IMAGE_COR20_HEADER ReadCor20Header(BinaryReader reader)
-        {
-            return new IMAGE_COR20_HEADER
+        private static IEnumerable<ExportFunctionInfo> ReadPublicTypes(MetadataReader reader)
+            => reader.TypeDefinitions.Take(PEConstants.MaxExportEntries).Select(handle => MakeTypeExport(handle, PublicName(reader, handle, MaxNestedTypeDepth)))
+                .OfType<ExportFunctionInfo>();
+
+        private static ExportFunctionInfo? MakeTypeExport(TypeDefinitionHandle handle, string? name)
+            => string.IsNullOrEmpty(name) ? null : new() { Name = name, Ordinal = MetadataTokens.GetRowNumber(handle) - 1 };
+
+        private static string? PublicName(MetadataReader reader, TypeDefinitionHandle handle, int remainingDepth)
+            => handle.IsNil || remainingDepth == 0 ? null : PublicName(reader, reader.GetTypeDefinition(handle), remainingDepth);
+
+        private static string? PublicName(MetadataReader reader, TypeDefinition type, int remainingDepth)
+            => (type.Attributes & TypeAttributes.VisibilityMask) switch
             {
-                cb = reader.ReadUInt32(),
-                MajorRuntimeVersion = reader.ReadUInt16(),
-                MinorRuntimeVersion = reader.ReadUInt16(),
-                MetaData = new IMAGE_DATA_DIRECTORY
-                {
-                    VirtualAddress = reader.ReadUInt32(),
-                    Size = reader.ReadUInt32()
-                },
-                Flags = reader.ReadUInt32(),
-                EntryPointTokenOrRva = reader.ReadUInt32(),
-                Resources = new IMAGE_DATA_DIRECTORY
-                {
-                    VirtualAddress = reader.ReadUInt32(),
-                    Size = reader.ReadUInt32()
-                },
-                StrongNameSignature = new IMAGE_DATA_DIRECTORY
-                {
-                    VirtualAddress = reader.ReadUInt32(),
-                    Size = reader.ReadUInt32()
-                },
-                CodeManagerTable = new IMAGE_DATA_DIRECTORY
-                {
-                    VirtualAddress = reader.ReadUInt32(),
-                    Size = reader.ReadUInt32()
-                },
-                VTableFixups = new IMAGE_DATA_DIRECTORY
-                {
-                    VirtualAddress = reader.ReadUInt32(),
-                    Size = reader.ReadUInt32()
-                },
-                ExportAddressTableJumps = new IMAGE_DATA_DIRECTORY
-                {
-                    VirtualAddress = reader.ReadUInt32(),
-                    Size = reader.ReadUInt32()
-                },
-                ManagedNativeHeader = new IMAGE_DATA_DIRECTORY
-                {
-                    VirtualAddress = reader.ReadUInt32(),
-                    Size = reader.ReadUInt32()
-                }
+                TypeAttributes.Public => Qualify(reader.GetString(type.Namespace), reader.GetString(type.Name)),
+                TypeAttributes.NestedPublic => NestedName(reader, type, remainingDepth),
+                _ => null,
             };
-        }
 
-        // 将 IMAGE_COR20_HEADER 与 PE 机器类型映射为展示用 CLRInfo（标志位按 ECMA-335 / COR 头解释）
-        private static void BuildClrInfo(IMAGE_COR20_HEADER clrHeader, PEInfo peInfo)
-        {
-            peInfo.CLRInfo = new CLRInfo
-            {
-                MajorRuntimeVersion = clrHeader.MajorRuntimeVersion,
-                MinorRuntimeVersion = clrHeader.MinorRuntimeVersion,
-                Flags = clrHeader.Flags,
-                EntryPointTokenOrRva = clrHeader.EntryPointTokenOrRva,
-                HasMetaData = clrHeader.MetaData.VirtualAddress != 0,
-                HasResources = clrHeader.Resources.VirtualAddress != 0,
-                HasStrongNameSignature = clrHeader.StrongNameSignature.VirtualAddress != 0,
-                IsILonly = (clrHeader.Flags & 0x00000001) != 0,
-                Is32BitRequired = (clrHeader.Flags & 0x00000002) != 0,
-                Is32BitPreferred = (clrHeader.Flags & 0x00020000) != 0, // COMIMAGE_FLAGS_32BITPREFERRED
-                IsStrongNameSigned = (clrHeader.Flags & 0x00000008) != 0,
-                PEMachineType = peInfo.NtHeaders.FileHeader.Machine // 保存PE头中的Machine字段
-            };
-        }
+        private static string? NestedName(MetadataReader reader, TypeDefinition type, int remainingDepth)
+            => PublicName(reader, type.GetDeclaringType(), remainingDepth - 1) is { } parent ? $"{parent}+{reader.GetString(type.Name)}" : null;
+
+        private static string Qualify(string ns, string name) => ns.Length == 0 ? name : $"{ns}.{name}";
     }
 }

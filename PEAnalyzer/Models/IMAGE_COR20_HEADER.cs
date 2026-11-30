@@ -1,8 +1,13 @@
+using System.Runtime.InteropServices;
+
 namespace PersonalTools.PEAnalyzer.Models
 {
     /// <summary>
     /// CLR运行时头结构
     /// </summary>
+    // Fields are populated together by MemoryMarshal.Read from the on-disk layout.
+    [StructLayout(LayoutKind.Sequential)]
+#pragma warning disable CS0649
     internal struct IMAGE_COR20_HEADER
     {
         public uint cb;                              // 结构大小
@@ -18,4 +23,5 @@ namespace PersonalTools.PEAnalyzer.Models
         public IMAGE_DATA_DIRECTORY ExportAddressTableJumps; // 导出地址表跳转
         public IMAGE_DATA_DIRECTORY ManagedNativeHeader;     // 托管本地头
     }
+#pragma warning restore CS0649
 }
