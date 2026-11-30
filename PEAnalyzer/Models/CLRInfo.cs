@@ -1,3 +1,5 @@
+using System.Reflection.PortableExecutable;
+
 namespace PersonalTools.PEAnalyzer.Models
 {
     /// <summary>
@@ -12,10 +14,12 @@ namespace PersonalTools.PEAnalyzer.Models
         public bool HasMetaData { get; set; }
         public bool HasResources { get; set; }
         public bool HasStrongNameSignature { get; set; }
-        public bool IsILonly { get; set; }
-        public bool Is32BitRequired { get; set; }
-        public bool Is32BitPreferred { get; set; }
-        public bool IsStrongNameSigned { get; set; }
+        public bool IsILonly => HasFlag(CorFlags.ILOnly);
+        public bool Is32BitRequired => HasFlag(CorFlags.Requires32Bit);
+        public bool Is32BitPreferred => HasFlag(CorFlags.Prefers32Bit);
+        public bool IsStrongNameSigned => HasFlag(CorFlags.StrongNameSigned);
+
+        private bool HasFlag(CorFlags flag) => ((CorFlags)Flags & flag) != 0;
 
         // 保存PE头中的Machine字段，用于更准确地判断架构
         public ushort PEMachineType { get; set; }
@@ -23,61 +27,39 @@ namespace PersonalTools.PEAnalyzer.Models
         // 获取运行时版本描述
         public string RuntimeVersion => $"{MajorRuntimeVersion}.{MinorRuntimeVersion}";
 
-        /// <summary>
-        /// 获取.NET程序的架构类型
-        /// </summary>
-        public string Architecture
+        // Only an IL-only I386 image can use the architecture-neutral CorFlags interpretation.
+        public string Architecture => PEMachineType == 0x014C ? I386Architecture() : NativeArchitecture(PEMachineType);
+
+        private string I386Architecture()
+            => IsILonly ? ILArchitecture(Is32BitRequired, Is32BitPreferred) : "x86";
+
+        private static string ILArchitecture(bool required, bool preferred) => (required, preferred) switch
         {
-            get
-            {
-                // 依据 CorFlags 的 (32BITREQUIRED, 32BITPREFERRED) 组合判定目标架构。
-                // 注意：32BITPREFERRED(anycpu32bitpreferred) 是 VS2012 起 AnyCPU EXE 的默认，
-                // 架构中立、仅在 64 位系统上默认以 32 位进程运行，不能等同于纯 x86。
-                // 当两标志都未置位时，程序集为架构中立，需借 COFF Machine 字段区分原生 x64/ARM64。
-                return (Is32BitRequired, Is32BitPreferred) switch
-                {
-                    (true, true) => "Any CPU (32-bit preferred)", // anycpu32bitpreferred
-                    (true, false) => "x86",                        // 明确要求32位运行
-                    (false, true) => "Any CPU (32-bit preferred)", // 罕见：首选但不强制，语义同上
-                    (false, false) => PEMachineType switch          // 无32位标志：由 Machine 判原生架构
-                    {
-                        0x8664 => "x64",   // IMAGE_FILE_MACHINE_AMD64
-                        0xAA64 => "ARM64", // IMAGE_FILE_MACHINE_ARM64
-                        0x01C4 => "ARM",   // IMAGE_FILE_MACHINE_ARMNT
-                        _ => "Any CPU"     // I386(0x14C) 等：架构中立
-                    }
-                };
-            }
-        }
+            (true, true) => "Any CPU (32-bit preferred)",
+            (true, false) => "x86",
+            (false, false) => "Any CPU",
+            _ => "Unknown", // 32BITPREFERRED without 32BITREQUIRED is reserved.
+        };
 
-        // 获取标志位描述
-        public List<string> FlagDescriptions
+        private static string NativeArchitecture(ushort machine) => machine switch
         {
-            get
-            {
-                List<string> descriptions = [];
-                if (IsILonly)
-                {
-                    descriptions.Add("IL Only");
-                }
+            0x8664 => "x64",
+            0xAA64 => "ARM64",
+            0x01C0 or 0x01C2 or 0x01C4 => "ARM",
+            0x0200 => "IA64",
+            _ => "Unknown",
+        };
 
-                if (Is32BitRequired)
-                {
-                    descriptions.Add("32-Bit Required");
-                }
+        public List<string> FlagDescriptions => [.. EnumerateFlagDescriptions()];
 
-                if (Is32BitPreferred)
-                {
-                    descriptions.Add("32-Bit Preferred");
-                }
+        private static readonly (CorFlags Flag, string Description)[] FlagLabels =
+        [
+            (CorFlags.ILOnly, "IL Only"), (CorFlags.Requires32Bit, "32-Bit Required"),
+            (CorFlags.Prefers32Bit, "32-Bit Preferred"), (CorFlags.StrongNameSigned, "Strong Name Signed"),
+        ];
 
-                if (IsStrongNameSigned)
-                {
-                    descriptions.Add("Strong Name Signed");
-                }
-
-                return descriptions;
-            }
-        }
+        private IEnumerable<string> EnumerateFlagDescriptions() => FlagLabels.Where(IsSet).Select(DescribeFlag);
+        private bool IsSet((CorFlags Flag, string Description) entry) => HasFlag(entry.Flag);
+        private static string DescribeFlag((CorFlags Flag, string Description) entry) => entry.Description;
     }
 }

@@ -1,5 +1,7 @@
 # PE 解析器审查与验证
 
+> 本文记录早期 Parsers 子目录审查；当前全目录、全方法与属性门禁见 [PEAnalyzer 审查](../REVIEW.md)。
+
 ## .NET 可维护性指标
 
 用项目的源文件、项目引用和实际编译常量，通过 Roslyn `CodeAnalysisMetricData` 计算 MI（Maintainability Index）。门槛适用于 `Parsers` 中可从其他类型调用的 `public` / `internal` 方法、属性和构造器，也覆盖 `PEParser` 主流程及其嵌套类型中的方法（含私有方法）。Debug 和 Release 均为 **33/33 个可调用接口、12/12 个主流程方法达标，最低 85**。其他私有实现和类型汇总仍写入 JSON，但不参与门槛检查。

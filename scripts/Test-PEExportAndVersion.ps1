@@ -67,6 +67,14 @@ internal static partial class Program
             ("Unicode version strings and valid-then-broken language leaf", () => WithFile(VersionFixture(false), CheckVersionFixture)),
             ("String-only version resource survives a broken language leaf", () => WithFile(VersionFixture(true), CheckVersionFixture)),
             ("Truncated version resource stays within its declared data size", CheckTruncatedVersion),
+            ("Resource descriptors stay in the resource directory while payloads use RVAs", CheckResourceDirectoryBounds),
+            ("Version strings stay within the current node", CheckVersionNodeBounds),
+            ("A version resource can contain useful fields without FileVersion", CheckPartialVersion),
+            ("Group icons use the matching or neutral language and decode in WPF", CheckGroupedIconLanguage),
+            ("Invalid group icon lengths fall back to standalone resources", CheckGroupedIconSize),
+            ("Named multi-image ICO exports a distinct image for every entry", CheckNamedMultiImageIcon),
+            ("PNG resource is wrapped in a standalone ICO", CheckPngIcon),
+            ("Certificate table honors entry alignment and bounds", CheckCertificateTableBounds),
             ("Certificate table is read from its file offset", CheckCertificate),
             ("Unsigned sample is not reported as a broken certificate", CheckUnsigned),
             ("PE32 standard and delay imports with names, hints and ordinals", () => CheckImports(false, false)),
@@ -75,6 +83,7 @@ internal static partial class Program
             ("Bound IAT is not decoded as an import lookup table", () => CheckImports(false, false, true)),
             ("Export aliases and forwarder boundaries", CheckExportAliasesAndForwarderBounds),
             ("CLR type definitions match reflection", CheckManagedTypes),
+            ("CLR architecture reflects Machine and COR flags", CheckClrArchitecture),
             ("CLR metadata respects the declared directory size", CheckDeclaredMetadataSize),
             ("Optional header padding and truncated headers", CheckOptionalHeaderAndSections),
             ("Long thunk table crosses a read page", CheckPagedImportThunks),
@@ -351,6 +360,7 @@ $projectPath = Join-Path $testDir 'Regression.csproj'
 [System.IO.File]::WriteAllText($projectPath, $project, $utf8)
 [System.IO.File]::WriteAllText((Join-Path $testDir 'Program.cs'), $source, $utf8)
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures/PEParsersRegression.cs.txt') -Destination (Join-Path $testDir 'ParserChecks.cs')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures/PEResourcesRegression.cs.txt') -Destination (Join-Path $testDir 'ResourceChecks.cs')
 # The view and PE parser compare embedded resources, not localized system MUI satellite files.
 $testSample = Join-Path $testDir ([IO.Path]::GetFileName($sample))
 Copy-Item -LiteralPath $sample -Destination $testSample

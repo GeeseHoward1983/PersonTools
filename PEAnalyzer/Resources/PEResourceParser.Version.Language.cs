@@ -1245,13 +1245,7 @@ namespace PersonalTools.PEAnalyzer.Resources
         /// <param name="codePage">代码页</param>
         /// <returns>可读的翻译信息</returns>
         internal static string GetReadableTranslationInfo(uint languageId, uint codePage)
-        {
-            // GetLanguageName/GetCodePageName 各自负责附带 ID：命中项追加、未命中回退串本已含 ID，
-            // 故此处不再重复追加，否则未知语言/代码页会出现两次 ID（如"未知语言 (0x0000) (0x0000)"）
-            string languageName = GetLanguageName(languageId);
-            string codePageName = GetCodePageName(codePage);
-            return $"{languageName}, {codePageName}";
-        }
+            => $"{GetLanguageName(languageId)}, {GetCodePageName(codePage)}";
 
         /// <summary>根据当前语言类型选择语言名称数组。</summary>
         private static string[] SelectLanguageNames()
@@ -1279,22 +1273,19 @@ namespace PersonalTools.PEAnalyzer.Resources
         /// 根据语言ID获取语言名称（查表，未命中时回退到“未知语言”格式串）。
         /// </summary>
         private static string GetLanguageName(uint languageId)
-        {
-            string[] languageNames = SelectLanguageNames();
-            return LanguageIdToIndex.TryGetValue(languageId, out int index) && index < languageNames.Length
-                ? string.Format(CultureInfo.InvariantCulture, "{0} (0x{1:X4})", languageNames[index], languageId)
-                : string.Format(CultureInfo.InvariantCulture, languageNames[^1], languageId);
-        }
+            => DescribeId(languageId, LanguageIdToIndex.GetValueOrDefault(languageId, -1), SelectLanguageNames(), "{0} (0x{1:X4})");
 
         /// <summary>
         /// 根据代码页获取代码页名称（查表，未命中时回退到“未知代码页”格式串）。
         /// </summary>
         private static string GetCodePageName(uint codePage)
-        {
-            string[] codePageNames = SelectCodePageNames();
-            return CodePageToIndex.TryGetValue(codePage, out int index) && index < codePageNames.Length
-                ? string.Format(CultureInfo.InvariantCulture, "{0} ({1})", codePageNames[index], codePage)
-                : string.Format(CultureInfo.InvariantCulture, codePageNames[^1], codePage);
-        }
+            => DescribeId(codePage, CodePageToIndex.GetValueOrDefault(codePage, -1), SelectCodePageNames(), "{0} ({1})");
+
+        private static string DescribeId(uint id, int index, string[] names, string format)
+            => IsKnownIndex(index, names) ? FormatName(format, names[index], id) : FormatUnknownName(names[^1], id);
+
+        private static bool IsKnownIndex(int index, string[] names) => (uint)index < (uint)names.Length;
+        private static string FormatName(string format, string label, uint id) => string.Format(CultureInfo.InvariantCulture, format, label, id);
+        private static string FormatUnknownName(string format, uint id) => string.Format(CultureInfo.InvariantCulture, format, id);
     }
 }

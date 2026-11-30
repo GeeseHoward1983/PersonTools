@@ -7,6 +7,24 @@ using System.Text;
 // Synthetic on-disk fixtures and cross-checks against the .NET PE reader and reflection.
 internal static partial class Program
 {
+    private static void CheckClrArchitecture()
+    {
+        Type model = assembly.GetType("PersonalTools.PEAnalyzer.Models.CLRInfo")!;
+        object info = Activator.CreateInstance(model)!;
+        (ushort Machine, uint Flags, string Expected)[] cases =
+        [
+            (0x014c, 0, "x86"), (0x014c, 1, "Any CPU"), (0x014c, 3, "x86"),
+            (0x014c, 0x20003, "Any CPU (32-bit preferred)"), (0x014c, 0x20001, "Unknown"),
+            (0x8664, 1, "x64"), (0xaa64, 1, "ARM64"), (0xffff, 1, "Unknown"),
+        ];
+        foreach (var item in cases)
+        {
+            model.GetProperty("PEMachineType")!.SetValue(info, item.Machine);
+            model.GetProperty("Flags")!.SetValue(info, item.Flags);
+            Equal(item.Expected, (string)Get(info, "Architecture"), $"Machine {item.Machine:X4}, flags {item.Flags:X8}");
+        }
+    }
+
     private static void CheckImports(bool x64, bool legacyDelay, bool boundWithoutLookup = false)
     {
         byte[] image = MinimalPE(x64);

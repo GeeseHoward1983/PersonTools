@@ -64,8 +64,11 @@ namespace PersonalTools.PEAnalyzer.Parsers
             private IEnumerable<ImportFunctionInfo> ReadModuleThunks(ImportModule module, string dllName)
             {
                 RecordDependency(dllName);
-                return dllName.Length == 0 ? [] : ReadThunks(module, dllName);
+                return ReadNamedModule(module, dllName);
             }
+
+            private IEnumerable<ImportFunctionInfo> ReadNamedModule(ImportModule module, string dllName)
+                => dllName.Length == 0 ? [] : ReadThunks(module, dllName);
 
             private void RecordDependency(string dllName)
             {
@@ -87,18 +90,24 @@ namespace PersonalTools.PEAnalyzer.Parsers
 
             // Thunk 表没有声明长度。分块读取，遇到零项可立即停止，不预读整个节。
             private IEnumerable<T> ReadThunkPages<T>(PEFileRange range, int count) where T : unmanaged
-            {
-                for (int start = 0; start < count; start += ThunksPerPage)
-                {
-                    foreach (T value in ReadThunkPage<T>(range, start, count - start)) yield return value;
-                }
-            }
+                => PageStarts(count).SelectMany(ThunkPageReader<T>(range, count));
+
+            private Func<int, T[]> ThunkPageReader<T>(PEFileRange range, int count) where T : unmanaged
+                => start => ReadThunkPage<T>(range, start, count - start);
+
+            private static IEnumerable<int> PageStarts(int count)
+                => Enumerable.Range(0, (count + ThunksPerPage - 1) / ThunksPerPage).Select(PageStart);
+
+            private static int PageStart(int index) => index * ThunksPerPage;
 
             private T[] ReadThunkPage<T>(PEFileRange range, int start, int remaining) where T : unmanaged
                 => image.ReadTable<T>(range.Advance(start * Unsafe.SizeOf<T>()), Math.Min(remaining, ThunksPerPage));
 
             private IEnumerable<ImportFunctionInfo> DecodeThunks(IEnumerable<ulong> values, ImportModule module, string dllName)
-                => values.TakeWhile(IsNonZero).Select(value => DecodeThunk(value, module, dllName));
+                => values.TakeWhile(IsNonZero).Select(ThunkDecoder(module, dllName));
+
+            private Func<ulong, ImportFunctionInfo> ThunkDecoder(ImportModule module, string dllName)
+                => value => DecodeThunk(value, module, dllName);
 
             private static bool IsNonZero(ulong value) => value != 0;
 

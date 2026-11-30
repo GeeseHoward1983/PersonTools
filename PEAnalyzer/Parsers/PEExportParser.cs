@@ -18,11 +18,19 @@ namespace PersonalTools.PEAnalyzer.Parsers
                     ? ReadExports(image.ReadStruct<IMAGE_EXPORT_DIRECTORY>(offset), directory) : [];
 
             private IEnumerable<ExportFunctionInfo> ReadExports(IMAGE_EXPORT_DIRECTORY table, IMAGE_DATA_DIRECTORY directory)
-                => ReadAddresses(table).Index().Where(entry => entry.Item != 0)
-                    .SelectMany(WithNames(ReadNames(table), table.Base, directory));
+                => NonEmptyAddresses(table).SelectMany(WithNames(ReadNames(table), table.Base, directory));
+
+            private IEnumerable<(int Index, uint Item)> NonEmptyAddresses(IMAGE_EXPORT_DIRECTORY table)
+                => ReadAddresses(table).Index().Where(HasAddress);
+
+            private static bool HasAddress((int Index, uint Item) entry) => entry.Item != 0;
 
             private Func<(int Index, uint Item), IEnumerable<ExportFunctionInfo>> WithNames(ILookup<ushort, string> names, uint baseOrdinal, IMAGE_DATA_DIRECTORY directory)
-                => entry => BuildExports(entry.Item, (long)baseOrdinal + entry.Index, names[(ushort)entry.Index], directory);
+                => entry => BuildNamedExports(entry, names, baseOrdinal, directory);
+
+            private IEnumerable<ExportFunctionInfo> BuildNamedExports((int Index, uint Item) entry, ILookup<ushort, string> names,
+                uint baseOrdinal, IMAGE_DATA_DIRECTORY directory)
+                => BuildExports(entry.Item, (long)baseOrdinal + entry.Index, names[(ushort)entry.Index], directory);
 
             private uint[] ReadAddresses(IMAGE_EXPORT_DIRECTORY table)
                 => ReadTable<uint>(table.AddressOfFunctions, table.NumberOfFunctions);
@@ -34,7 +42,10 @@ namespace PersonalTools.PEAnalyzer.Parsers
                 => (pair.Second, image.ReadName(pair.First));
 
             private static ILookup<ushort, string> CreateNameLookup(IEnumerable<(ushort Ordinal, string Name)> entries)
-                => entries.Where(HasName).ToLookup(entry => entry.Ordinal, entry => entry.Name);
+                => entries.Where(HasName).ToLookup(NameOrdinal, ExportAlias);
+
+            private static ushort NameOrdinal((ushort Ordinal, string Name) entry) => entry.Ordinal;
+            private static string ExportAlias((ushort Ordinal, string Name) entry) => entry.Name;
 
             private static bool HasName((ushort Ordinal, string Name) entry) => entry.Name.Length != 0;
 
@@ -51,7 +62,16 @@ namespace PersonalTools.PEAnalyzer.Parsers
                 => ordinal > int.MaxValue ? [] : FormatExports(rva, (int)ordinal, names, ReadForwarder(rva, directory));
 
             private static IEnumerable<ExportFunctionInfo> FormatExports(uint rva, int ordinal, IEnumerable<string> names, string forwarder)
-                => names.DefaultIfEmpty($"Ordinal_{ordinal}").Select(name => new ExportFunctionInfo { Ordinal = ordinal, RVA = rva, Name = ExportName(name, forwarder) });
+                => NamesOrOrdinal(names, ordinal).Select(ExportFactory(ordinal, rva, forwarder));
+
+            private static Func<string, ExportFunctionInfo> ExportFactory(int ordinal, uint rva, string forwarder)
+                => name => CreateExport(name, ordinal, rva, forwarder);
+
+            private static IEnumerable<string> NamesOrOrdinal(IEnumerable<string> names, int ordinal)
+                => names.DefaultIfEmpty($"Ordinal_{ordinal}");
+
+            private static ExportFunctionInfo CreateExport(string name, int ordinal, uint rva, string forwarder)
+                => new() { Ordinal = ordinal, RVA = rva, Name = ExportName(name, forwarder) };
 
             private static string ExportName(string name, string forwarder)
                 => forwarder.Length == 0 ? name : $"{name} (forwarded -> {forwarder})";

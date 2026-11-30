@@ -1,160 +1,373 @@
-using PersonalTools.PEAnalyzer.Parsers;
 using PersonalTools.PEAnalyzer.Models;
+using PersonalTools.PEAnalyzer.Parsers;
 using System.IO;
+using static System.Buffers.Binary.BinaryPrimitives;
 
-namespace PersonalTools.PEAnalyzer.Resources
+namespace PersonalTools.PEAnalyzer.Resources;
+
+internal static class PEResourceParserIcon
 {
-    /// <summary>
-    /// PE资源解析器图标信息解析模块
-    /// 专门负责解析PE文件中的图标资源
-    /// </summary>
-    internal static class PEResourceParserIcon
+    private const uint IconType = 3;
+    private const uint GroupType = 14;
+    private const int DirectorySize = 6;
+    private const int FileEntrySize = 16;
+    private const int GroupEntrySize = 14;
+    private const int MaxIconBytes = 10 * 1024 * 1024;
+    private const int MaxIcons = 4096;
+    private const long MaxOutputBytes = 256L * 1024 * 1024;
+
+    internal static void ParseIconInfo(FileStream fs, BinaryReader reader, PEInfo peInfo)
+        => new IconCollector(new ResourceDirectoryReader(new PEImageReader(reader, peInfo)), peInfo.Icons).Collect();
+
+    private sealed class IconCollector(ResourceDirectoryReader resources, List<IconInfo> icons)
     {
-        /// <summary>
-        /// 解析图标信息
-        /// </summary>
-        /// <param name="fs">文件流</param>
-        /// <param name="reader">二进制读取器</param>
-        /// <param name="peInfo">PE文件信息</param>
-        internal static void ParseIconInfo(FileStream fs, BinaryReader reader, PEInfo peInfo)
+        private long outputBytes;
+        private int groupEntriesRemaining = 65_536;
+        private readonly Dictionary<uint, bool> namedIconMatches = [];
+
+        internal void Collect() => CollectFrom(resources.FindLeaves(IsIconType).ToArray());
+
+        private void CollectFrom(ResourceLeaf[] candidates)
         {
-            // 扫描会话：目录/条目预算贯穿整次图标解析（组图标、直接图标、命名资源与根目录重扫共用），
-            // 防畸形 PE 借"每个根条目一次顶层遍历"重置预算实现回调放大
-            using ResourceDirectoryReader.ScanScope scope = ResourceDirectoryReader.BeginScan();
-            try
-            {
-                // 图标信息在资源目录中，数据目录索引为#2 (IMAGE_DIRECTORY_ENTRY_RESOURCE)
-
-                if (peInfo.OptionalHeader.DataDirectory.Length > PEConstants.DirectoryResource &&
-                    peInfo.OptionalHeader.DataDirectory[PEConstants.DirectoryResource].VirtualAddress != 0)
-                {
-                    uint resourceRVA = peInfo.OptionalHeader.DataDirectory[PEConstants.DirectoryResource].VirtualAddress;
-                    long resourceOffset = PEParserUtils.RvaToOffset(resourceRVA, peInfo.SectionHeaders);
-
-                    if (resourceOffset != -1 && resourceOffset < fs.Length)
-                    {
-                        // 解析资源目录以找到图标信息
-                        ParseResourceDirectoryForIcons(fs, reader, peInfo, resourceOffset);
-                    }
-                }
-                else if (peInfo.CLRInfo != null)
-                {
-                    // 对于.NET程序集，尝试从资源中查找图标
-                    ParseDotNetIcons(fs, reader, peInfo);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
-            {
-                PersonalTools.Utils.AppLogger.Log($"图标信息解析错误: {ex.Message}");
-                // 图标信息解析错误不中断程序执行
-            }
+            if (!ReadGroups(candidates)) ReadUngrouped(candidates);
         }
 
-        /// <summary>
-        /// 解析.NET程序集中的图标
-        /// </summary>
-        /// <param name="fs">文件流</param>
-        /// <param name="reader">二进制读取器</param>
-        /// <param name="peInfo">PE文件信息</param>
-        private static void ParseDotNetIcons(FileStream fs, BinaryReader reader, PEInfo peInfo)
+        private static bool IsIconType(uint type)
+            => type is IconType or GroupType || ResourceDirectoryReader.IsNamed(type);
+
+        private bool ReadGroups(ResourceLeaf[] candidates)
+            => CollectGroups(candidates, MakeImageIndex(candidates), icons.Count);
+
+        private static IconIndex MakeImageIndex(ResourceLeaf[] candidates) => new(candidates.Where(IsImageLeaf));
+        private static bool IsImageLeaf(ResourceLeaf leaf) => leaf.Type == IconType;
+        private static bool IsGroupLeaf(ResourceLeaf leaf) => leaf.Type == GroupType;
+
+        private bool CollectGroups(ResourceLeaf[] candidates, IconIndex images, int before)
         {
-            try
-            {
-                // 检查CLR资源数据目录
-                if (peInfo.CLRInfo != null && peInfo.CLRInfo.HasResources)
-                {
-                    // 尝试解析.NET资源中的图标
-                    ParseDotNetResourcesForIcons(fs, reader, peInfo);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
-            {
-                PersonalTools.Utils.AppLogger.Log($".NET图标解析错误: {ex.Message}");
-            }
+            VisitGroupCandidates(candidates, images);
+            return HasNewIcons(before);
         }
 
-        /// <summary>
-        /// 解析.NET资源中的图标
-        /// </summary>
-        /// <param name="fs">文件流</param>
-        /// <param name="reader">二进制读取器</param>
-        /// <param name="peInfo">PE文件信息</param>
-        private static void ParseDotNetResourcesForIcons(FileStream fs, BinaryReader reader, PEInfo peInfo)
+        private bool HasNewIcons(int before) => icons.Count > before;
+
+        private void VisitGroupCandidates(IEnumerable<ResourceLeaf> candidates, IconIndex images)
+            => VisitGroups(candidates.Where(IsGroupLeaf), images);
+
+        private void VisitGroups(IEnumerable<ResourceLeaf> groups, IconIndex images)
         {
-            try
-            {
-                // 获取资源RVA并转换为文件偏移
-                if (peInfo.OptionalHeader.DataDirectory.Length <= PEConstants.DirectoryResource ||
-                    peInfo.OptionalHeader.DataDirectory[PEConstants.DirectoryResource].VirtualAddress == 0)
-                {
-                    return;
-                }
-
-                uint resourceRVA = peInfo.OptionalHeader.DataDirectory[PEConstants.DirectoryResource].VirtualAddress;
-                long resourceOffset = PEParserUtils.RvaToOffset(resourceRVA, peInfo.SectionHeaders);
-
-                if (resourceOffset != -1 && resourceOffset < fs.Length)
-                {
-                    // 尝试查找命名资源（WPF程序通常将图标存储为命名资源）；根目录扫描时目录偏移即资源根基址
-                    PEResourceParserIconNamed.ParseResourceDirectoryForNamedIcons(fs, reader, peInfo, resourceOffset, resourceOffset);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
-            {
-                PersonalTools.Utils.AppLogger.Log($".NET资源图标解析错误: {ex.Message}");
-            }
+            foreach (var group in groups.TakeWhile(CanReadNextGroup)) ReadGroup(group, images);
         }
 
-        /// <summary>
-        /// 解析资源目录以查找图标信息
-        /// </summary>
-        /// <param name="fs">文件流</param>
-        /// <param name="reader">二进制读取器</param>
-        /// <param name="peInfo">PE文件信息</param>
-        /// <param name="resourceOffset">资源节偏移</param>
-        private static void ParseResourceDirectoryForIcons(FileStream fs, BinaryReader reader, PEInfo peInfo, long resourceOffset)
+        private bool CanReadNextGroup(ResourceLeaf _) => CanReadGroupEntry;
+        private bool CanReadGroupEntry => !AtOutputLimit && groupEntriesRemaining > 0;
+
+        private void ReadGroup(ResourceLeaf group, IconIndex images)
+            => ReadGroup(resources.ReadData(group, DirectorySize + ushort.MaxValue * GroupEntrySize), group.Language, images);
+
+        private void ReadGroup(ReadOnlyMemory<byte> group, uint language, IconIndex images)
         {
-            if (resourceOffset < 0 || resourceOffset + ResourceDirectoryReader.DirectoryHeaderSize > fs.Length)
-            {
-                return;
-            }
-
-            // 在 finally 中恢复位置：异常路径下也要还原 fs.Position，避免污染后续兄弟资源的解析
-            long originalPosition = fs.Position;
-            try
-            {
-                fs.Position = resourceOffset;
-
-                IMAGE_RESOURCE_DIRECTORY rootDirectory = ResourceDirectoryReader.ReadDirectory(reader);
-                int totalEntries = rootDirectory.NumberOfNamedEntries + rootDirectory.NumberOfIdEntries;
-
-                // 优先查找 RT_GROUP_ICON (ID=14)。以"是否实际提取到图标"而非"是否命中 RT_GROUP_ICON 类型"
-                // 决定是否回退：存在 RT_GROUP_ICON 目录但其 nID 全部失配/数据不可读（未加入任何图标）时，
-                // 仍应回退到 RT_ICON 与命名资源，避免可直接解析的图标被漏掉。
-                int iconCountBeforeGroup = peInfo.Icons.Count;
-                ResourceDirectoryReader.ScanTypeEntries(fs, reader, resourceOffset, totalEntries, 14,
-                    nextLevelOffset => PEResourceParserIconGroup.ParseGroupIconResource(fs, reader, peInfo, nextLevelOffset, resourceOffset));
-
-                // 组图标未实际产出任何图标时，回退到 RT_ICON (ID=3) 与命名资源
-                if (peInfo.Icons.Count == iconCountBeforeGroup)
-                {
-                    ResourceDirectoryReader.ScanTypeEntries(fs, reader, resourceOffset, totalEntries, 3,
-                        nextLevelOffset => PEResourceParserIconDirect.ParseDirectIconResource(fs, reader, peInfo, nextLevelOffset, resourceOffset));
-
-                    // nextLevelOffset 是命名类型条目的子目录偏移；资源根基址必须单独传 resourceOffset，
-                    // 否则子目录偏移与名称串偏移会在子目录基础上重复叠加类型层偏移
-                    ResourceDirectoryReader.ScanNamedEntries(fs, reader, resourceOffset, rootDirectory.NumberOfNamedEntries,
-                        nextLevelOffset => PEResourceParserIconNamed.ParseResourceDirectoryForNamedIcons(fs, reader, peInfo, nextLevelOffset, resourceOffset));
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
-            {
-                PersonalTools.Utils.AppLogger.Log($"解析资源目录以查找图标信息错误: {ex.Message}");
-            }
-            finally
-            {
-                fs.Position = originalPosition;
-            }
+            foreach (var entry in GroupEntries(group)) AddGroupImage(entry.Span, language, images);
         }
+
+        private IEnumerable<ReadOnlyMemory<byte>> GroupEntries(ReadOnlyMemory<byte> group)
+            => IconEntries(group, GroupEntrySize).TakeWhile(ReserveGroupEntry);
+
+        private bool ReserveGroupEntry(ReadOnlyMemory<byte> _) => CanReadGroupEntry && UseGroupBudget();
+
+        private bool UseGroupBudget()
+        {
+            groupEntriesRemaining--;
+            return true;
+        }
+
+        private void AddGroupImage(ReadOnlySpan<byte> entry, uint language, IconIndex images)
+        {
+            if (FindGroupImage(entry, language, images) is { } leaf) AddGroupImage(leaf, entry[..8]);
+        }
+
+        private static ResourceLeaf? FindGroupImage(ReadOnlySpan<byte> entry, uint language, IconIndex images)
+            => FindGroupImage(images, GroupImageId(entry), language, ImageByteCount(entry));
+
+        private static ResourceLeaf? FindGroupImage(IconIndex images, ushort id, uint language, uint size)
+            => IsIconByteCount(size) ? images.Find(id, language, size) : null;
+
+        private static ushort GroupImageId(ReadOnlySpan<byte> entry) => ReadUInt16LittleEndian(entry[12..]);
+        private static bool IsIconByteCount(uint size) => size is > 0 and <= MaxIconBytes - DirectorySize - FileEntrySize;
+
+        private void AddGroupImage(ResourceLeaf leaf, ReadOnlySpan<byte> directory)
+            => AddImage(resources.ReadData(leaf, MaxIconBytes), directory);
+
+        private void ReadUngrouped(IEnumerable<ResourceLeaf> candidates)
+        {
+            foreach (ResourceLeaf leaf in candidates.TakeWhile(CanAddAnotherIcon)) ReadUngrouped(leaf);
+        }
+
+        private bool CanAddAnotherIcon(ResourceLeaf _) => !AtOutputLimit;
+
+        private void ReadUngrouped(ResourceLeaf leaf)
+        {
+            if (IsImageLeaf(leaf) || IsNamedIcon(leaf)) ReadStandalone(resources.ReadData(leaf, MaxIconBytes));
+        }
+
+        private bool IsNamedIcon(ResourceLeaf leaf)
+            => ResourceDirectoryReader.IsNamed(leaf.Type) && (MatchesIconName(leaf.Type) || MatchesIconName(leaf.Name));
+
+        private bool MatchesIconName(uint id) => ResourceDirectoryReader.IsNamed(id) && GetIconNameMatch(id);
+
+        private bool GetIconNameMatch(uint id)
+            => namedIconMatches.TryGetValue(id, out bool matches) ? matches : RecordIconNameMatch(id);
+
+        private bool RecordIconNameMatch(uint id) => CacheNameMatch(id, IsIconName(resources.ReadName(id)));
+
+        private bool CacheNameMatch(uint id, bool matches)
+        {
+            namedIconMatches.Add(id, matches);
+            return matches;
+        }
+
+        private static bool IsIconName(string name) => HasWord(name, "icon") || HasWord(name, ".ico") || HasWord(name, "app");
+        private static bool HasWord(string name, string fragment) => name.Contains(fragment, StringComparison.OrdinalIgnoreCase);
+
+        private void ReadStandalone(ReadOnlyMemory<byte> data)
+        {
+            if (HasIconDirectory(data.Span)) ReadIconFile(data);
+            else AddImage(data.Span, []);
+        }
+
+        private void ReadIconFile(ReadOnlyMemory<byte> file)
+            => ReadIconFile(file, IconDirectoryEnd(file.Span));
+
+        private void ReadIconFile(ReadOnlyMemory<byte> file, int payloadStart)
+        {
+            foreach (var entry in IconEntries(file, FileEntrySize).TakeWhile(CanReadFileEntry)) AddFileImage(file.Span, payloadStart, entry.Span);
+        }
+
+        private bool CanReadFileEntry(ReadOnlyMemory<byte> _) => !AtOutputLimit;
+
+        private void AddFileImage(ReadOnlySpan<byte> file, int payloadStart, ReadOnlySpan<byte> entry)
+            => AddFileImage(file, payloadStart, entry, ImageFileOffset(entry), ImageByteCount(entry));
+
+        private void AddFileImage(ReadOnlySpan<byte> file, int payloadStart, ReadOnlySpan<byte> entry, uint offset, uint size)
+        {
+            if (IsFilePayload(file.Length, payloadStart, offset, size)) AddFileImage(file, entry, (int)offset, (int)size);
+        }
+
+        private void AddFileImage(ReadOnlySpan<byte> file, ReadOnlySpan<byte> entry, int offset, int size)
+            => AddImage(file.Slice(offset, size), entry[..8]);
+
+        private static bool IsFilePayload(int end, int start, uint offset, uint size)
+            => offset >= start && (long)offset + size <= end;
+
+        private void AddImage(ReadOnlySpan<byte> data, ReadOnlySpan<byte> directory)
+            => AddImage(data, directory, EncodedFileSize(data.Length));
+
+        private void AddImage(ReadOnlySpan<byte> data, ReadOnlySpan<byte> directory, int size)
+        {
+            if (CanStoreIcon(size)) AddSizedImage(ReadDimensions(data), data, directory, size);
+        }
+
+        private void AddSizedImage(IconDimensions image, ReadOnlySpan<byte> data, ReadOnlySpan<byte> directory, int size)
+        {
+            if (MatchesDimensions(image, directory)) StoreIcon(CreateIcon(image, data, directory, size));
+        }
+
+        private void StoreIcon(IconInfo icon)
+        {
+            icons.Add(icon);
+            CountIconBytes(icon.Size);
+        }
+
+        private void CountIconBytes(int size) => outputBytes += size;
+
+        private bool CanStoreIcon(int size) => size <= MaxIconBytes && size <= MaxOutputBytes - outputBytes;
+        private bool AtOutputLimit => icons.Count >= MaxIcons || outputBytes >= MaxOutputBytes;
     }
+
+    // Index the image resources once; the same ID may have multiple languages and sizes.
+    private sealed class IconIndex
+    {
+        private readonly Dictionary<(uint Id, uint Size, uint Language), ResourceLeaf> byLanguage = [];
+        private readonly Dictionary<(uint Id, uint Size), ResourceLeaf> first = [];
+
+        internal IconIndex(IEnumerable<ResourceLeaf> images) => AddImages(images);
+
+        internal ResourceLeaf? Find(uint id, uint language, uint size)
+            => FindLanguage(id, size, language) ?? FindFallback(id, size);
+
+        private void AddImages(IEnumerable<ResourceLeaf> images)
+        {
+            foreach (var image in images) IndexImage(image, image.Data.Size);
+        }
+
+        private void IndexImage(ResourceLeaf image, uint size)
+        {
+            IndexLanguage(image, size);
+            IndexFirst(image, size);
+        }
+
+        private void IndexFirst(ResourceLeaf image, uint size) => first.TryAdd((image.Name, size), image);
+        private void IndexLanguage(ResourceLeaf image, uint size) => byLanguage.TryAdd((image.Name, size, image.Language), image);
+
+        private ResourceLeaf? FindFallback(uint id, uint size)
+            => FindLanguage(id, size, 0) ?? (first.TryGetValue((id, size), out var alternative) ? alternative : null);
+
+        private ResourceLeaf? FindLanguage(uint id, uint size, uint language)
+            => byLanguage.TryGetValue((id, size, language), out var image) ? image : null;
+    }
+
+    private static IEnumerable<ReadOnlyMemory<byte>> IconEntries(ReadOnlyMemory<byte> data, int width)
+        => Enumerable.Range(0, GetEntryCount(data.Span, width)).Select(EntryAt(data, width));
+
+    private static Func<int, ReadOnlyMemory<byte>> EntryAt(ReadOnlyMemory<byte> data, int width)
+        => index => EntryAt(data, width, index);
+
+    private static ReadOnlyMemory<byte> EntryAt(ReadOnlyMemory<byte> data, int width, int index)
+        => data.Slice(DirectorySize + index * width, width);
+
+    private static bool HasIconDirectory(ReadOnlySpan<byte> data) => GetEntryCount(data, FileEntrySize) > 0;
+    private static int IconDirectoryEnd(ReadOnlySpan<byte> data) => DirectorySize + GetEntryCount(data, FileEntrySize) * FileEntrySize;
+    private static int EncodedFileSize(int imageSize) => DirectorySize + FileEntrySize + imageSize;
+
+    private static int GetEntryCount(ReadOnlySpan<byte> data, int width)
+        => HasDirectoryHeader(data) ? BoundedEntryCount(data, width, ReadUInt16LittleEndian(data[4..])) : 0;
+
+    private static bool HasDirectoryHeader(ReadOnlySpan<byte> data)
+        => data.Length >= DirectorySize && ReadUInt32LittleEndian(data) == 0x00010000;
+
+    private static int BoundedEntryCount(ReadOnlySpan<byte> data, int width, int count)
+        => count <= (data.Length - DirectorySize) / width ? count : 0;
+
+    private static uint ImageByteCount(ReadOnlySpan<byte> entry) => ReadUInt32LittleEndian(entry[8..]);
+    private static uint ImageFileOffset(ReadOnlySpan<byte> entry) => ReadUInt32LittleEndian(entry[12..]);
+
+    private static IconDimensions ReadDimensions(ReadOnlySpan<byte> data)
+        => data.Length < 4 ? default : ReadImageHeader(data, ReadUInt32LittleEndian(data));
+
+    private static IconDimensions ReadImageHeader(ReadOnlySpan<byte> data, uint signature)
+        => signature == 0x474E5089 ? ReadPng(data) : ReadDib(data, signature);
+
+    private static IconDimensions ReadPng(ReadOnlySpan<byte> data)
+        => HasPngHeader(data) ? PngDimensions(data, PngBitsPerPixel(data)) : default;
+
+    private static bool HasPngHeader(ReadOnlySpan<byte> data)
+        => data.Length >= 33 && ReadUInt64BigEndian(data) == 0x89504E470D0A1A0A && HasImageHeader(data[8..]);
+
+    private static bool HasImageHeader(ReadOnlySpan<byte> chunk)
+        => ReadUInt32BigEndian(chunk) == 13 && chunk.Slice(4, 4).SequenceEqual("IHDR"u8);
+
+    private static int PngBitsPerPixel(ReadOnlySpan<byte> data) => data[24] * PngChannels(data[25]);
+    private static int PngChannels(byte colorType) => colorType switch { 0 or 3 => 1, 2 => 3, 4 => 2, 6 => 4, _ => 0 };
+
+    private static IconDimensions PngDimensions(ReadOnlySpan<byte> data, int bits)
+        => new(ReadInt32BigEndian(data[16..]), ReadInt32BigEndian(data[20..]), bits, 1);
+
+    private static IconDimensions ReadDib(ReadOnlySpan<byte> data, uint headerSize)
+        => IsDibHeaderSize(headerSize, data.Length) ? ReadDibDimensions(data, ReadInt32LittleEndian(data[8..])) : default;
+
+    private static bool IsDibHeaderSize(uint size, int available) => size is (40 or 108 or 124) && size < available;
+
+    private static IconDimensions ReadDibDimensions(ReadOnlySpan<byte> data, int height)
+        => IsDibHeight(height) ? DibDimensions(data, Math.Abs(height) / 2) : default;
+
+    private static bool IsDibHeight(int height) => height is >= -512 and <= 512 && height % 2 == 0;
+
+    private static IconDimensions DibDimensions(ReadOnlySpan<byte> data, int height)
+        => new(ReadInt32LittleEndian(data[4..]), height, ReadUInt16LittleEndian(data[14..]), ReadUInt16LittleEndian(data[12..]));
+
+    private static bool MatchesDimensions(IconDimensions image, ReadOnlySpan<byte> directory)
+        => IsValidImage(image) && (directory.IsEmpty || MatchDirectorySize(image, directory));
+
+    private static bool IsValidImage(IconDimensions image)
+        => image.Width is > 0 and <= 256 && image.Height is > 0 and <= 256 && image.Bits > 0;
+
+    private static bool MatchDirectorySize(IconDimensions image, ReadOnlySpan<byte> directory)
+        => (byte)image.Width == directory[0] && (byte)image.Height == directory[1];
+
+    private static IconInfo CreateIcon(IconDimensions image, ReadOnlySpan<byte> data, ReadOnlySpan<byte> directory, int size)
+        => CreateIcon(image, CreateIconFile(new byte[size], image, data, directory));
+
+    private static IconInfo CreateIcon(IconDimensions image, byte[] file)
+        => new() { Data = file, Width = image.Width, Height = image.Height, BitsPerPixel = image.Bits, Size = file.Length };
+
+    private static byte[] CreateIconFile(byte[] file, IconDimensions image, ReadOnlySpan<byte> data, ReadOnlySpan<byte> directory)
+    {
+        FillIconFile(file, image, data, directory);
+        return file;
+    }
+
+    private static void FillIconFile(byte[] file, IconDimensions image, ReadOnlySpan<byte> data, ReadOnlySpan<byte> directory)
+    {
+        WriteDirectory(file, directory);
+        WriteIconImage(file, image, data);
+    }
+
+    private static void WriteDirectory(Span<byte> file, ReadOnlySpan<byte> directory)
+    {
+        WriteDirectoryHeader(file);
+        CopyDirectoryEntry(file, directory);
+    }
+
+    private static void CopyDirectoryEntry(Span<byte> file, ReadOnlySpan<byte> directory)
+        => directory.CopyTo(file[DirectorySize..]);
+
+    private static void WriteDirectoryHeader(Span<byte> file)
+    {
+        WriteUInt32LittleEndian(file, 0x00010000);
+        WriteUInt16LittleEndian(file[4..], 1);
+    }
+
+    private static void WriteIconImage(byte[] file, IconDimensions image, ReadOnlySpan<byte> data)
+    {
+        WriteImageEntry(file, image, data);
+        CopyIconPayload(file, data);
+    }
+
+    private static void WriteImageEntry(byte[] file, IconDimensions image, ReadOnlySpan<byte> data)
+        => WriteIconEntry(file, image, data.Length);
+
+    private static void WriteIconEntry(byte[] file, IconDimensions image, int length)
+        => WriteIconEntry(file.AsSpan(DirectorySize), image, length);
+
+    private static void WriteIconEntry(Span<byte> entry, IconDimensions image, int length)
+    {
+        WriteIconDimensions(entry, image);
+        WriteIconLocation(entry, length);
+    }
+
+    private static void WriteIconDimensions(Span<byte> entry, IconDimensions image)
+    {
+        WriteIconSize(entry, image);
+        WritePixelLayout(entry, image);
+    }
+
+    private static void WriteIconSize(Span<byte> entry, IconDimensions image)
+        => (entry[0], entry[1]) = ((byte)image.Width, (byte)image.Height);
+
+    private static void WritePixelLayout(Span<byte> entry, IconDimensions image)
+    {
+        WritePixelLayout(entry[4..], image.Planes, (ushort)image.Bits);
+    }
+
+    private static void WritePixelLayout(Span<byte> entry, ushort planes, ushort bits)
+    {
+        WriteUInt16LittleEndian(entry, planes);
+        WriteUInt16LittleEndian(entry[2..], bits);
+    }
+
+    private static void WriteIconLocation(Span<byte> entry, int length)
+    {
+        WriteIconLocation(entry[8..], (uint)length);
+    }
+
+    private static void WriteIconLocation(Span<byte> fields, uint length)
+        => WriteUInt64LittleEndian(fields, PackIconLocation(length));
+
+    // The ICO entry stores byte length followed by file offset, both little-endian DWORDs.
+    private static ulong PackIconLocation(uint length) => (ulong)(DirectorySize + FileEntrySize) << 32 | length;
+
+    private static void CopyIconPayload(byte[] file, ReadOnlySpan<byte> data) => data.CopyTo(PayloadBuffer(file));
+
+    private static Span<byte> PayloadBuffer(byte[] file) => file.AsSpan(DirectorySize + FileEntrySize);
+
+    private readonly record struct IconDimensions(int Width, int Height, int Bits, ushort Planes);
 }

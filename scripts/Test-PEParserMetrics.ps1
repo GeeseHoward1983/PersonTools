@@ -1,4 +1,4 @@
-# Gate callable parser interfaces and all PEParser pipeline methods; report all metrics.
+# Gate all PEAnalyzer methods and properties, including private members and accessors.
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
@@ -43,6 +43,6 @@ $runner = Join-Path $temp 'Metrics.csproj'
 "@, $utf8)
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PEParsers.Metrics.cs.txt') -Destination (Join-Path $temp 'Program.cs')
 $report = Join-Path $temp 'metrics.json'
-dotnet run --project $runner -c $Configuration -- $inputFile (Join-Path $root 'PEAnalyzer/Parsers') "$MinimumMaintainability" $report
-if ($LASTEXITCODE -ne 0) { throw "Metrics check failed. Report: $report" }
+dotnet run --project $runner -c $Configuration -- $inputFile (Join-Path $root 'PEAnalyzer') "$MinimumMaintainability" $report
 Write-Host "Report: $report"
+if ($LASTEXITCODE -ne 0) { throw "Metrics check failed." }

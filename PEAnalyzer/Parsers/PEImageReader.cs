@@ -44,18 +44,18 @@ namespace PersonalTools.PEAnalyzer.Parsers
         }
 
         private void ReadBytesInto(long offset, Span<byte> buffer)
+            => ReadAt(reader.BaseStream, offset, buffer);
+
+        private static void ReadAt(Stream stream, long offset, Span<byte> buffer)
         {
-            reader.BaseStream.Position = offset;
-            reader.BaseStream.ReadExactly(buffer);
+            stream.Position = offset;
+            stream.ReadExactly(buffer);
         }
 
         internal byte[] ReadBytes(long offset, int count) => count == 0 ? [] : ReadBlock(offset, count);
 
         private byte[] ReadBlock(long offset, int count)
-        {
-            reader.BaseStream.Position = offset;
-            return reader.ReadBytes(count);
-        }
+            => ReadTable<byte>(new(offset, count), count);
 
         internal string ReadName(uint rva) => ReadName(Map(rva));
 

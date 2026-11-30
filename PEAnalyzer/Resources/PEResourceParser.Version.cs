@@ -1,206 +1,226 @@
 using PersonalTools.PEAnalyzer.Models;
 using PersonalTools.PEAnalyzer.Parsers;
 using System.IO;
+using System.Runtime.InteropServices;
+using static System.Buffers.Binary.BinaryPrimitives;
 
-namespace PersonalTools.PEAnalyzer.Resources
+namespace PersonalTools.PEAnalyzer.Resources;
+
+internal static class PEResourceParserVersion
 {
-    /// <summary>
-    /// PE资源解析器版本信息解析模块
-    /// 专门负责解析PE文件中的版本信息资源
-    /// </summary>
-    internal static class PEResourceParserVersion
+    private const uint VersionType = 16;
+    private static readonly Dictionary<string, Action<PEAdditionalInfo, string>> VersionFields = new(StringComparer.OrdinalIgnoreCase)
     {
-        private static bool CheckDataDirectory(PEInfo peInfo)
-        {
-            return peInfo.OptionalHeader.DataDirectory.Length > PEConstants.DirectoryResource &&
-                   peInfo.OptionalHeader.DataDirectory[PEConstants.DirectoryResource].VirtualAddress != 0;
-        }
+        ["CompanyName"] = (info, value) => info.CompanyName = value,
+        ["FileDescription"] = (info, value) => info.FileDescription = value,
+        ["FileVersion"] = (info, value) => info.FileVersion = value,
+        ["ProductName"] = (info, value) => info.ProductName = value,
+        ["ProductVersion"] = (info, value) => info.ProductVersion = value,
+        ["LegalCopyright"] = (info, value) => info.LegalCopyright = value,
+        ["LegalTrademarks"] = (info, value) => info.LegalTrademarks = value,
+        ["OriginalFilename"] = (info, value) => info.OriginalFileName = value,
+        ["InternalName"] = (info, value) => info.InternalName = value,
+        ["Copyright"] = (info, value) => info.Copyright = value,
+    };
 
-        /// <summary>
-        /// 解析版本信息
-        /// </summary>
-        /// <param name="fs">文件流</param>
-        /// <param name="reader">二进制读取器</param>
-        /// <param name="peInfo">PE文件信息</param>
-        internal static void ParseVersionInfo(FileStream fs, BinaryReader reader, PEInfo peInfo)
-        {
-            // 扫描会话：与图标解析同款。否则无 RT_VERSION 命中时 ScanTypeEntries 已消耗的条目预算
-            // 不会被任何顶层 WalkEntries 复位，泄漏进随后的图标解析导致图标被跳过
-            using ResourceDirectoryReader.ScanScope scope = ResourceDirectoryReader.BeginScan();
+    internal static void ParseVersionInfo(FileStream fs, BinaryReader reader, PEInfo peInfo)
+        => ApplyVersion(new ResourceDirectoryReader(new PEImageReader(reader, peInfo)), peInfo);
 
-            // 版本信息通常在资源节中，数据目录索引为#2 (IMAGE_DIRECTORY_ENTRY_RESOURCE)
-            if (!CheckDataDirectory(peInfo))
-            {
-                peInfo.AdditionalInfo.FileVersion = "文件不包含版本资源";
-                return;
-            }
+    private static void ApplyVersion(ResourceDirectoryReader resources, PEInfo info)
+        => StoreVersion(info, ResolveVersion(resources));
 
-            uint resourceRva = peInfo.OptionalHeader.DataDirectory[PEConstants.DirectoryResource].VirtualAddress;
-            long resourceOffset = PEParserUtils.RvaToOffset(resourceRva, peInfo.SectionHeaders, ResourceDirectoryReader.DirectoryHeaderSize, fs.Length);
-            if (!ParseResourceDirectoryForVersionInfoCheck(fs.Length, resourceOffset))
-            {
-                peInfo.AdditionalInfo.FileVersion = $"无效的资源偏移: 0x{resourceRva:X8}";
-                return;
-            }
-
-            if (!ParseResourceDirectoryForVersionInfo(fs, reader, peInfo, resourceOffset)
-                && string.IsNullOrEmpty(peInfo.AdditionalInfo.FileVersion))
-            {
-                peInfo.AdditionalInfo.FileVersion = "未找到有效的版本资源";
-            }
-        }
-
-        /// <summary>
-        /// 解析资源目录以查找版本信息
-        /// </summary>
-        /// <param name="fs">文件流</param>
-        /// <param name="reader">二进制读取器</param>
-        /// <param name="peInfo">PE文件信息</param>
-        /// <param name="resourceOffset">资源节偏移</param>
-        private static bool ParseResourceDirectoryForVersionInfo(FileStream fs, BinaryReader reader, PEInfo peInfo, long resourceOffset)
-        {
-            // succeeded[0]：跨所有兄弟语言/名称叶子共享的"已成功解析出真实版本"标志。一旦某叶子解析成功，
-            // 后续畸形兄弟叶子不得用错误占位串覆盖已得的正确版本（多语言/多叶子 PE 或恶意构造均可触发）。
-
-            if (ParseResourceDirectoryForVersionInfoCheck(fs.Length, resourceOffset))
-            {
-                return ParseResourceDirectoryForVersionInfoCore(fs, reader, peInfo, resourceOffset);
-            }
-            return false;
-        }
-
-        private static bool ParseResourceDirectoryForVersionInfoCore(FileStream fs, BinaryReader reader, PEInfo peInfo, long resourceOffset)
-        {
-            bool[] succeeded = [false];
-            ParseResourceDirectoryForVersionInfoCore2(fs, reader, peInfo, resourceOffset, succeeded);
-            return succeeded[0];
-        }
-
-        private static void ParseResourceDirectoryForVersionInfoCore2(FileStream fs, BinaryReader reader, PEInfo peInfo, long resourceOffset, bool[] succeeded)
-        {
-            ParseResourceDirectoryForVersionInfoCore3(fs, reader, peInfo, resourceOffset, succeeded);
-        }
-
-        private static void ParseResourceDirectoryForVersionInfoCore3(FileStream fs, BinaryReader reader, PEInfo peInfo, long resourceOffset, bool[] succeeded)
-        {
-            fs.Position = resourceOffset;
-            ParseResourceDirectoryForVersionInfoCore4(fs, reader, peInfo, resourceOffset, succeeded);
-        }
-
-        private static void ParseResourceDirectoryForVersionInfoCore4(FileStream fs, BinaryReader reader, PEInfo peInfo, long resourceOffset, bool[] succeeded)
-        {
-            IMAGE_RESOURCE_DIRECTORY rootDirectory = ResourceDirectoryReader.ReadDirectory(reader);
-            ParseResourceDirectoryForVersionInfoCore5(rootDirectory.NumberOfNamedEntries + rootDirectory.NumberOfIdEntries, fs, reader, peInfo, resourceOffset, succeeded);
-        }
-
-        private static void ParseResourceDirectoryForVersionInfoCore5(int totalEntries, FileStream fs, BinaryReader reader, PEInfo peInfo, long resourceOffset, bool[] succeeded)
-        {
-            // 查找 RT_VERSION 资源类型 (ID = 16)，命中首个后下钻并结束
-            ResourceDirectoryReader.ScanTypeEntries(fs, reader, resourceOffset, totalEntries, 16,
-                nextLevelOffset => ParseVersionResource(fs, reader, peInfo, nextLevelOffset, resourceOffset, succeeded),
-                stopAtFirst: true);
-        }
-
-        private static bool ParseResourceDirectoryForVersionInfoCheck(long fsLength, long resourceOffset)
-        {
-            return resourceOffset >= 0 && resourceOffset + ResourceDirectoryReader.DirectoryHeaderSize <= fsLength;
-        }
-
-        /// <summary>
-        /// 解析版本资源（递归遍历目录，叶子节点交给数据项解析）。
-        /// </summary>
-        private static void ParseVersionResource(FileStream fs, BinaryReader reader, PEInfo peInfo, long directoryOffset, long resourceBaseOffset, bool[] succeeded)
-
-        {
-            if (ParseVersionResourceCheck(fs.Length, directoryOffset))
-            {
-                ParseVersionResource2(fs, reader, peInfo, directoryOffset, resourceBaseOffset, succeeded);
-            }
-        }
-
-        private static void ParseVersionResource2(FileStream fs, BinaryReader reader, PEInfo peInfo, long directoryOffset, long resourceBaseOffset, bool[] succeeded)
-
-        {
-            ParseVersionResourceCore(fs, reader, peInfo, directoryOffset, resourceBaseOffset, succeeded);
-        }
-
-        private static void ParseVersionResourceCore(FileStream fs, BinaryReader reader, PEInfo peInfo, long directoryOffset, long resourceBaseOffset, bool[] succeeded)
-        {
-                ResourceDirectoryReader.WalkEntries(fs, reader, directoryOffset, resourceBaseOffset,
-                    subdirectoryOffset => ParseVersionResource(fs, reader, peInfo, subdirectoryOffset, resourceBaseOffset, succeeded),
-                    dataEntryOffset => ParseVersionDataEntry(fs, reader, peInfo, dataEntryOffset, succeeded));
-        }
-
-        private static bool ParseVersionResourceCheck(long fsLength, long directoryOffset)
-        {
-            return directoryOffset >= 0 && directoryOffset + ResourceDirectoryReader.DirectoryHeaderSize <= fsLength;
-        }
-
-
-        /// <summary>
-        /// 解析资源数据项（定位 VS_VERSIONINFO 并交给结构解析器）。
-        /// </summary>
-        private static void ParseVersionDataEntry(FileStream fs, BinaryReader reader, PEInfo peInfo, long dataEntryOffset, bool[] succeeded)
-        {
-            // 已成功解析出真实版本：跳过后续兄弟叶子，避免其错误占位串覆盖已得的正确版本
-            if (succeeded[0])
-            {
-                return;
-            }
-
-            if (ParseVersionDataEntryCheck(fs.Length, dataEntryOffset))
-            {
-                ParseVersionDataEntry2(fs, reader, peInfo, dataEntryOffset, succeeded);
-            }
-            else
-                peInfo.AdditionalInfo.FileVersion = "资源数据条目不完整";
-        }
-
-        private static void ParseVersionDataEntry2(FileStream fs, BinaryReader reader, PEInfo peInfo, long dataEntryOffset, bool[] succeeded)
-        {
-            // 已成功解析出真实版本：跳过后续兄弟叶子，避免其错误占位串覆盖已得的正确版本
-            ParseVersionDataEntry3(fs, reader, peInfo, dataEntryOffset, succeeded);
-        }
-
-        private static void ParseVersionDataEntry3(FileStream fs, BinaryReader reader, PEInfo peInfo, long dataEntryOffset, bool[] succeeded)
-        {
-            fs.Position = dataEntryOffset;
-            ParseVersionDataEntryCore(fs, reader, peInfo, succeeded);
-        }
-
-        private static bool ParseVersionDataEntryCheck(long fsLength, long dataEntryOffset)
-        {
-            return dataEntryOffset >= 0 && dataEntryOffset + 16 <= fsLength;
-        }
-
-        private static void ParseVersionDataEntryCore(FileStream fs, BinaryReader reader, PEInfo peInfo, bool[] succeeded)
-        {
-            IMAGE_RESOURCE_DATA_ENTRY dataEntry = ResourceDirectoryReader.ReadDataEntry(reader);
-            ParseVersionDataEntryCore2(dataEntry, fs, reader, peInfo, succeeded);
-        }
-
-        private static void ParseVersionDataEntryCore2(IMAGE_RESOURCE_DATA_ENTRY dataEntry, FileStream fs, BinaryReader reader, PEInfo peInfo, bool[] succeeded)
-        {
-            long dataOffset = PEParserUtils.RvaToOffset(dataEntry.OffsetToData, peInfo.SectionHeaders, dataEntry.Size);
-            ParseVersionDataEntryCore3(dataOffset, dataEntry, fs, reader, peInfo, succeeded);
-        }
-
-        private static void ParseVersionDataEntryCore3(long dataOffset, IMAGE_RESOURCE_DATA_ENTRY dataEntry, FileStream fs, BinaryReader reader, PEInfo peInfo, bool[] succeeded)
-        {
-            if (ResourceDirectoryReader.IsReadableData(dataOffset, dataEntry.Size, fs))
-            {
-                ParseVersionDataEntryCore4(dataOffset, dataEntry.Size, fs, reader, peInfo, succeeded);
-            }
-            else
-            {
-                peInfo.AdditionalInfo.FileVersion = $"无效的数据偏移: 0x{dataEntry.OffsetToData:X8}";
-            }
-        }
-
-        private static void ParseVersionDataEntryCore4(long dataOffset, uint dataSize, FileStream fs, BinaryReader reader, PEInfo peInfo, bool[] succeeded)
-        {
-            fs.Position = dataOffset;
-            succeeded[0] = PEResourceParserVersionHelpers.ParseVersionInfoStructure(fs, reader, peInfo, dataOffset + dataSize);
-        }
+    private static void StoreVersion(PEInfo image, PEAdditionalInfo version)
+    {
+        CopyCertificateInfo(image.AdditionalInfo, version);
+        image.AdditionalInfo = version;
     }
+
+    private static void CopyCertificateInfo(PEAdditionalInfo source, PEAdditionalInfo target)
+        => (target.IsSigned, target.CertificateInfo) = (source.IsSigned, source.CertificateInfo);
+
+    private static PEAdditionalInfo ResolveVersion(ResourceDirectoryReader resources)
+        => WithVersionMessage(FindVersion(resources) ?? new(), MissingVersionMessage(resources));
+
+    private static PEAdditionalInfo WithVersionMessage(PEAdditionalInfo version, string message)
+    {
+        SupplyDefaultVersion(version, message);
+        return version;
+    }
+
+    private static void SupplyDefaultVersion(PEAdditionalInfo version, string message)
+    {
+        if (!HasFileVersion(version)) version.FileVersion = message;
+    }
+
+    private static string MissingVersionMessage(ResourceDirectoryReader resources)
+        => resources.HasDirectory ? "未找到有效的版本资源" : "文件不包含版本资源";
+
+    private static PEAdditionalInfo? FindVersion(ResourceDirectoryReader resources)
+        => PreferVersion(VersionCandidates(resources));
+
+    private static IEnumerable<PEAdditionalInfo> VersionCandidates(ResourceDirectoryReader resources)
+        => VersionLeaves(resources).Select(VersionReader(resources)).OfType<PEAdditionalInfo>();
+
+    private static IEnumerable<ResourceLeaf> VersionLeaves(ResourceDirectoryReader resources)
+        => resources.FindLeaves(static type => type == VersionType);
+
+    private static Func<ResourceLeaf, PEAdditionalInfo?> VersionReader(ResourceDirectoryReader resources)
+        => leaf => ReadVersion(resources.ReadData(leaf, ushort.MaxValue));
+
+    private static PEAdditionalInfo? PreferVersion(IEnumerable<PEAdditionalInfo> candidates)
+    {
+        using var versions = candidates.GetEnumerator();
+        return SelectVersion(versions);
+    }
+
+    private static PEAdditionalInfo? SelectVersion(IEnumerator<PEAdditionalInfo> versions)
+        => versions.MoveNext() ? SelectVersion(versions.Current, versions) : null;
+
+    private static PEAdditionalInfo SelectVersion(PEAdditionalInfo first, IEnumerator<PEAdditionalInfo> remaining)
+        => HasFileVersion(first) ? first : FindCompleteVersion(remaining) ?? first;
+
+    private static PEAdditionalInfo? FindCompleteVersion(IEnumerator<PEAdditionalInfo> candidates)
+        => RemainingVersions(candidates).FirstOrDefault(HasFileVersion);
+
+    private static IEnumerable<PEAdditionalInfo> RemainingVersions(IEnumerator<PEAdditionalInfo> candidates)
+    {
+        while (candidates.MoveNext()) yield return candidates.Current;
+    }
+
+    private static bool HasFileVersion(PEAdditionalInfo info) => info.FileVersion.Length != 0;
+
+    private static PEAdditionalInfo? ReadVersion(ReadOnlySpan<byte> data)
+        => VersionNodeReader.TryRead(ref data, out var root) && IsVersionRoot(root) ? ReadVersion(root) : null;
+
+    private static bool IsVersionRoot(VersionNodeReader root) => !root.IsText && root.Key.SequenceEqual("VS_VERSION_INFO");
+
+    private static PEAdditionalInfo? ReadVersion(VersionNodeReader root)
+        => PopulateVersion(root.Children, ReadFixedVersions(root.Value));
+
+    private static PEAdditionalInfo? PopulateVersion(ReadOnlySpan<byte> children, PEAdditionalInfo info)
+    {
+        ReadTranslation(children, info);
+        return ReadStringOrFixedInfo(children, info);
+    }
+
+    private static PEAdditionalInfo? ReadStringOrFixedInfo(ReadOnlySpan<byte> children, PEAdditionalInfo info)
+        => ReadStringInfo(children, info) || HasFixedOrTranslation(info) ? info : null;
+
+    private static bool HasFixedOrTranslation(PEAdditionalInfo info) => HasFileVersion(info) || info.TranslationInfo.Length != 0;
+
+    private static PEAdditionalInfo ReadFixedVersions(ReadOnlySpan<byte> value)
+        => IsFixedVersion(value) ? FixedVersions(value) : new();
+
+    private static bool IsFixedVersion(ReadOnlySpan<byte> value) => value.Length >= 52 && ReadUInt32LittleEndian(value) == 0xFEEF04BD;
+
+    private static PEAdditionalInfo FixedVersions(ReadOnlySpan<byte> value) => new()
+    {
+        FileVersion = FormatVersion(value[8..]), ProductVersion = FormatVersion(value[16..]),
+    };
+
+    private static string FormatVersion(ReadOnlySpan<byte> value)
+        => $"{ReadUInt16LittleEndian(value[2..])}.{ReadUInt16LittleEndian(value)}.{ReadUInt16LittleEndian(value[6..])}.{ReadUInt16LittleEndian(value[4..])}";
+
+    private static bool ReadStringInfo(ReadOnlySpan<byte> children, PEAdditionalInfo info)
+        => TryFindChild(ref children, "StringFileInfo", out var node) && ReadStringTables(node.Children, info);
+
+    private static bool TryFindChild(ref ReadOnlySpan<byte> children, string key, out VersionNodeReader node)
+        => TryFindNode(ref children, out node, key, HasKey);
+
+    private delegate bool NodeMatch<T>(VersionNodeReader node, T state);
+
+    private static bool TryFindNode<T>(ref ReadOnlySpan<byte> children, out VersionNodeReader node, T state, NodeMatch<T> matches)
+    {
+        return TryFindNode(ref children, out node, (State: state, Matches: matches));
+    }
+
+    private static bool TryFindNode<T>(ref ReadOnlySpan<byte> children, out VersionNodeReader node, (T State, NodeMatch<T> Matches) filter)
+    {
+        SkipNonMatching(ref children, out node, filter);
+        return node.IsValid;
+    }
+
+    private static void SkipNonMatching<T>(ref ReadOnlySpan<byte> children, out VersionNodeReader node, (T State, NodeMatch<T> Matches) filter)
+    {
+        while (ShouldSkip(ref children, out node, filter)) { }
+    }
+
+    private static bool ShouldSkip<T>(ref ReadOnlySpan<byte> children, out VersionNodeReader node, (T State, NodeMatch<T> Matches) filter)
+        => ReadNext(ref children, out node) && !IsMatch(node, filter);
+
+    private static bool IsMatch<T>(VersionNodeReader node, (T State, NodeMatch<T> Matches) filter)
+        => filter.Matches(node, filter.State);
+
+    private static bool HasKey(VersionNodeReader node, string key) => node.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
+
+    private static bool ReadNext(ref ReadOnlySpan<byte> siblings, out VersionNodeReader node)
+    {
+        while (ShouldSkip(ref siblings, out node)) { }
+        return node.IsValid;
+    }
+
+    private static bool ShouldSkip(ref ReadOnlySpan<byte> siblings, out VersionNodeReader node)
+        => !VersionNodeReader.TryRead(ref siblings, out node) && !siblings.IsEmpty;
+
+    // Display one string table, rather than mixing fields from different languages.
+    private static bool ReadStringTables(ReadOnlySpan<byte> children, PEAdditionalInfo info)
+        => TryFindNode(ref children, out _, info, ReadTable);
+
+    private static bool ReadTable(VersionNodeReader table, PEAdditionalInfo info) => ReadStrings(table.Children, info);
+
+    private static bool ReadStrings(ReadOnlySpan<byte> children, PEAdditionalInfo info)
+    {
+        return TryFindNode(ref children, out _, info, ApplyString) && ReadTailStrings(children, info);
+    }
+
+    private static bool ReadTailStrings(ReadOnlySpan<byte> children, PEAdditionalInfo info)
+    {
+        ApplyRemainingStrings(children, info);
+        return true;
+    }
+
+    private static void ApplyRemainingStrings(ReadOnlySpan<byte> children, PEAdditionalInfo info)
+    {
+        while (ReadNext(ref children, out var node)) ApplyString(node, info);
+    }
+
+    private static bool ApplyString(VersionNodeReader node, PEAdditionalInfo info)
+        => node.IsText && TryApplyKnownField(node, info);
+
+    private static bool TryApplyKnownField(VersionNodeReader node, PEAdditionalInfo info)
+        => VersionFields.TryGetValue(node.Key.ToString(), out var write) && ApplyText(info, write, GetText(node.Value));
+
+    private static bool ApplyText(PEAdditionalInfo info, Action<PEAdditionalInfo, string> write, string text)
+        => text.Length > 0 && StoreText(info, write, text);
+
+    private static bool StoreText(PEAdditionalInfo info, Action<PEAdditionalInfo, string> write, string text)
+    {
+        write(info, text);
+        return true;
+    }
+
+    private static string GetText(ReadOnlySpan<byte> value) => BeforeNull(MemoryMarshal.Cast<byte, char>(value)).ToString();
+
+    private static ReadOnlySpan<char> BeforeNull(ReadOnlySpan<char> value)
+        => value.IndexOf('\0') is >= 0 and var end ? value[..end] : value;
+
+    private static void ReadTranslation(ReadOnlySpan<byte> children, PEAdditionalInfo info)
+    {
+        if (TryFindChild(ref children, "VarFileInfo", out var node)) ApplyTranslation(node.Children, info);
+    }
+
+    private static void ApplyTranslation(ReadOnlySpan<byte> children, PEAdditionalInfo info)
+    {
+        if (TryFindChild(ref children, "Translation", out var node)) ApplyTranslation(node, info);
+    }
+
+    private static void ApplyTranslation(VersionNodeReader node, PEAdditionalInfo info)
+    {
+        if (HasTranslation(node)) info.TranslationInfo = FormatTranslation(node.Value);
+    }
+
+    private static bool HasTranslation(VersionNodeReader node) => !node.IsText && node.Value.Length >= 4;
+
+    private static string FormatTranslation(ReadOnlySpan<byte> value)
+        => PEResourceParserVersionLanguage.GetReadableTranslationInfo(ReadUInt16LittleEndian(value), ReadUInt16LittleEndian(value[2..]));
 }

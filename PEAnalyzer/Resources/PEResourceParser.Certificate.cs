@@ -1,147 +1,118 @@
 using PersonalTools.PEAnalyzer.Models;
+using PersonalTools.PEAnalyzer.Parsers;
 using System.IO;
 
-namespace PersonalTools.PEAnalyzer.Resources
+namespace PersonalTools.PEAnalyzer.Resources;
+
+internal static class PEResourceParserCertificate
 {
-    /// <summary>
-    /// PE资源解析器证书信息解析模块
-    /// 专门负责解析PE文件中的数字证书信息
-    /// </summary>
-    internal static class PEResourceParserCertificate
+    private const int HeaderSize = 8;
+    private const int Alignment = 8;
+    private const int MaximumEntries = 4096;
+
+    // This reads the WIN_CERTIFICATE table, not Authenticode signature validity or trust.
+    internal static void ParseCertificateInfo(FileStream fs, BinaryReader reader, PEInfo peInfo)
+        => ApplyReport(peInfo.AdditionalInfo, ReadReport(new PEImageReader(reader, peInfo), fs.Length));
+
+    private static void ApplyReport(PEAdditionalInfo info, (bool Present, string Text) report)
+        => (info.IsSigned, info.CertificateInfo) = report;
+
+    private static (bool, string) ReadReport(PEImageReader image, long length)
+        => ReadReport(image, image.Directory(PEConstants.DirectorySecurity), length);
+
+    private static (bool, string) ReadReport(PEImageReader image, IMAGE_DATA_DIRECTORY dir, long length)
+        => IsMissing(dir) ? (false, "未包含数字签名") : ReadDeclaredTable(image, dir, length);
+
+    private static bool IsMissing(IMAGE_DATA_DIRECTORY dir) => dir.VirtualAddress == 0 && dir.Size == 0;
+
+    private static (bool, string) ReadDeclaredTable(PEImageReader image, IMAGE_DATA_DIRECTORY dir, long length)
+        => IsTableRangeValid(dir, length) ? ScanTable(image, new(dir.VirtualAddress, dir.Size)) : Incomplete;
+
+    private static (bool, string) Incomplete => (false, "证书信息不完整");
+
+    private static (bool, string) ScanTable(PEImageReader image, PEFileRange range)
+        => new TableScan(image, range.Length).Scan(range.Offset);
+
+    private static bool IsTableRangeValid(IMAGE_DATA_DIRECTORY dir, long length)
+        => IsTableAligned(dir) && dir.Size <= length - dir.VirtualAddress;
+
+    private static bool IsTableAligned(IMAGE_DATA_DIRECTORY dir)
+        => dir.VirtualAddress != 0 && dir.VirtualAddress % Alignment == 0 && dir.Size >= HeaderSize && dir.Size % Alignment == 0;
+
+    private sealed class TableScan(PEImageReader image, long remaining)
     {
-        private static bool CheckDataDirectory(IMAGE_DATA_DIRECTORY[] dataDirectory)
+        private readonly List<string> descriptions = [];
+
+        internal (bool, string) Scan(long position)
         {
-            return dataDirectory.Length > PEConstants.DirectorySecurity &&
-                   dataDirectory[PEConstants.DirectorySecurity].VirtualAddress != 0;
+            VisitEntries(position);
+            return Report();
         }
 
-        private static bool CheckDataOffset(FileStream fs, IMAGE_DATA_DIRECTORY directory)
+        private void VisitEntries(long position)
         {
-            return directory.VirtualAddress > 0 && directory.Size >= 8
-                && (long)directory.VirtualAddress + directory.Size <= fs.Length;
+            while (TryAddNext(ref position)) { }
         }
 
-        /// <summary>
-        /// 解析证书信息
-        /// </summary>
-        /// <param name="fs">文件流</param>
-        /// <param name="reader">二进制读取器</param>
-        /// <param name="peInfo">PE文件信息</param>
-        internal static void ParseCertificateInfo(FileStream fs, BinaryReader reader, PEInfo peInfo)
-        {
+        private bool TryAddNext(ref long position) => CanReadNext && TryAdd(ref position);
 
-                (peInfo.AdditionalInfo.IsSigned, peInfo.AdditionalInfo.CertificateInfo) = CheckDataDirectory(peInfo.OptionalHeader.DataDirectory) switch
-                {
-                    true => ParseCertificateInfo2(fs, reader, peInfo),
-                    false => (false, "未包含数字签名")
-                };
+        private bool CanReadNext => remaining > 0 && descriptions.Count < MaximumEntries;
+
+        private bool TryAdd(ref long position)
+            => TryAdd(ref position, image.ReadStruct<WIN_CERTIFICATE>(position));
+
+        private bool TryAdd(ref long position, WIN_CERTIFICATE header)
+            => header.dwLength >= HeaderSize && TryAdd(ref position, header, PaddedLength(header.dwLength));
+
+        private bool TryAdd(ref long position, WIN_CERTIFICATE header, long size)
+            => size <= remaining && Add(ref position, header, size);
+
+        private bool Add(ref long position, WIN_CERTIFICATE header, long size)
+        {
+            StoreDescription(header);
+            return Advance(ref position, size);
         }
 
-        private static (bool, string) ParseCertificateInfo2(FileStream fs, BinaryReader reader, PEInfo peInfo)
+        private void StoreDescription(WIN_CERTIFICATE header) => descriptions.Add(Describe(header));
+
+        private bool Advance(ref long position, long size)
         {
-            return CheckDataOffset(fs, peInfo.OptionalHeader.DataDirectory[PEConstants.DirectorySecurity]) switch
-            {
-                true => ParseCertificateCore(ReadCertificates(fs, reader, (long)peInfo.OptionalHeader.DataDirectory[PEConstants.DirectorySecurity].VirtualAddress + peInfo.OptionalHeader.DataDirectory[PEConstants.DirectorySecurity].Size, peInfo.OptionalHeader.DataDirectory[PEConstants.DirectorySecurity].VirtualAddress), peInfo),
-                false => (false, "证书信息不完整")
-            };
+            ConsumeAlignedBytes(size);
+            return AdvancePosition(ref position, size);
         }
 
-        private static (bool, string) ParseCertificateCore(List<string> certs, PEInfo peInfo)
+        private void ConsumeAlignedBytes(long size) => remaining -= size;
+
+        private static bool AdvancePosition(ref long position, long size)
         {
-            return certs.Count switch
-            {
-                0 => (false, "证书信息不完整"),
-                1 => (true, certs[0]),
-                _ => (true, $"{certs.Count} 个证书 -> {string.Join("; ", certs)}")
-            }; 
-        }
-
-        private static WIN_CERTIFICATE CreatCertHeader(BinaryReader reader)
-        {
-            return new()
-            {
-                dwLength = reader.ReadUInt32(),
-                wRevision = reader.ReadUInt16(),
-                wCertificateType = reader.ReadUInt16()
-            };
-        }
-
-        private static string GetCertificateTypeDescription(ushort wCertificateType)
-        {
-            return wCertificateType switch
-            {
-                0x0001 => "X509",
-                0x0002 => "PKCS#7",
-                0x0003 => "Reserved(0x0003)",
-                _ => "未知"
-            };
-        }
-
-        // 解析安全目录中的 WIN_CERTIFICATE 数组（8字节对齐，支持多重签名），返回每个证书的描述
-        private static List<string> ReadCertificates(FileStream fs, BinaryReader reader, long certEnd, long pos)
-        {
-            List<string> certs = [];        
-
-            return ReadCertificates2(certs, fs, reader, certEnd, pos);
-        }
-
-        private static List<string> ReadCertificates2(List<string> certs, FileStream fs, BinaryReader reader, long certEnd, long pos)
-        {
-            // 边界或条目校验失败时停止，保留此前已经解析的证书。
-            while (TryReadNextCertificate(certs, fs, reader, certEnd, ref pos))
-            {
-            }
-
-            return certs;
-        }
-
-        private static bool TryReadNextCertificate(List<string> certs, FileStream fs, BinaryReader reader, long certEnd, ref long pos)
-        {
-            // 先检查完整头部的读取边界；越界时短路，不读取头部或推进位置。
-            return pos + 8 <= Math.Min(certEnd, fs.Length) &&
-                   ReadCertificates3(certs, fs, reader, certEnd, ref pos);
-        }
-
-        private static bool ReadCertificates3(List<string> certs, FileStream fs, BinaryReader reader, long certEnd, ref long pos)
-        {
-            fs.Position = pos;
-            return ReadCertificates4(certs, CreatCertHeader(reader), certEnd, ref pos);
-        }
-
-        private static bool ReadCertificates4(List<string> certs, WIN_CERTIFICATE certHeader, long certEnd, ref long pos)
-        {
-            return IsCertificateLengthValid(certHeader.dwLength, certEnd - pos) &&
-                   AppendCertificate(certs, certHeader, ref pos);
-        }
-
-        // 仅在长度校验通过后调用；添加条目并推进位置，返回 true 让遍历继续。
-        private static bool AppendCertificate(List<string> certs, WIN_CERTIFICATE certHeader, ref long pos)
-        {
-            certs.Add(FormatCertificateDescription(certHeader));
-            return AppendCertificate2(ref pos, certHeader.dwLength);
-        }
-
-        private static bool AppendCertificate2(ref long pos, long length)
-        {
-            GetAlignedCertificateLength(ref pos, (uint)length);
+            position += size;
             return true;
         }
 
-        private static bool IsCertificateLengthValid(uint length, long remainingLength)
-        {
-            return length >= 8 && length <= remainingLength;
-        }
-
-        private static string FormatCertificateDescription(WIN_CERTIFICATE certHeader)
-        {
-            return $"类型: {GetCertificateTypeDescription(certHeader.wCertificateType)}, 长度: {certHeader.dwLength} 字节, 修订版: 0x{certHeader.wRevision:X4}";
-        }
-
-        private static void GetAlignedCertificateLength(ref long pos, uint length)
-        {
-            // 下一个证书按 8 字节对齐；加法前转为 long，避免 uint 溢出导致位置不前进。
-            pos += ((long)length + 7) & ~7L;
-        }
-
+        private (bool, string) Report()
+            => CanReadNext ? Incomplete : (true, FormatTable(descriptions, remaining > 0));
     }
+
+    private static long PaddedLength(uint length) => ((long)length + (Alignment - 1)) & ~(Alignment - 1L);
+
+    private static string FormatTable(List<string> descriptions, bool skipped)
+        => FormatEntries(descriptions) + (skipped ? "（已达到读取上限）" : string.Empty);
+
+    private static string FormatEntries(List<string> descriptions)
+        => descriptions.Count == 1 ? descriptions[0] : DescribeEntries(descriptions);
+
+    private static string DescribeEntries(List<string> descriptions)
+        => $"{descriptions.Count} 个证书 -> {string.Join("; ", descriptions)}";
+
+    private static string Describe(WIN_CERTIFICATE header)
+        => $"类型: {GetTypeName(header.wCertificateType)}, 长度: {header.dwLength} 字节, 修订版: 0x{header.wRevision:X4}";
+
+    private static string GetTypeName(ushort type) => type switch
+    {
+        0x0001 => "X509",
+        0x0002 => "PKCS#7",
+        0x0003 => "Reserved(0x0003)",
+        0x0004 => "Terminal Server",
+        _ => "未知",
+    };
 }

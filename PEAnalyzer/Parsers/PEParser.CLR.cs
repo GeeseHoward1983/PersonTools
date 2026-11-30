@@ -36,9 +36,13 @@ namespace PersonalTools.PEAnalyzer.Parsers
 
             private void ApplyClrHeader(IMAGE_COR20_HEADER header)
             {
-                info.CLRInfo = CreateClrInfo(header, info.NtHeaders.FileHeader.Machine);
-                ReadMetadata(image.MapDirectory(header.MetaData), header.MetaData.Size);
+                StoreClrHeader(header);
+                ReadMetadata(header.MetaData);
             }
+
+            private void StoreClrHeader(IMAGE_COR20_HEADER header) => info.CLRInfo = CreateClrInfo(header, info.NtHeaders.FileHeader.Machine);
+
+            private void ReadMetadata(IMAGE_DATA_DIRECTORY directory) => ReadMetadata(image.MapDirectory(directory), directory.Size);
 
             private void ReadMetadata(PEFileRange range, uint size)
             {
@@ -47,27 +51,55 @@ namespace PersonalTools.PEAnalyzer.Parsers
             }
         }
 
-        private static CLRInfo CreateClrInfo(IMAGE_COR20_HEADER header, ushort machine) => new()
+        private static CLRInfo CreateClrInfo(IMAGE_COR20_HEADER header, ushort machine) => SetDirectoryFlags(header, new()
         {
             MajorRuntimeVersion = header.MajorRuntimeVersion, MinorRuntimeVersion = header.MinorRuntimeVersion,
             Flags = header.Flags, EntryPointTokenOrRva = header.EntryPointTokenOrRva, PEMachineType = machine,
-            HasMetaData = HasDirectory(header.MetaData), HasResources = HasDirectory(header.Resources), HasStrongNameSignature = HasDirectory(header.StrongNameSignature),
-            IsILonly = HasFlag(header, CorFlags.ILOnly), Is32BitRequired = HasFlag(header, CorFlags.Requires32Bit),
-            Is32BitPreferred = HasFlag(header, CorFlags.Prefers32Bit), IsStrongNameSigned = HasFlag(header, CorFlags.StrongNameSigned),
-        };
+        });
+
+        private static CLRInfo SetDirectoryFlags(IMAGE_COR20_HEADER header, CLRInfo info)
+            => ApplyDirectoryFlags(info, HasDirectory(header.MetaData), HasDirectory(header.Resources), HasDirectory(header.StrongNameSignature));
+
+        private static CLRInfo ApplyDirectoryFlags(CLRInfo info, bool metadata, bool resources, bool signature)
+        {
+            SetDirectoryFlags(info, metadata, resources, signature);
+            return info;
+        }
+
+        private static void SetDirectoryFlags(CLRInfo info, bool metadata, bool resources, bool signature)
+            => (info.HasMetaData, info.HasResources, info.HasStrongNameSignature) = (metadata, resources, signature);
 
         private static bool HasDirectory(IMAGE_DATA_DIRECTORY directory) => directory.VirtualAddress != 0 && directory.Size != 0;
-        private static bool HasFlag(IMAGE_COR20_HEADER header, CorFlags flag) => ((CorFlags)header.Flags & flag) != 0;
 
         private static void CollectPublicTypes(byte[] bytes, List<ExportFunctionInfo> exports)
         {
-            using var provider = MetadataReaderProvider.FromMetadataImage(ImmutableCollectionsMarshal.AsImmutableArray(bytes));
-            exports.AddRange(ReadPublicTypes(provider.GetMetadataReader(MetadataReaderOptions.None)).ToArray());
+            using var provider = OpenMetadata(bytes);
+            AppendPublicTypes(exports, provider);
         }
 
+        private static MetadataReaderProvider OpenMetadata(byte[] bytes)
+            => MetadataReaderProvider.FromMetadataImage(ImmutableCollectionsMarshal.AsImmutableArray(bytes));
+
         private static IEnumerable<ExportFunctionInfo> ReadPublicTypes(MetadataReader reader)
-            => reader.TypeDefinitions.Take(PEConstants.MaxExportEntries).Select(handle => MakeTypeExport(handle, PublicName(reader, handle, MaxNestedTypeDepth)))
-                .OfType<ExportFunctionInfo>();
+            => PublicTypeCandidates(reader).OfType<ExportFunctionInfo>();
+
+        private static void AppendPublicTypes(List<ExportFunctionInfo> exports, MetadataReaderProvider provider)
+            => AppendPublicTypes(exports, provider.GetMetadataReader(MetadataReaderOptions.None));
+
+        private static void AppendPublicTypes(List<ExportFunctionInfo> exports, MetadataReader reader)
+            => exports.AddRange(ReadPublicTypes(reader).ToArray());
+
+        private static IEnumerable<ExportFunctionInfo?> PublicTypeCandidates(MetadataReader reader)
+            => LimitedTypeHandles(reader).Select(TypeExportFactory(reader));
+
+        private static Func<TypeDefinitionHandle, ExportFunctionInfo?> TypeExportFactory(MetadataReader reader)
+            => handle => MakeTypeExport(reader, handle);
+
+        private static IEnumerable<TypeDefinitionHandle> LimitedTypeHandles(MetadataReader reader)
+            => reader.TypeDefinitions.Take(PEConstants.MaxExportEntries);
+
+        private static ExportFunctionInfo? MakeTypeExport(MetadataReader reader, TypeDefinitionHandle handle)
+            => MakeTypeExport(handle, PublicName(reader, handle, MaxNestedTypeDepth));
 
         private static ExportFunctionInfo? MakeTypeExport(TypeDefinitionHandle handle, string? name)
             => string.IsNullOrEmpty(name) ? null : new() { Name = name, Ordinal = MetadataTokens.GetRowNumber(handle) - 1 };

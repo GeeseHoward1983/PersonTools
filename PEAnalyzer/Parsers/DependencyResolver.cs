@@ -13,16 +13,20 @@ namespace PersonalTools.PEAnalyzer.Parsers
             => PathSafety.IsBareFileName(dllName) ? FindCandidate(dllName, SearchDirectories(baseDir, targetIs64Bit)) : null;
 
         private static string? FindCandidate(string dllName, IEnumerable<string?> directories)
-            => directories.OfType<string>().Select(dir => ResolveCandidate(dir, dllName)).FirstOrDefault(File.Exists);
+            => FindExisting(ResolveCandidates(directories, dllName));
+
+        private static string? FindExisting(IEnumerable<string?> paths)
+            => ExistingFullPath(paths.FirstOrDefault(File.Exists));
+
+        private static string? ExistingFullPath(string? path) => path is null ? null : Path.GetFullPath(path);
+
+        private static IEnumerable<string?> ResolveCandidates(IEnumerable<string?> directories, string dllName)
+            => directories.OfType<string>().Select(CandidatePath(dllName));
+
+        private static Func<string, string?> CandidatePath(string name) => directory => ResolveCandidate(directory, name);
 
         private static string? ResolveCandidate(string directory, string dllName)
-        {
-            try { return string.IsNullOrEmpty(directory) ? null : Path.GetFullPath(Path.Combine(directory, dllName)); }
-            catch (Exception ex) when (IsPathError(ex)) { return null; }
-        }
-
-        private static bool IsPathError(Exception ex)
-            => ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException;
+            => directory.Length == 0 ? null : Path.Join(directory, dllName);
 
         private static IEnumerable<string?> SearchDirectories(string? baseDir, bool? targetIs64Bit)
             => SystemDirectories(Environment.GetFolderPath(Environment.SpecialFolder.Windows), targetIs64Bit)
