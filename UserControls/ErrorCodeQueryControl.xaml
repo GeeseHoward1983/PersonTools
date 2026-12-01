@@ -34,12 +34,12 @@
             </TabItem>
 
             <!-- MySQL错误码查询 -->
-            <TabItem Header="MySQL">
+            <TabItem Header="MySQL" ToolTip="MySQL 5.6.51 服务端及存储引擎消息、部分客户端和新版服务端错误；低编号注明 Linux errno 来源">
                 <local:ErrorCodeQueryItem x:Name="MySqlQueryItem" />
             </TabItem>
 
             <!-- Oracle SQLCODE查询 -->
-            <TabItem Header="Oracle">
+            <TabItem Header="Oracle" ToolTip="可输入 SQLCODE 或 ORA-xxxxx；+100 是未找到数据，-1422 是返回多行">
                 <local:ErrorCodeQueryItem x:Name="OracleQueryItem" />
             </TabItem>
 

@@ -1,0 +1,65 @@
+code	en	zh-Hans	zh-Hant	symbol (optional)
+100	Continue	继续	繼續
+101	Switching Protocols	切换协议	切換協議
+102	Processing	处理中	處理中
+103	Early Hints	早期提示	早期提示
+200	OK	成功	成功
+201	Created	已创建	已創建
+202	Accepted	已接受	已接受
+203	Non-Authoritative Information	非权威信息（代理转换了源服务器响应）	非權威資訊（代理轉換了來源伺服器的回應）
+204	No Content	无内容	無內容
+205	Reset Content	重置内容	重置內容
+206	Partial Content	部分内容	部分內容
+207	Multi-Status	多状态	多狀態
+208	Already Reported	已报告	已報告
+226	IM Used	IM 已使用	IM 已使用
+300	Multiple Choices	多种选择	多種選擇
+301	Moved Permanently	永久移动	永久移動
+302	Found (temporary redirect)	已找到（临时重定向）	已找到（暫時重新導向）
+303	See Other	查看其他位置	查看其他位置
+304	Not Modified	未修改	未修改
+305	Use Proxy	使用代理	使用代理
+306	Unused (reserved)	未使用（保留）	未使用（保留）
+307	Temporary Redirect	临时重定向	臨時重定向
+308	Permanent Redirect	永久重定向	永久重定向
+400	Bad Request	错误请求	錯誤請求
+401	Unauthorized (valid authentication credentials required)	缺少有效的身份验证凭据	缺少有效的身分驗證資訊
+402	Payment Required	需要付款	需要付款
+403	Forbidden	禁止访问	禁止訪問
+404	Not Found	未找到	未找到
+405	Method Not Allowed	方法不允许	方法不允許
+406	Not Acceptable	不接受	不接受
+407	Proxy Authentication Required	需要代理身份验证	需要代理身分驗證
+408	Request Timeout	请求超时	請求超時
+409	Conflict	冲突	衝突
+410	Gone	已失效	已失效
+411	Length Required (Content-Length)	需要 Content-Length 请求头	需要 Content-Length 要求標頭
+412	Precondition Failed	前置条件失败	前置條件失敗
+413	Content Too Large	内容过大	內容過大
+414	URI Too Long	请求 URI 过长	請求 URI 過長
+415	Unsupported Media Type	不支持的媒体类型	不支持的媒體類型
+416	Range Not Satisfiable	请求范围不符合要求	請求範圍不符合要求
+417	Expectation Failed	期望失败	期望失敗
+418	Unused (historically I'm a teapot)	未使用（历史名称：我是一个茶壶）	未使用（歷史名稱：我是一個茶壺）
+421	Misdirected Request	请求被错误定向	請求被錯誤導向
+422	Unprocessable Content	无法处理的内容	無法處理的內容
+423	Locked	已锁定	已鎖定
+424	Failed Dependency	依赖失败	依賴失敗
+425	Too Early	过早	過早
+426	Upgrade Required	需要升级	需要升級
+428	Precondition Required	需要前置条件	需要前置條件
+429	Too Many Requests	请求过多	請求過多
+431	Request Header Fields Too Large	请求头字段过大	請求頭字段過大
+451	Unavailable For Legal Reasons	因法律原因不可用	因法律原因不可用
+500	Internal Server Error	内部服务器错误	內部服務器錯誤
+501	Not Implemented	尚未实施	尚未實施
+502	Bad Gateway	错误网关	錯誤網關
+503	Service Unavailable	服务不可用	服務不可用
+504	Gateway Timeout	网关超时	網關超時
+505	HTTP Version Not Supported	HTTP 版本不受支持	HTTP 版本不受支持
+506	Variant Also Negotiates (content negotiation misconfiguration)	内容协商配置错误：所选变体也参与协商	內容交涉配置錯誤：所選變體也參與交涉
+507	Insufficient Storage	存储空间不足	存儲空間不足
+508	Loop Detected	检测到循环	檢測到循環
+510	Not Extended (obsolete)	未扩展（已废弃）	未擴充（已廢棄）
+511	Network Authentication Required	需要网络认证	需要網絡認證
+599	Network Connect Timeout Error (non-standard)	网络连接超时（非标准）	網路連線逾時（非標準）

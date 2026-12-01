@@ -1,0 +1,228 @@
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CodeMetrics;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using PersonalTools.UserControls;
+
+internal static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        int status = CheckMetrics(args).GetAwaiter().GetResult();
+        CheckCatalogs();
+        CheckWpfQueries();
+        return status;
+    }
+
+    private static async Task<int> CheckMetrics(string[] args)
+    {
+        using var json = JsonDocument.Parse(File.ReadAllText(args[0]));
+        var inputs = json.RootElement.GetProperty("Items");
+        string directory = Path.GetFullPath(args[1]) + Path.DirectorySeparatorChar;
+        string defines = json.RootElement.GetProperty("Properties").GetProperty("DefineConstants").GetString()!;
+        var options = new CSharpParseOptions(LanguageVersion.Default, preprocessorSymbols: defines.Split(';', StringSplitOptions.RemoveEmptyEntries));
+        var trees = Paths("Compile").Select(p => CSharpSyntaxTree.ParseText(File.ReadAllText(p), options, p)).ToArray();
+        var references = Paths("ReferencePath").Select(p => MetadataReference.CreateFromFile(p));
+        var compilation = CSharpCompilation.Create("ConstStringMetrics", trees, references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        var scopedTrees = trees.Where(t => t.FilePath.StartsWith(directory, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var errors = scopedTrees.SelectMany(t => compilation.GetSemanticModel(t).GetDiagnostics())
+            .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Require(errors.Length == 0, string.Join(Environment.NewLine, errors.Select(d => d.ToString())));
+
+        var types = scopedTrees.SelectMany(t => t.GetRoot().DescendantNodes()
+                .Where(n => n is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax)
+                .Select(n => (INamedTypeSymbol)compilation.GetSemanticModel(t).GetDeclaredSymbol(n)!))
+            .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default).ToArray();
+        Require(types.Length != 0, "No ConstString types found.");
+        var expected = types.SelectMany(t => t.GetMembers().Prepend<ISymbol>(t)).Where(IsMeasured)
+            .ToHashSet(SymbolEqualityComparer.Default);
+        var context = new CodeMetricsAnalysisContext(compilation, CancellationToken.None);
+        var measured = new Dictionary<ISymbol, CodeAnalysisMetricData>(SymbolEqualityComparer.Default);
+        foreach (var type in types)
+        {
+            var metrics = await CodeAnalysisMetricData.ComputeAsync(type, context);
+            foreach (var metric in Flatten(metrics).Where(m => expected.Contains(m.Symbol))) measured[metric.Symbol] = metric;
+        }
+
+        var rows = measured.Values.Select(m => new
+        {
+            Name = m.Symbol.ToDisplayString(), Kind = MetricKind(m.Symbol), Visibility = m.Symbol.DeclaredAccessibility.ToString(),
+            File = Path.GetRelativePath(directory, m.Symbol.Locations.First(l => l.IsInSource).SourceTree!.FilePath),
+            m.MaintainabilityIndex, m.CyclomaticComplexity, m.ExecutableLines
+        }).OrderBy(m => m.MaintainabilityIndex).ThenBy(m => m.Name, StringComparer.Ordinal).ToArray();
+        File.WriteAllText(args[3], JsonSerializer.Serialize(rows, new JsonSerializerOptions { WriteIndented = true }));
+
+        var missing = expected.Where(s => !measured.ContainsKey(s!)).ToArray();
+        int threshold = int.Parse(args[2], CultureInfo.InvariantCulture);
+        var failures = rows.Where(r => r.MaintainabilityIndex < threshold).ToArray();
+        foreach (var symbol in missing) Console.WriteLine($"Missing metrics: {symbol!.ToDisplayString()}");
+        foreach (var row in failures) Console.WriteLine($"MI={row.MaintainabilityIndex} [{row.Kind}] {row.Name}");
+        foreach (var group in rows.GroupBy(r => r.Kind).OrderBy(g => g.Key, StringComparer.Ordinal))
+            Console.WriteLine($"{group.Key}: {group.Count(r => r.MaintainabilityIndex >= threshold)}/{group.Count()} reach MI >= {threshold}; minimum {group.Min(r => r.MaintainabilityIndex)}.");
+        return missing.Length == 0 && failures.Length == 0 ? 0 : 1;
+
+        IEnumerable<string> Paths(string item) => inputs.GetProperty(item).EnumerateArray()
+            .Select(i => i.GetProperty("FullPath").GetString()!).Distinct(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static bool IsMeasured(ISymbol symbol) => !symbol.IsImplicitlyDeclared &&
+        symbol is INamedTypeSymbol or IFieldSymbol or IMethodSymbol or IPropertySymbol or IEventSymbol;
+
+    private static string MetricKind(ISymbol symbol) => symbol switch
+    {
+        IMethodSymbol { AssociatedSymbol: IPropertySymbol or IEventSymbol } => "Accessors",
+        IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor } => "Constructors",
+        _ => symbol.Kind.ToString()
+    };
+
+    private static IEnumerable<CodeAnalysisMetricData> Flatten(CodeAnalysisMetricData metric)
+    {
+        yield return metric;
+        foreach (var child in metric.Children)
+            foreach (var row in Flatten(child)) yield return row;
+    }
+
+    private static void CheckCatalogs()
+    {
+        string[] numeric = ["HttpStatus", "LinuxErrno", "MacErrno", "MySqlErrors", "OracleSqlCode", "SqlServerErrors", "WindowsStandardErrno", "WindowsSystemErrors"];
+        const string prefix = "PersonalTools.ConstString.Data.";
+        const BindingFlags staticMethods = BindingFlags.NonPublic | BindingFlags.Static;
+        var app = typeof(ErrorCodeQueryControl).Assembly;
+        var loader = app.GetType("PersonalTools.ConstString.LocalizedCodeCatalog", throwOnError: true)!;
+        var languageType = app.GetType("PersonalTools.Enums.LanguageType", throwOnError: true)!;
+        object[] languages = [Enum.Parse(languageType, "English"), Enum.Parse(languageType, "SimplifiedChinese"),
+            Enum.Parse(languageType, "TraditionalChinese"), Enum.ToObject(languageType, -1)];
+        var catalogs = numeric.Append("OdbcErrors").ToArray();
+        var resources = app.GetManifestResourceNames().Where(n => n.StartsWith(prefix, StringComparison.Ordinal));
+        Require(resources.Order(StringComparer.Ordinal).SequenceEqual(catalogs.Select(n => $"{prefix}{n}.tsv").Order(StringComparer.Ordinal)),
+            "Wrong set of embedded catalogs.");
+        int entries = 0;
+        foreach (string name in catalogs)
+        {
+            using var reader = new StreamReader(app.GetManifestResourceStream($"{prefix}{name}.tsv")!);
+            Require(reader.ReadLine() == "code\ten\tzh-Hans\tzh-Hant\tsymbol (optional)", $"{name}: bad header.");
+            var expected = reader.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                .Select(row => row.Split('\t')).ToDictionary(row => row[0], StringComparer.Ordinal);
+            Require(expected.Count != 0, $"{name}: empty catalog.");
+            entries += expected.Count;
+            for (int i = 0; i < languages.Length; i++)
+            {
+                bool sqlState = name == "OdbcErrors";
+                var method = loader.GetMethod(sqlState ? "LoadSqlStates" : "LoadNumeric", staticMethods)!;
+                object result = method.Invoke(null, [name, languages[i]])!;
+                var actual = sqlState ? (IReadOnlyDictionary<string, string>)result :
+                    ((IReadOnlyDictionary<long, string>)result).ToDictionary(p => p.Key.ToString(CultureInfo.InvariantCulture), p => p.Value);
+                int column = i == 3 ? 1 : i + 1;
+                Require(actual.Count == expected.Count && expected.All(p => actual.TryGetValue(p.Key, out string? value) && value == p.Value[column]),
+                    $"{name}: contents do not match column {column}.");
+                if (name == "OracleSqlCode") CheckOracleMeanings(actual, column);
+            }
+        }
+        Console.WriteLine($"Embedded data: {entries} keys across 9 catalogs; all three locales and English fallback checked.");
+    }
+
+    private static void CheckOracleMeanings(IReadOnlyDictionary<string, string> actual, int column)
+    {
+        string[] zeroRows = ["returned zero rows", "返回 0 行", "傳回 0 列"];
+        string[] manyRows = ["returned multiple rows", "返回了多行", "傳回多列"];
+        Require(actual["100"].Contains("NO_DATA_FOUND", StringComparison.Ordinal) &&
+            actual["100"].Contains(zeroRows[column - 1], StringComparison.Ordinal), $"Oracle +100 is wrong in column {column}.");
+        Require(actual["1422"].Contains("TOO_MANY_ROWS", StringComparison.Ordinal) &&
+            actual["1422"].Contains(manyRows[column - 1], StringComparison.Ordinal), $"Oracle -1422 is wrong in column {column}.");
+    }
+
+    private static void CheckWpfQueries()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("zh-TW");
+        var view = new ErrorCodeQueryControl();
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+        ExpectQuery(view, "HttpStatusCodeQueryItem", "404", "未找到");
+        ExpectQuery(view, "HttpStatusCodeQueryItem", "306", "未使用");
+        ExpectQuery(view, "HttpStatusCodeQueryItem", "599", "非標準");
+        // A number has meaning only within its own catalog.
+        ExpectQuery(view, "HttpStatusCodeQueryItem", "100", "繼續");
+        ExpectQuery(view, "LinuxErrnoQueryItem", "100", "網路已關閉");
+        ExpectQuery(view, "MacErrnoQueryItem", "100", "協議錯誤");
+        ExpectQuery(view, "WindowsSystemErrorQueryItem", "100", "系統信號量");
+        ExpectQuery(view, "MySqlQueryItem", "100", "Linux 系統 errno");
+        ExpectQuery(view, "SqlServerQueryItem", "100", "未找到错误码");
+        ExpectQuery(view, "LinuxErrnoQueryItem", "11", "資源暫時無法使用");
+        ExpectQuery(view, "LinuxErrnoQueryItem", "25", "ioctl");
+        ExpectQuery(view, "MacErrnoQueryItem", "107", "能力不足");
+        ExpectQuery(view, "WindowsErrnoQueryItem", "100", "位址已在使用");
+        ExpectQuery(view, "SqlServerQueryItem", "102", "語法不正確");
+        ExpectQuery(view, "SqlServerQueryItem", "150", "MAX_DURATION");
+        ExpectQuery(view, "SqlServerQueryItem", "170", "未找到错误码");
+        ExpectQuery(view, "SqlServerQueryItem", "15601", "全文");
+        ExpectQuery(view, "SqlServerQueryItem", "10060", "未找到错误码");
+        ExpectQuery(view, "WindowsSystemErrorQueryItem", "10060", "错误信息:");
+        ExpectQuery(view, "MySqlQueryItem", "120", "HA_ERR_KEY_NOT_FOUND");
+        ExpectQuery(view, "MySqlQueryItem", "1062", "ER_DUP_ENTRY");
+        ExpectQuery(view, "MySqlQueryItem", "1886", "ER_MISSING_KEY");
+        ExpectQuery(view, "MySqlQueryItem", "1887", "WARN_NAMED_PIPE_ACCESS_EVERYONE");
+        ExpectQuery(view, "MySqlQueryItem", "2013", "CR_SERVER_LOST");
+        ExpectQuery(view, "MySqlQueryItem", "3024", "ER_QUERY_TIMEOUT");
+        ExpectQuery(view, "OdbcQueryItem", " 08s01 ", "通訊鏈接失敗");
+        ExpectQuery(view, "OdbcQueryItem", "00000", "成功");
+        ExpectQuery(view, "OdbcQueryItem", "hyt01", "連線逾時");
+        ExpectQuery(view, "OdbcQueryItem", "hy010", "函式呼叫順序錯誤");
+        ExpectQuery(view, "OdbcQueryItem", "S1010", "函數序列錯誤");
+        ExpectQuery(view, "OdbcQueryItem", "IM006", "SQLSetConnectAttr");
+        ExpectQuery(view, "OdbcQueryItem", "100", "未找到错误码");
+        ExpectQuery(view, "OdbcQueryItem", "ABCDE", "未找到错误码");
+        ExpectQuery(view, "OracleQueryItem", "-1", "错误信息: ORA-00001");
+        ExpectQuery(view, "OracleQueryItem", "1", "SQLCODE 也可能為 +1");
+        ExpectQuery(view, "OracleQueryItem", "100", "NO_DATA_FOUND", "TOO_MANY_ROWS");
+        ExpectQuery(view, "OracleQueryItem", "+100", "傳回 0 列");
+        ExpectQuery(view, "OracleQueryItem", "ORA-00100", "NO_DATA_FOUND");
+        ExpectQuery(view, "OracleQueryItem", "ORA-01403", "SQLCODE +100");
+        ExpectQuery(view, "OracleQueryItem", "-1422", "TOO_MANY_ROWS", "NO_DATA_FOUND");
+        ExpectQuery(view, "OracleQueryItem", "1422", "SQLCODE -1422");
+        ExpectQuery(view, "OracleQueryItem", " ora-01422 ", "傳回多列");
+        ExpectQuery(view, "OracleQueryItem", "ORA-1422", "输入的不是有效的数字");
+        ExpectQuery(view, "OracleQueryItem", "ORA-01X22", "输入的不是有效的数字");
+        ExpectQuery(view, "OracleQueryItem", "ORA-0142\0", "输入的不是有效的数字");
+        ExpectQuery(view, "OracleQueryItem", "-6502", "PL/SQL 數值或值錯誤");
+        ExpectQuery(view, "SqlServerQueryItem", "ORA-01422", "输入的不是有效的数字");
+        ExpectQuery(view, "OracleQueryItem", "-100", "未找到错误码");
+        ExpectQuery(view, "OracleQueryItem", "0", "成功（無例外）");
+        ExpectQuery(view, "OracleQueryItem", long.MinValue.ToString(CultureInfo.InvariantCulture), "未找到错误码");
+        ExpectQuery(view, "OracleQueryItem", "0xFFFFFFFFFFFFFFFF", "输入的不是有效的数字");
+        ExpectQuery(view, "WindowsSystemErrorQueryItem", "1938", "變更密碼");
+        ExpectQuery(view, "WindowsSystemErrorQueryItem", "1939", "限制登入", "變更密碼");
+        ExpectQuery(view, "WindowsSystemErrorQueryItem", "0x80070005", "常規存取被拒絕錯誤");
+        ExpectQuery(view, "WindowsSystemErrorQueryItem", "-2147024891", "常規存取被拒絕錯誤");
+        ExpectQuery(view, "WindowsSystemErrorQueryItem", "2147942405", "常規存取被拒絕錯誤");
+        ExpectQuery(view, "WindowsSystemErrorQueryItem", "-2147483649", "未找到错误码");
+        ExpectQuery(view, "WindowsErrnoQueryItem", "-1", "未找到错误码");
+        ExpectQuery(view, "WindowsErrnoQueryItem", "0x 5", "输入的不是有效的数字");
+        ExpectQuery(view, "WindowsErrnoQueryItem", " ", "请输入错误码");
+        var map = ((ErrorCodeQueryItem)view.FindName("WindowsSystemErrorQueryItem")).ErrorCodeMap!;
+        Require(map is not IDictionary<long, string> mutable || mutable.IsReadOnly, "A shared error-code map is writable.");
+        Console.WriteLine("WPF query regression checks passed.");
+    }
+
+    private static void ExpectQuery(ErrorCodeQueryControl view, string tab, string input, string expected, string? forbidden = null)
+    {
+        var item = (ErrorCodeQueryItem)view.FindName(tab);
+        ((TextBox)item.FindName("ErrorCodeInput")).Text = input;
+        ((Button)item.FindName("QueryButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        string actual = ((TextBox)item.FindName("ResultTextBox")).Text;
+        Require(actual.Contains(expected, StringComparison.Ordinal), $"{tab} '{input}': expected '{expected}', actual '{actual}'.");
+        Require(forbidden is null || !actual.Contains(forbidden, StringComparison.Ordinal),
+            $"{tab} '{input}': unexpected '{forbidden}' in '{actual}'.");
+    }
+
+    private static void Require(bool passed, string message)
+    {
+        if (!passed) throw new InvalidOperationException(message);
+    }
+}

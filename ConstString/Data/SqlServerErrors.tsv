@@ -1,0 +1,52 @@
+code	en	zh-Hans	zh-Hant	symbol (optional)
+102	Incorrect syntax near the specified token	指定标记附近的语法不正确	指定語彙基元附近的語法不正確
+150	MAX_DURATION wait time is outside the permitted range	MAX_DURATION 的等待时间超出允许范围	MAX_DURATION 的等候時間超出允許範圍
+201	Procedure or function requires parameter	过程或函数需要参数	過程或函數需要參數
+207	Invalid column name	列名无效	列名無效
+208	Invalid object name	对象名无效	物件名無效
+245	Conversion of a value to the target data type failed	无法将值转换为目标数据类型	無法將值轉換為目標資料型別
+266	Transaction count after EXECUTE indicates mismatched BEGIN and COMMIT statements	EXECUTE 后的事务计数表明 BEGIN 和 COMMIT 语句数不匹配	EXECUTE 後的事務計數表明 BEGIN 和 COMMIT 語句數不匹配
+297	User account lacks sufficient permissions	用户帐户权限不足	用戶帳戶權限不足
+310	The value specified for the MAXRECURSION option exceeds the allowed maximum of 32767	为 MAXRECURSION 选项指定的值超过允许的最大值 32767	為 MAXRECURSION 選項指定的值超過允許的最大值 32767
+403	Invalid operator for data type	该数据类型的运算符无效	該資料類型的運算子無效
+421	The data type cannot be selected as DISTINCT because it is not comparable	该数据类型不可比较，不能作为 DISTINCT 选择	該資料類型不可比較，不能作為 DISTINCT 選擇
+512	Subquery returned more than one value	子查询返回的值多于一个	子查詢返回的值多於一個
+515	Cannot insert the value NULL into column	不能将值 NULL 插入列	不能將值 NULL 插入列
+517	Adding a value to the column caused an overflow	向该列添加值时发生溢出	向該資料欄加入值時發生溢位
+547	The statement conflicts with a constraint	语句与约束冲突	陳述式與條件約束衝突
+550	The insert or update failed because the target view specifies WITH CHECK OPTION and a resulting row did not qualify under the CHECK OPTION constraint	插入或更新失败：目标视图指定了 WITH CHECK OPTION，且结果行不满足该 CHECK OPTION 约束	插入或更新失敗：目標視圖指定了 WITH CHECK OPTION，且結果行不滿足該 CHECK OPTION 約束
+615	Could not find database ID; the database may be offline	找不到数据库 ID，数据库可能已离线	找不到資料庫 ID，資料庫可能已離線
+911	Invalid database	数据库无效	資料庫無效
+948	Database version incompatible	数据库版本不兼容	資料庫版本不相容
+1007	The number is out of the range for numeric representation (maximum precision 38)	值超出数值表示范围（最大精度 38）	值超出數值表示範圍（最大精度 38）
+1205	Deadlock	死锁	死鎖
+1511	Sort cannot be reconciled with transaction log	排序无法与事务日志协调	排序無法與事務日誌協調
+1750	Could not create a constraint or index; see the preceding errors	无法创建约束或索引；请查看前面的错误	無法建立條件約束或索引；請查看前面的錯誤
+1801	Database already exists	数据库已存在	資料庫已存在
+1807	Timeout acquiring database lock	获取数据库锁时超时	獲取資料庫鎖時逾時
+1834	Cannot overwrite a file in use by another database	无法覆盖其他数据库正在使用的文件	無法覆寫其他資料庫正在使用的檔案
+2601	Duplicate key	重复键	重複鍵
+2627	Violation of unique constraint condition	违反唯一约束条件	違反唯一約束條件
+2714	Object name already exists	对象名已存在	物件名已存在
+3701	The object does not exist or you do not have permission	对象不存在或没有权限	物件不存在或沒有權限
+3902	The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION	COMMIT TRANSACTION 请求没有对应的 BEGIN TRANSACTION	COMMIT TRANSACTION 要求沒有對應的 BEGIN TRANSACTION
+3903	The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION	ROLLBACK TRANSACTION 请求没有对应的 BEGIN TRANSACTION	ROLLBACK TRANSACTION 要求沒有對應的 BEGIN TRANSACTION
+4060	Cannot open database	无法打开数据库	無法打開資料庫
+5028	The system could not activate enough of the database to rebuild the log	系统无法激活足够的数据库来重建日志	系統無法啟動足夠的資料庫來重建日誌
+5123	CREATE FILE encountered operating system error	CREATE FILE遇到操作系统错误	CREATE FILE遇到作業系統錯誤
+5172	File header incorrect	文件头不正确	檔頭不正確
+7915	Repair: IAM chain for the object has been truncated and will be rebuilt	修复: 对象的 IAM 链已被截断，将被重建	修復: 物件的 IAM 鏈已被截斷，將被重建
+8623	The query processor ran out of internal resources and could not build a query plan	查询处理器的内部资源不足，无法生成查询计划	查詢處理器的內部資源不足，無法建立查詢計畫
+8642	The query processor could not start threads for parallel execution	查询处理器无法启动并行执行所需的线程	查詢處理器無法啟動平行執行所需的執行緒
+8651	The requested memory grant is not available in the resource pool	资源池无法提供请求的内存授予	資源集區無法提供要求的記憶體授權量
+9001	The log for the database is not available; resolve errors and restart the database	数据库的日志不可用；请解决错误后重启数据库	資料庫的日誌不可用；請解決錯誤後重新啟動資料庫
+9002	Transaction log full	事务日志已满	事務日誌已滿
+10053	The value could not be converted for a reason other than overflow or a sign mismatch	数据值转换失败，原因不是溢出或符号不匹配	資料值轉換失敗，原因不是溢位或正負號不符
+10054	Column data exceeded the range of the provider data type	列数据超出提供程序数据类型的取值范围	資料欄的值超出提供者資料型別的範圍
+11001	A non-NULL value was returned successfully	成功返回非 NULL 值	已成功傳回非 NULL 值
+11011	The data value broke a column integrity constraint	数据值违反了列的完整性约束	資料值違反了資料欄的完整性條件約束
+15601	Full-Text Search is not enabled for the current database	当前数据库未启用全文搜索	目前資料庫未啟用全文搜尋
+17187	SQL Server is not ready to accept new client connections; wait a few minutes and try again	SQL Server 尚未就绪接受新客户端连接；请稍候几分钟后重试	SQL Server 尚未就緒接受新用戶端連線；請稍候幾分鐘後重試
+18452	Integrated authentication cannot use a login from an untrusted domain	不能使用来自不受信任域的登录名进行集成身份验证	無法使用不受信任網域的登入進行整合式驗證
+18456	Login failed	登录失败	登入失敗
+26024	The server could not listen on the specified endpoint	服务器无法侦听指定的端点	伺服器無法在指定的端點上接聽

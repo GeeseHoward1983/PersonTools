@@ -25,6 +25,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="ConstString/Data/*.tsv" LogicalName="PersonalTools.ConstString.Data.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="88524ce5e9c852_Icon.ico" />
   </ItemGroup>
 

@@ -40,12 +40,15 @@ namespace PersonalTools.UserControls
 
             // Oracle SQLCODE
             OracleQueryItem.ErrorCodeMap = OracleSqlCode.OracleSqlCodeMap;
+            OracleQueryItem.NormalizeNumericCode = OracleSqlCode.NormalizeSqlCode;
+            OracleQueryItem.ParseNumericAlias = OracleSqlCode.ParseOraNumber;
 
             // ODBC 错误码
             OdbcQueryItem.ErrorCodeMapString = OdbcErrors.OdbcErrorsMap;
 
             // Windows 系统错误码
             WindowsSystemErrorQueryItem.ErrorCodeMap = WindowsSystemErrors.WindowsSystemErrorsMap;
+            WindowsSystemErrorQueryItem.NormalizeNumericCode = WindowsSystemErrors.NormalizeSystemCode;
         }
     }
 }

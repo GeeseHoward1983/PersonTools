@@ -1,0 +1,109 @@
+code	en	zh-Hans	zh-Hant	symbol (optional)
+0	Success	成功	成功
+1	Operation not permitted	操作不被允许	操作不被允許	EPERM
+2	No such file or directory	没有这个文件或目录	沒有這個檔案或目錄	ENOENT
+3	No such process	没有这个进程	沒有這個處理程序	ESRCH
+4	Interrupted system call	系统调用被中断	系統呼叫被中斷	EINTR
+5	Input/output error	输入/输出错误	輸入/輸出錯誤	EIO
+6	Device not configured	设备未配置	裝置未配置	ENXIO
+7	Argument list too long	参数列表过长	參數列表過長	E2BIG
+8	Exec format error	执行格式错误	執行格式錯誤	ENOEXEC
+9	Bad file descriptor	错误的文件描述符	錯誤的檔案描述符	EBADF
+10	No child processes	没有子进程	沒有子處理程序	ECHILD
+11	Resource deadlock avoided	已避免资源死锁	已避免資源死鎖	EDEADLK
+12	Cannot allocate memory	无法分配内存	無法分配記憶體	ENOMEM
+13	Permission denied	权限被拒绝	權限被拒絕	EACCES
+14	Bad address	错误地址	錯誤位址	EFAULT
+15	Block device required	需要块设备	需要塊裝置	ENOTBLK
+16	Resource busy	资源忙	資源忙	EBUSY
+17	File exists	文件已存在	檔案已存在	EEXIST
+18	Cross-device link	跨设备链接	跨裝置連結	EXDEV
+19	Operation not supported by device	设备不支持该操作	裝置不支援該操作	ENODEV
+20	Not a directory	不是目录	不是目錄	ENOTDIR
+21	Is a directory	是一个目录	是一個目錄	EISDIR
+22	Invalid argument	无效参数	無效參數	EINVAL
+23	Too many open files in system	系统打开文件过多	系統開啟檔案過多	ENFILE
+24	Too many open files	打开文件过多	開啟檔案過多	EMFILE
+25	Inappropriate ioctl for device	对设备不适用的ioctl操作	對裝置不適用的ioctl操作	ENOTTY
+26	Text file busy	文本文件忙	文字檔案忙	ETXTBSY
+27	File too large	文件太大	檔案太大	EFBIG
+28	No space left on device	设备上没有剩余空间	裝置上沒有剩餘空間	ENOSPC
+29	Illegal seek	非法查找	非法查找	ESPIPE
+30	Read-only file system	只读文件系统	唯讀檔案系統	EROFS
+31	Too many links	链接数过多	連結數過多	EMLINK
+32	Broken pipe	管道已断开	管道已斷開	EPIPE
+33	Numerical argument out of domain	数学参数超出定义域	數學參數超出定義域	EDOM
+34	Result too large	结果太大	結果太大	ERANGE
+35	Resource temporarily unavailable	资源暂时不可用	資源暫時不可用	EAGAIN / EWOULDBLOCK
+36	Operation now in progress	操作现在进行中	操作現在進行中	EINPROGRESS
+37	Operation already in progress	操作已在进行中	操作已在進行中	EALREADY
+38	Socket operation on non-socket	对非套接字执行套接字操作	對非通訊端執行通訊端操作	ENOTSOCK
+39	Destination address required	需要目标地址	需要目標位址	EDESTADDRREQ
+40	Message too long	消息太长	訊息太長	EMSGSIZE
+41	Protocol wrong type for socket	协议类型对套接字错误	協議類型對通訊端錯誤	EPROTOTYPE
+42	Protocol not available	协议不可用	協議不可用	ENOPROTOOPT
+43	Protocol not supported	协议不支持	協議不支援	EPROTONOSUPPORT
+44	Socket type not supported	套接字类型不支持	通訊端類型不支援	ESOCKTNOSUPPORT
+45	Operation not supported	操作不被支持	操作不被支援	ENOTSUP
+46	Protocol family not supported	协议族不支持	協議族不支援	EPFNOSUPPORT
+47	Address family not supported by protocol family	协议族不支持该地址族	協議族不支援該位址族	EAFNOSUPPORT
+48	Address already in use	地址已在使用	位址已在使用	EADDRINUSE
+49	Can't assign requested address	无法分配请求的地址	無法分配請求的位址	EADDRNOTAVAIL
+50	Network is down	网络已关闭	網路已關閉	ENETDOWN
+51	Network is unreachable	网络不可达	網路不可達	ENETUNREACH
+52	Network dropped connection on reset	网络因重置而断开连接	網路因重設而斷開連線	ENETRESET
+53	Software caused connection abort	软件导致连接中止	軟體導致連線中止	ECONNABORTED
+54	Connection reset by peer	连接被对等方重置	連線被對等方重設	ECONNRESET
+55	No buffer space available	没有可用的缓冲区空间	沒有可用的緩衝區空間	ENOBUFS
+56	Socket is already connected	套接字已连接	通訊端已連線	EISCONN
+57	Socket is not connected	套接字未连接	通訊端未連線	ENOTCONN
+58	Can't send after socket shutdown	套接字关闭后无法发送	通訊端關閉後無法發送	ESHUTDOWN
+59	Too many references: can't splice	引用过多：无法拼接	引用過多：無法拼接	ETOOMANYREFS
+60	Operation timed out	操作超时	操作超時	ETIMEDOUT
+61	Connection refused	连接被拒绝	連線被拒絕	ECONNREFUSED
+62	Too many levels of symbolic links	符号链接层级过多	符號連結層級過多	ELOOP
+63	File name too long	文件名过长	檔案名過長	ENAMETOOLONG
+64	Host is down	主机已关闭	主機已關閉	EHOSTDOWN
+65	No route to host	没有到主机的路由	沒有到主機的路由	EHOSTUNREACH
+66	Directory not empty	目录非空	目錄非空	ENOTEMPTY
+67	Too many processes	进程过多	處理程序過多	EPROCLIM
+68	Too many users	用户过多	使用者過多	EUSERS
+69	Disc quota exceeded	超出磁盘配额	超出磁碟配額	EDQUOT
+70	Stale NFS file handle	陈旧的NFS文件句柄	陳舊的NFS檔案控制代碼	ESTALE
+71	Too many levels of remote in path	路径中远程层级过多	路徑中遠端層級過多	EREMOTE
+72	RPC struct is bad	RPC结构损坏	RPC結構損壞	EBADRPC
+73	RPC version wrong	RPC版本错误	RPC版本錯誤	ERPCMISMATCH
+74	RPC prog. not avail	RPC程序不可用	RPC程式不可用	EPROGUNAVAIL
+75	Program version wrong	程序版本错误	程式版本錯誤	EPROGMISMATCH
+76	Bad procedure for program	程序的过程错误	程式的程序錯誤	EPROCUNAVAIL
+77	No locks available	没有可用的锁	沒有可用的鎖	ENOLCK
+78	Function not implemented	功能未实现	功能未實現	ENOSYS
+79	Inappropriate file type or format	不适当的文件类型或格式	不適當的檔案類型或格式	EFTYPE
+80	Authentication error	认证错误	認證錯誤	EAUTH
+81	Need authenticator	需要认证器	需要認證器	ENEEDAUTH
+82	Device power is off	设备电源已关闭	裝置電源已關閉	EPWROFF
+83	Device error	设备错误	裝置錯誤	EDEVERR
+84	Value too large to be stored in data type	值太大，无法存入数据类型	值太大，無法存入資料類型	EOVERFLOW
+85	Bad executable (or shared library)	错误的可执行文件（或共享库）	錯誤的可執行檔案（或共用程式庫）	EBADEXEC
+86	Bad CPU type in executable	可执行文件中的CPU类型错误	可執行檔案中的CPU類型錯誤	EBADARCH
+87	Shared library version mismatch	共享库版本不匹配	共用程式庫版本不匹配	ESHLIBVERS
+88	Malformed Mach-o file	格式错误的Mach-o文件	格式錯誤的Mach-o檔案	EBADMACHO
+89	Operation canceled	操作已取消	操作已取消	ECANCELED
+90	Identifier removed	标识符已移除	識別碼已移除	EIDRM
+91	No message of desired type	没有所需类型的消息	沒有所需類型的訊息	ENOMSG
+92	Illegal byte sequence	非法字节序列	非法位元組序列	EILSEQ
+93	Attribute not found	未找到属性	未找到屬性	ENOATTR
+94	Bad message	错误的消息	錯誤的訊息	EBADMSG
+95	EMULTIHOP (Reserved)	EMULTIHOP（保留）	EMULTIHOP（保留）	EMULTIHOP
+96	No message available on STREAM	STREAM上没有可用消息	STREAM上沒有可用訊息	ENODATA
+97	ENOLINK (Reserved)	ENOLINK（保留）	ENOLINK（保留）	ENOLINK
+98	No STREAM resources	STREAM资源不足	STREAM資源不足	ENOSR
+99	Not a STREAM	不是STREAM	不是STREAM	ENOSTR
+100	Protocol error	协议错误	協議錯誤	EPROTO
+101	STREAM ioctl timeout	STREAM ioctl超时	STREAM ioctl超時	ETIME
+102	Operation not supported on socket	套接字上不支持该操作	通訊端上不支援該操作	EOPNOTSUPP
+103	Policy not found	未找到策略	未找到策略	ENOPOLICY
+104	State not recoverable	状态不可恢复	狀態不可恢復	ENOTRECOVERABLE
+105	Previous owner died	前一个所有者已死亡	前一個所有者已死亡	EOWNERDEAD
+106	Interface output queue is full	接口输出队列已满	介面輸出佇列已滿	EQFULL
+107	Insufficient capabilities	能力不足	能力不足	ENOTCAPABLE

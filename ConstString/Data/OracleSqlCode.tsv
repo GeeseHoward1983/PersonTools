@@ -1,0 +1,47 @@
+code	en	zh-Hans	zh-Hant	symbol (optional)
+0	Success (no exception)	成功（无异常）	成功（無例外）
+1	ORA-00001: Unique constraint violated (bare PL/SQL SQLCODE +1 can also mean an unnumbered user-defined exception)	ORA-00001：违反唯一约束（PL/SQL 中自定义异常未绑定错误号时，SQLCODE 也可能为 +1）	ORA-00001：違反唯一條件約束（PL/SQL 中自訂例外未繫結錯誤碼時，SQLCODE 也可能為 +1）	DUP_VAL_ON_INDEX
+51	Timed out while waiting for a resource	等待资源超时	等待資源逾時	TIMEOUT_ON_RESOURCE
+100	NO_DATA_FOUND: No data found (PL/SQL SQLCODE +100; for example, SELECT INTO returned zero rows. Also reported as ORA-00100 in ANSI mode.)	NO_DATA_FOUND：未找到数据（PL/SQL SQLCODE +100，例如 SELECT INTO 返回 0 行；ANSI 模式也使用 ORA-00100）	NO_DATA_FOUND：未找到數據（PL/SQL SQLCODE +100，例如 SELECT INTO 傳回 0 列；ANSI 模式也使用 ORA-00100）	NO_DATA_FOUND
+904	Invalid identifier	无效标识符	無效標識符
+911	Invalid character	无效字符	無效字符
+918	Column ambiguously defined	列定义模糊	列定義模糊
+921	Unexpected end of SQL command	SQL命令意外结束	SQL命令意外結束
+923	FROM keyword not found where expected	在预期位置未找到FROM关键字	在預期位置未找到FROM關鍵字
+933	SQL command not properly ended or contains an unexpected keyword	SQL 命令未正确结束或包含意外关键字	SQL 命令未正確結束或包含非預期關鍵字
+936	Missing expression	缺少表达式	缺少表達式
+942	Table or view does not exist	表或视图不存在	表或視圖不存在
+1001	Invalid cursor	无效游标	無效資料指標	INVALID_CURSOR
+1012	Not logged on	未登录	未登錄
+1017	Invalid credentials or missing authorization; logon denied	凭据无效或未获授权，登录被拒绝	認證資訊無效或未獲授權，登入遭拒	LOGIN_DENIED
+1400	Cannot insert NULL	无法插入NULL	無法插入NULL
+1403	ORA-01403: No data found (including end of fetch); the corresponding PL/SQL exception reports SQLCODE +100	ORA-01403：未找到数据（也可能已读到结果集末尾）；对应的 PL/SQL 异常返回 SQLCODE +100	ORA-01403：未找到數據（也可能已讀到結果集結尾）；對應的 PL/SQL 例外會傳回 SQLCODE +100
+1407	Cannot update to NULL	无法更新为NULL	無法更新為NULL
+1410	Invalid ROWID	ROWID 无效	ROWID 無效	SYS_INVALID_ROWID
+1422	TOO_MANY_ROWS (ORA-01422, SQLCODE -1422): A single-row SELECT INTO or DML RETURNING INTO returned multiple rows; an exact fetch received more rows than requested	TOO_MANY_ROWS（ORA-01422，SQLCODE -1422）：仅允许一行的 SELECT INTO 或 DML RETURNING INTO 返回了多行，或精确提取超出了请求行数	TOO_MANY_ROWS（ORA-01422，SQLCODE -1422）：僅允許一列的 SELECT INTO 或 DML RETURNING INTO 傳回多列，或精確擷取超過要求的列數	TOO_MANY_ROWS
+1461	Bind value exceeds the VARCHAR2 length limit; some releases report that a LONG value may only be bound for insertion into a LONG column	绑定值超过 VARCHAR2 长度上限；部分版本提示 LONG 值只能绑定到插入 LONG 列的操作	繫結值超過 VARCHAR2 長度上限；部分版本指出 LONG 值只能繫結到插入 LONG 資料欄的作業
+1476	Attempt to divide by zero	除数为零	除數為零	ZERO_DIVIDE
+1722	Invalid number	无效数字	無效數字
+1830	Date format picture ends before converting entire input string	日期格式图片在转换整个输入字符串之前结束	日期格式圖片在轉換整個輸入字符串之前結束
+1843	Not a valid month	不是有效的月份	不是有效的月份
+1861	Literal does not match format string	文字与格式字符串不匹配	文字與格式字符串不匹配
+2290	Check constraint violated	检查约束违反	檢查約束違反
+2291	Integrity constraint violated - parent key not found	完整性约束违反 - 未找到父键	完整性約束違反 - 未找到父鍵
+2292	Integrity constraint violated - child record found	完整性约束违反 - 找到子记录	完整性約束違反 - 找到子記錄
+2449	Cannot drop a table whose primary or unique key is still referenced by a foreign key	不能删除主键或唯一键仍被外键引用的表	無法刪除主鍵或唯一鍵仍被外部索引鍵參照的資料表
+6500	PL/SQL storage error	PL/SQL 存储错误	PL/SQL 儲存錯誤	STORAGE_ERROR
+6501	Internal PL/SQL program error	PL/SQL 内部程序错误	PL/SQL 內部程式錯誤	PROGRAM_ERROR
+6502	PL/SQL numeric or value error	PL/SQL 数值或值错误	PL/SQL 數值或值錯誤	VALUE_ERROR
+6504	Types of the result-set variables or query do not match	结果集变量或查询的类型不匹配	結果集變數或查詢的型別不相符	ROWTYPE_MISMATCH
+6511	Cursor is already open	游标已经打开	資料指標已開啟	CURSOR_ALREADY_OPEN
+6530	Attempt to assign an attribute of an uninitialized object	尝试为未初始化对象的属性赋值	嘗試對未初始化物件的屬性賦值	ACCESS_INTO_NULL
+6531	Attempt to use an uninitialized collection	尝试使用未初始化的集合	嘗試使用未初始化的集合	COLLECTION_IS_NULL
+6532	Collection subscript is outside the allowed range	集合下标超出允许范围	集合索引超出允許範圍	SUBSCRIPT_OUTSIDE_LIMIT
+6533	Collection subscript exceeds the element count	集合下标超过元素个数	集合索引超過元素數量	SUBSCRIPT_BEYOND_COUNT
+6548	No more rows are needed from a pipelined table function	不再需要从管道表函数读取更多行	不再需要從管線資料表函式讀取更多列	NO_DATA_NEEDED
+6592	No CASE branch matched and no ELSE clause was provided	CASE 没有匹配的分支，也没有 ELSE 子句	CASE 沒有相符的分支，也沒有 ELSE 子句	CASE_NOT_FOUND
+12154	TNS:could not resolve the connect identifier specified	TNS:无法解析指定的连接标识符	TNS:無法解析指定的連接標識符
+12514	TNS:listener does not currently know of service requested in connect descriptor	TNS:监听器当前不知道连接描述符中请求的服务	TNS:監聽器當前不知道連接描述符中請求的服務
+12541	TNS:no listener	TNS:无监听器	TNS:無監聽器
+12899	Value too large for column	值对于列来说太大	值對於列來說太大
+30625	A member method was called with a NULL SELF argument	调用成员方法时 SELF 参数为 NULL	呼叫成員方法時 SELF 引數為 NULL	SELF_IS_NULL

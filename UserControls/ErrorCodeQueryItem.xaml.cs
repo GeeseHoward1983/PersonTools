@@ -14,24 +14,28 @@ namespace PersonalTools.UserControls
         #pragma warning restore CA1515
         // 依赖属性定义
         public static readonly DependencyProperty ErrorCodeMapLongProperty =
-            DependencyProperty.Register("ErrorCodeMap", typeof(Dictionary<long, string>), typeof(ErrorCodeQueryItem));
+            DependencyProperty.Register(nameof(ErrorCodeMap), typeof(IReadOnlyDictionary<long, string>), typeof(ErrorCodeQueryItem));
 
         public static readonly DependencyProperty ErrorCodeMapStringProperty =
-            DependencyProperty.Register("ErrorCodeMapString", typeof(Dictionary<string, string>), typeof(ErrorCodeQueryItem));
+            DependencyProperty.Register(nameof(ErrorCodeMapString), typeof(IReadOnlyDictionary<string, string>), typeof(ErrorCodeQueryItem));
 
         #pragma warning disable CA2227 // 符合WPF依赖属性要求，需要公共setter
-        public Dictionary<long, string> ErrorCodeMap
+        public IReadOnlyDictionary<long, string>? ErrorCodeMap
         {
-            get => (Dictionary<long, string>)GetValue(ErrorCodeMapLongProperty);
+            get => (IReadOnlyDictionary<long, string>?)GetValue(ErrorCodeMapLongProperty);
             set => SetValue(ErrorCodeMapLongProperty, value);
         }
 
-        public Dictionary<string, string> ErrorCodeMapString
+        public IReadOnlyDictionary<string, string>? ErrorCodeMapString
         {
-            get => (Dictionary<string, string>)GetValue(ErrorCodeMapStringProperty);
+            get => (IReadOnlyDictionary<string, string>?)GetValue(ErrorCodeMapStringProperty);
             set => SetValue(ErrorCodeMapStringProperty, value);
         }
         #pragma warning restore CA2227
+
+        internal Func<long, long>? NormalizeNumericCode { get; set; }
+
+        internal Func<string, long?>? ParseNumericAlias { get; set; }
 
         public ErrorCodeQueryItem()
         {
@@ -73,11 +77,11 @@ namespace PersonalTools.UserControls
                             false => $"未找到错误码 {input} 的相关信息"
                         }
                     },
-                    _ => TryParseErrorCode(input, out long errorCode) switch
+                    _ => TryParseNumericInput(input, out long errorCode) switch
                     {
-                        true => ErrorCodeMap.TryGetValue(errorCode, out string? errorMessage) switch
+                        true => ErrorCodeMap.TryGetValue(NormalizeNumericCode?.Invoke(errorCode) ?? errorCode, out string? errorMessage) switch
                         {
-                            true => $"错误码: {errorCode}\n��误信息: {errorMessage}",
+                            true => $"错误码: {errorCode}\n错误信息: {errorMessage}",
                             false => $"未找到错误码 {errorCode} 的相关信息"
                         },
                         false => "输入的不是有效的数字"
@@ -86,13 +90,24 @@ namespace PersonalTools.UserControls
             };
         }
 
-        // 同时支持十进制与十六进制(0x/0X 前缀)错误码输入：十六进制按无符号解析为正 long，
-        // 与字典中以正值存储的 Win32/系统错误码匹配（不对 HRESULT/NTSTATUS 做有符号 int32 扩展）。
+        private bool TryParseNumericInput(string input, out long code)
+        {
+            if (ParseNumericAlias?.Invoke(input) is long alias)
+            {
+                code = alias;
+                return true;
+            }
+
+            return TryParseErrorCode(input, out code);
+        }
+
+        // 十进制支持符号；十六进制使用 0x/0X 前缀，只接受 long 的非负范围。
+        // 目录若有别名，在解析之后转换查表键。
         private static bool TryParseErrorCode(string input, out long value)
         {
             return input.StartsWith("0x", StringComparison.OrdinalIgnoreCase) switch
             {
-                true => long.TryParse(input.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value),
+                true => long.TryParse(input.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value) && value >= 0,
                 _ => long.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out value)
             };
         }

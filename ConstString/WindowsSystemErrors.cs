@@ -1,16 +1,13 @@
 using PersonalTools.Utils;
-using PersonalTools.Enums;
 
 namespace PersonalTools.ConstString
 {
-    internal static partial class WindowsSystemErrors
+    internal static class WindowsSystemErrors
     {
-        // Linux errno 错误码访问接口
-        internal static Dictionary<long, string> WindowsSystemErrorsMap => GlobalState.CurrentLanguageType switch
-        {
-            LanguageType.SimplifiedChinese => WindowsSystemErrorsMapSimplifiedChinese,
-            LanguageType.TraditionalChinese => WindowsSystemErrorsMapTraditionalChinese,
-            _ => WindowsSystemErrorsMapEnglish
-        };
+        internal static IReadOnlyDictionary<long, string> WindowsSystemErrorsMap { get; } =
+            LocalizedCodeCatalog.LoadNumeric(nameof(WindowsSystemErrors), GlobalState.CurrentLanguageType);
+
+        // HRESULT/NTSTATUS values are stored as unsigned 32-bit codes in this catalog.
+        internal static long NormalizeSystemCode(long code) => code is >= int.MinValue and < 0 ? unchecked((uint)code) : code;
     }
 }

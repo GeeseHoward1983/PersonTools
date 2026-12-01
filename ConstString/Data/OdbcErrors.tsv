@@ -1,0 +1,170 @@
+code	en	zh-Hans	zh-Hant	symbol (optional)
+00000	Success	成功	成功
+01000	General warning	常规警告	常規警告
+01001	Cursor operation conflict	游标操作冲突	資料指標作業衝突
+01002	Disconnect error	断开连接错误	斷開連接錯誤
+01003	An aggregate function eliminated a NULL value	聚合函数忽略了 NULL 值	彙總函式略過了 NULL 值
+01004	String data truncated on the right	字符串右侧被截断	字串右側被截斷
+01006	Privilege not revoked	未废除特权	未廢除特權
+01007	Privilege not granted	权限未授予	未授予權限
+01S00	Invalid connection string attribute	无效连接字符串特性	無效連接字符串特性
+01S01	Error in row	行中的错误	行中的錯誤
+01S02	Option value changed	选项值已更改	選項值已更改
+01S03	No rows updated or deleted	未更新或删除任何行	未更新或刪除任何行
+01S04	More than one row updated or deleted	更新或删除了多行	更新或刪除了多行
+01S05	Cancel treated as FreeStmt/Close	取消操作被当成 FreeStmt/Close	取消操作被當成 FreeStmt/Close
+01S06	Fetch was attempted before the result set returned the first rowset	结果集尚未返回第一个行集便尝试提取	結果集尚未傳回第一個資料列集就嘗試擷取
+01S07	Fractional truncation	小数部分被截断	小數部分被截斷
+01S08	Could not save the file DSN	无法保存文件 DSN	無法儲存檔案 DSN
+01S09	Invalid keyword	关键字无效	關鍵字無效
+07001	Wrong number of parameters	参数个数错误	參數個數錯誤
+07002	Incorrect COUNT field	COUNT 字段不正确	COUNT 欄位不正確
+07005	The prepared statement does not define a cursor	已预处理的语句未定义游标	已準備的陳述式未定義資料指標
+07006	Restricted data type attribute violation	违反数据类型的属性限制	違反資料型別的屬性限制
+07008	Invalid descriptor count	描述符计数无效	描述元計數無效
+07009	Invalid descriptor index	描述符索引无效	描述元索引無效
+07S01	Invalid use of default parameter	默认参数使用无效	默認參數使用無效
+08001	The client could not establish a connection	客户端无法建立连接	用戶端無法建立連線
+08002	The connection name is already in use	连接名称已在使用中	連線名稱已在使用中
+08003	Connection not open	连接未打开	連接未打開
+08004	The server rejected the connection	服务器拒绝了连接	伺服器拒絕了連線
+08007	Connection failure during transaction	在执行事务的过程中连接失败	在執行事務的過程中連接失敗
+08S01	Communication link failure	通讯链接失败	通訊鏈接失敗
+21S01	Insert value list does not match column list	插入值列表与列列表不匹配	插入值列表與列列表不匹配
+21S02	Degree of derived table does not match column list	派生表的程度与列列表不匹配	派生表的程度與列列表不匹配
+22001	String data, right-truncated	字符串数据右截断	字符串數據右截斷
+22002	Indicator variable required but not supplied	需要指示符变量，但未提供	需要指示符變量，但未提供
+22003	Numeric value out of range	数字值超出范围	數字值超出範圍
+22005	Error in assignment	分配时出错	分配時出錯
+22007	Invalid datetime format	日期时间格式无效	日期時間格式無效
+22008	Datetime field overflow	Datetime 字段溢出	Datetime 字段溢出
+22012	Division by zero	被零除错误	被零除錯誤
+22015	Interval field overflow	时间间隔字段溢出	時間間隔欄位溢位
+22018	Invalid character value for the requested cast	字符值无法转换为指定类型	字元值無法轉換為指定型別
+22019	Invalid escape character	转义字符无效	逸出字元無效
+22025	Invalid escape sequence	转义序列无效	逸出序列無效
+22026	String data length mismatch	字符串数据，长度不匹配	字符串數據，長度不匹配
+23000	Integrity constraint violation	违反完整性约束	違反完整性約束
+24000	Invalid cursor state	无效的游标状态	無效的游標狀態
+25000	Invalid transaction state	无效的事务状态	無效的事務狀態
+25S01	Transaction state error	事务状态错误	交易狀態錯誤
+25S02	The transaction is still active	事务仍处于活动状态	交易仍在執行中
+25S03	The transaction was rolled back	事务已回滚	交易已回復
+28000	Invalid authorization specification	无效的授权规范	無效的授權規範
+34000	Invalid cursor name	无效的游标名称	無效的游標名稱
+37000	Syntax error or access violation	语法错误或违规访问	語法錯誤或違規訪問
+3C000	Duplicate cursor name	重复的游标名称	重複的游標名稱
+3D000	Invalid catalog name	目录名称无效	目錄名稱無效
+3F000	Invalid schema name	模式名称无效	結構描述名稱無效
+40001	Serialization failure	串行错误	串行錯誤
+40002	Integrity constraint violation	违反完整性约束	違反完整性條件約束
+40003	It is unknown whether the statement completed	无法确定语句是否完成	無法確定陳述式是否完成
+42000	Syntax error or access violation	语法错误或违规访问	語法錯誤或違規訪問
+42S01	Base table or view already exists	基表或视图已存在	基底資料表或檢視已存在
+42S02	Base table or view not found	找不到基表或视图	找不到基底資料表或檢視
+42S11	Index already exists	索引已存在	索引已存在
+42S12	Index not found	找不到索引	找不到索引
+42S21	Column already exists	列已存在	資料欄已存在
+42S22	Column not found	找不到列	找不到資料欄
+42S23	Column has no default value	列没有默认值	資料欄沒有預設值
+44000	WITH CHECK OPTION violation	违反 WITH CHECK OPTION	違反 WITH CHECK OPTION
+70100	Operation cancelled	操作终止	操作終止
+HY000	General error	常规错误	一般錯誤
+HY001	Memory allocation failed	内存分配失败	記憶體配置失敗
+HY003	Invalid application buffer type	应用程序缓冲区类型无效	應用程式緩衝區型別無效
+HY004	Invalid SQL data type	SQL 数据类型无效	SQL 資料型別無效
+HY007	The associated statement has not been prepared	关联语句尚未预处理	關聯的陳述式尚未準備
+HY008	Operation canceled	操作被取消	作業已取消
+HY009	Invalid use of a null pointer	不允许使用空指针	不允許使用空指標
+HY010	Function was called out of sequence	函数调用顺序错误	函式呼叫順序錯誤
+HY011	This attribute cannot be set at this time	当前无法设置此属性	目前無法設定此屬性
+HY012	Invalid transaction operation code	事务操作代码无效	交易作業代碼無效
+HY013	Memory management error	内存管理错误	記憶體管理錯誤
+HY014	Handle count limit exceeded	句柄数量超出限制	控制代碼數量超過上限
+HY015	No cursor name is available	没有可用的游标名称	沒有可用的資料指標名稱
+HY016	An implementation row descriptor cannot be modified	无法修改实现行描述符	無法修改實作資料列描述元
+HY017	Invalid use of an automatically allocated descriptor handle	自动分配的描述符句柄使用不当	自動配置的描述元控制代碼使用不當
+HY018	The server declined the cancellation request	服务器拒绝了取消请求	伺服器拒絕了取消要求
+HY019	Data other than character or binary data was sent in pieces	非字符且非二进制的数据被分段传送	非字元且非二進位的資料被分段傳送
+HY020	Attempt to concatenate a NULL value	尝试拼接 NULL 值	嘗試串接 NULL 值
+HY021	Inconsistent descriptor information	描述符信息不一致	描述元資訊不一致
+HY024	Invalid attribute value	属性值无效	屬性值無效
+HY090	Invalid string or buffer length	字符串或缓冲区长度无效	字串或緩衝區長度無效
+HY091	Invalid descriptor field identifier	描述符字段标识符无效	描述元欄位識別碼無效
+HY092	Invalid attribute or option identifier	属性或选项标识符无效	屬性或選項識別碼無效
+HY095	Function type is out of range	函数类型超出范围	函式型別超出範圍
+HY096	Invalid information type	信息类型无效	資訊型別無效
+HY097	Column type is out of range	列类型超出范围	資料欄型別超出範圍
+HY098	Scope type is out of range	作用域类型超出范围	範圍型別超出允許範圍
+HY099	Nullable type is out of range	可空性类型超出范围	可為空值的型別超出範圍
+HY100	Uniqueness option type is out of range	唯一性选项类型超出范围	唯一性選項型別超出範圍
+HY101	Accuracy option type is out of range	准确性选项类型超出范围	準確性選項型別超出範圍
+HY103	Invalid retrieval code	检索代码无效	擷取代碼無效
+HY104	Invalid precision or scale	精度或小数位数无效	精確度或小數位數無效
+HY105	Invalid parameter type	参数类型无效	參數型別無效
+HY106	Fetch type is out of range	提取类型超出范围	擷取型別超出範圍
+HY107	Row value is out of range	行值超出范围	資料列值超出範圍
+HY108	Concurrency option is out of range	并发选项超出范围	並行選項超出範圍
+HY109	Invalid cursor position	游标位置无效	資料指標位置無效
+HY110	Invalid driver completion option	驱动程序连接完成选项无效	驅動程式連線完成選項無效
+HY111	Invalid bookmark value	书签值无效	書籤值無效
+HYC00	An optional feature is not implemented	可选功能未实现	選用功能尚未實作
+HYT00	Timeout expired	操作超时	作業逾時
+HYT01	Connection timeout expired	连接超时	連線逾時
+IM001	Driver does not support this function	驱动程序不支持本函数	驅動程序不支持本函數
+IM002	Data source name not found and no default driver specified	未找到源名称并且未指定默认驱动程序	未找到源名稱並且未指定默認驅動程序
+IM003	Specified driver could not be loaded	无法装载指定的驱动程序	無法裝載指定的驅動程序
+IM004	The driver failed to allocate an environment handle with SQLAllocHandle (ODBC 2.x: SQLAllocEnv)	驱动程序调用 SQLAllocHandle 分配环境句柄失败（ODBC 2.x：SQLAllocEnv）	驅動程式呼叫 SQLAllocHandle 配置環境控制代碼失敗（ODBC 2.x：SQLAllocEnv）
+IM005	The driver failed to allocate a connection handle with SQLAllocHandle (ODBC 2.x: SQLAllocConnect)	驱动程序调用 SQLAllocHandle 分配连接句柄失败（ODBC 2.x：SQLAllocConnect）	驅動程式呼叫 SQLAllocHandle 配置連線控制代碼失敗（ODBC 2.x：SQLAllocConnect）
+IM006	The driver failed to set a connection attribute with SQLSetConnectAttr (ODBC 2.x: SQLSetConnectOption)	驱动程序调用 SQLSetConnectAttr 设置连接属性失败（ODBC 2.x：SQLSetConnectOption）	驅動程式呼叫 SQLSetConnectAttr 設定連線屬性失敗（ODBC 2.x：SQLSetConnectOption）
+IM007	No data source or driver specified; dialog prohibited	未指定数据源或驱动程序；禁止对话	未指定數據源或驅動程序；禁止對話
+IM008	Dialog failed	对话失败	對話失敗
+IM009	Unable to load translation DLL	无法装载转换 DLL	無法裝載轉換 DLL
+IM010	Data source name too long	数据源名称过长	數據源名稱過長
+IM011	Driver name too long	驱动程序名称过长	驅動程序名稱過長
+IM012	DRIVER keyword syntax error	DRIVER 关键字语法错误	DRIVER 關鍵字語法錯誤
+IM013	Trace file error	跟踪文件错误	跟蹤文件錯誤
+IM014	Invalid file DSN name	文件 DSN 名称无效	檔案 DSN 名稱無效
+IM015	The data source file is corrupt	数据源文件已损坏	資料來源檔案已損毀
+S0001	Base table or view already exists	基表或视图已存在	基表或視圖已存在
+S0002	Base table not found	未找到基表	未找到基表
+S0011	Index already exists	索引已经存在	索引已經存在
+S0012	Index not found	未找到索引	未找到索引
+S0021	Column already exists	列已存在	列已存在
+S0022	Column not found	未找到列	未找到列
+S0023	Column has no default value	列无默认值	列無默認值
+S1000	General error	常规错误	常規錯誤
+S1001	Memory allocation failure	内存分配失败	內存分配失敗
+S1002	Invalid column number	列编号无效	列編號無效
+S1003	Program type out of range	程序类型超出范围	程序類型超出範圍
+S1004	SQL data type out of range	SQL 数据类型超出范围	SQL 數據類型超出範圍
+S1008	Operation cancelled	已取消操作	已取消操作
+S1009	Invalid argument value	参数值无效	參數值無效
+S1010	Function sequence error	函数序列错误	函數序列錯誤
+S1011	Operation invalid at this time	操作在此时无效	操作在此時無效
+S1012	Invalid transaction operation code specified	所指定的事务操作代码无效	所指定的事務操作代碼無效
+S1015	No cursor name available	无可用的游标名称	無可用的游標名稱
+S1090	Invalid string or buffer length	字符串或缓冲区长度无效	字符串或緩衝區長度無效
+S1091	Descriptor type out of range	描述符类型超出范围	描述符類型超出範圍
+S1092	Option type out of range	选项类型超出范围	選項類型超出範圍
+S1093	Invalid parameter number	参数编号无效	參數編號無效
+S1094	Invalid scale value	小数位数值无效	小數位數值無效
+S1095	Function type out of range	函数类型超出范围	函數類型超出範圍
+S1096	Info type out of range	信息类型超出范围	信息類型超出範圍
+S1097	Column type out of range	列类型超出范围	列類型超出範圍
+S1098	Scope type out of range	作用域类型超出范围	作用域類型超出範圍
+S1099	Nullable type out of range	可为空类型超出范围	可為空類型超出範圍
+S1100	Uniqueness option type out of range	唯一性选项类型超出范围	唯一性選項類型超出範圍
+S1101	Accuracy option type out of range	准确性选项类型超出范围	準確性選項類型超出範圍
+S1103	Direction option out of range	方向选项超出范围	方向選項超出範圍
+S1104	Invalid precision value	精度值无效	精度值無效
+S1105	Invalid parameter type	参数类型无效	參數類型無效
+S1106	Extract type out of range	提取类型超出范围	提取類型超出範圍
+S1107	Row value out of range	行值超出范围	行值超出範圍
+S1108	Concurrency option out of range	并发选项超出范围	並發選項超出範圍
+S1109	Invalid cursor position	游标位置无效	游標位置無效
+S1110	Invalid driver completion	驱动程序完成无效	驅動程序完成無效
+S1111	Invalid bookmark value	书签值无效	書簽值無效
+S1C00	Driver not capable	驱动程序无法执行	驅動程序無法執行
+S1DE0	No data at execution values pending	执行值挂起时无数据	執行值掛起時無數據
+S1T00	Timeout expired	超时失效	超時失效
