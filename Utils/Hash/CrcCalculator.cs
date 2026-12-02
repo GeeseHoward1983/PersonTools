@@ -1,7 +1,7 @@
 namespace PersonalTools.Utils.Hash
 {
     /// <summary>CRC 算法参数。</summary>
-    internal sealed class CrcAlgorithm
+    internal sealed record CrcAlgorithm
     {
         // 全部使用 init：Algorithms 是进程级共享的只读单例表，init 使对象构造后不可再被就地改写，
         // 保护共享不变量（避免任意调用方 Algorithms[i].Polynomial = ... 破坏其他使用方且非线程安全）。
@@ -21,68 +21,108 @@ namespace PersonalTools.Utils.Hash
     /// </summary>
     internal static class CrcCalculator
     {
-        public static IReadOnlyList<CrcAlgorithm> Algorithms { get; } =
-        [
-            new() { Name = "CRC-8", PolynomialFormula = "x8 + x2 + x + 1", Width = 8, Polynomial = 0x07, InitialValue = 0x00, FinalXor = 0x00, ReverseInput = false, ReverseOutput = false },
-            new() { Name = "CRC-8/ITU", PolynomialFormula = "x8 + x2 + x + 1", Width = 8, Polynomial = 0x07, InitialValue = 0x00, FinalXor = 0x55, ReverseInput = false, ReverseOutput = false },
-            new() { Name = "CRC-8/ROHC", PolynomialFormula = "x8 + x2 + x + 1", Width = 8, Polynomial = 0x07, InitialValue = 0xFF, FinalXor = 0x00, ReverseInput = true, ReverseOutput = true },
-            new() { Name = "CRC-8/MAXIM", PolynomialFormula = "x8 + x5 + x4 + 1", Width = 8, Polynomial = 0x31, InitialValue = 0x00, FinalXor = 0x00, ReverseInput = true, ReverseOutput = true },
-            new() { Name = "CRC-16/IBM", PolynomialFormula = "x16 + x15 + x2 + 1", Width = 16, Polynomial = 0x8005, InitialValue = 0x0000, FinalXor = 0x0000, ReverseInput = true, ReverseOutput = true },
-            new() { Name = "CRC-16/MAXIM", PolynomialFormula = "x16 + x15 + x2 + 1", Width = 16, Polynomial = 0x8005, InitialValue = 0x0000, FinalXor = 0xFFFF, ReverseInput = true, ReverseOutput = true },
-            new() { Name = "CRC-16/USB", PolynomialFormula = "x16 + x15 + x2 + 1", Width = 16, Polynomial = 0x8005, InitialValue = 0xFFFF, FinalXor = 0xFFFF, ReverseInput = true, ReverseOutput = true },
-            new() { Name = "CRC-16/MODBUS", PolynomialFormula = "x16 + x15 + x2 + 1", Width = 16, Polynomial = 0x8005, InitialValue = 0xFFFF, FinalXor = 0x0000, ReverseInput = true, ReverseOutput = true },
-            new() { Name = "CRC-16/CCITT", PolynomialFormula = "x16 + x12 + x5 + 1", Width = 16, Polynomial = 0x1021, InitialValue = 0x0000, FinalXor = 0x0000, ReverseInput = true, ReverseOutput = true },
-            new() { Name = "CRC-16/CCITT-FALSE", PolynomialFormula = "x16 + x12 + x5 + 1", Width = 16, Polynomial = 0x1021, InitialValue = 0xFFFF, FinalXor = 0x0000, ReverseInput = false, ReverseOutput = false },
-            new() { Name = "CRC-16/X25", PolynomialFormula = "x16 + x12 + x5 + 1", Width = 16, Polynomial = 0x1021, InitialValue = 0xFFFF, FinalXor = 0xFFFF, ReverseInput = true, ReverseOutput = true },
-            new() { Name = "CRC-16/XMODEM", PolynomialFormula = "x16 + x12 + x5 + 1", Width = 16, Polynomial = 0x1021, InitialValue = 0x0000, FinalXor = 0x0000, ReverseInput = false, ReverseOutput = false },
-            new() { Name = "CRC-16/DNP", PolynomialFormula = "x16 + x13 + x12 + x11 + x10 + x8 + x6 + x5 + x2 + 1", Width = 16, Polynomial = 0x3D65, InitialValue = 0x0000, FinalXor = 0xFFFF, ReverseInput = true, ReverseOutput = true },
-            new() { Name = "CRC-32", PolynomialFormula = "x32 + x26 + x23 + x22 + x16 + x12 + x11 + x10 + x8 + x7 + x5 + x4 + x2 + x + 1", Width = 32, Polynomial = 0x04C11DB7, InitialValue = 0xFFFFFFFF, FinalXor = 0xFFFFFFFF, ReverseInput = true, ReverseOutput = true },
-            new() { Name = "CRC-32/MPEG-2", PolynomialFormula = "x32 + x26 + x23 + x22 + x16 + x12 + x11 + x10 + x8 + x7 + x5 + x4 + x2 + x + 1", Width = 32, Polynomial = 0x04C11DB7, InitialValue = 0xFFFFFFFF, FinalXor = 0x00000000, ReverseInput = false, ReverseOutput = false },
-        ];
+        public static IReadOnlyList<CrcAlgorithm> Algorithms { get; } = Presets.Create();
 
-        public static uint Compute(byte[] data, CrcAlgorithm algo)
+        private static class Presets
         {
-            uint crc = algo.InitialValue;
-            uint mask = (uint)((1UL << algo.Width) - 1);
-            uint topBit = (uint)(1UL << (algo.Width - 1));
+            public static IReadOnlyList<CrcAlgorithm> Create() => [.. Crc8(), .. Crc16(), .. Crc32()];
 
-            // 本实现按 Width>=8 的字节对齐处理（下方 value << (Width-8)）：若 Width<8，移位计数为负，
-            // 经 C# 的 &0x1F 掩码会变成大正数、产生错误结果而非报错。当前算法表最小为 8 位，
-            // 此断言防御未来向表中加入 Width<8 的 CRC（如 CRC-5/7）时静默出错。
-            System.Diagnostics.Debug.Assert(algo.Width >= 8, "CrcCalculator 目前仅支持 Width>=8 的 CRC 算法");
+            private static CrcAlgorithm[] Crc8() => [.. Crc8Poly07(), Make("CRC-8/MAXIM", Max8(), 0, 0, true)];
+            private static CrcAlgorithm[] Crc8Poly07() =>
+            [
+                Make("CRC-8", Standard8(), 0, 0, false),
+                Make("CRC-8/ITU", Standard8(), 0, 0x55, false),
+                Make("CRC-8/ROHC", Standard8(), 0xFF, 0, true),
+            ];
 
-            for (int i = 0; i < data.Length; i++)
+            private static CrcAlgorithm[] Crc16() => [.. Crc16Ibm(), .. Crc16Ccitt(), Make("CRC-16/DNP", Dnp(), 0, 0xFFFF, true)];
+            private static CrcAlgorithm[] Crc16Ibm() =>
+            [
+                Make("CRC-16/IBM", Ibm16(), 0, 0, true),
+                Make("CRC-16/MAXIM", Ibm16(), 0, 0xFFFF, true),
+                Make("CRC-16/USB", Ibm16(), 0xFFFF, 0xFFFF, true),
+                Make("CRC-16/MODBUS", Ibm16(), 0xFFFF, 0, true),
+            ];
+            private static CrcAlgorithm[] Crc16Ccitt() =>
+            [
+                Make("CRC-16/CCITT", Ccitt16(), 0, 0, true),
+                Make("CRC-16/CCITT-FALSE", Ccitt16(), 0xFFFF, 0, false),
+                Make("CRC-16/X25", Ccitt16(), 0xFFFF, 0xFFFF, true),
+                Make("CRC-16/XMODEM", Ccitt16(), 0, 0, false),
+            ];
+            private static CrcAlgorithm[] Crc32() =>
+            [
+                Make("CRC-32", Ieee32(), uint.MaxValue, uint.MaxValue, true),
+                Make("CRC-32/MPEG-2", Ieee32(), uint.MaxValue, 0, false),
+            ];
+
+            private static Polynomial Standard8() => new(8, 0x07, "x8 + x2 + x + 1");
+            private static Polynomial Max8() => new(8, 0x31, "x8 + x5 + x4 + 1");
+            private static Polynomial Ibm16() => new(16, 0x8005, "x16 + x15 + x2 + 1");
+            private static Polynomial Ccitt16() => new(16, 0x1021, "x16 + x12 + x5 + 1");
+            private static Polynomial Dnp() => new(16, 0x3D65, "x16 + x13 + x12 + x11 + x10 + x8 + x6 + x5 + x2 + 1");
+            private static Polynomial Ieee32() => new(32, 0x04C11DB7, "x32 + x26 + x23 + x22 + x16 + x12 + x11 + x10 + x8 + x7 + x5 + x4 + x2 + x + 1");
+
+            private readonly record struct Polynomial(int Width, uint Bits, string Formula);
+
+            private static CrcAlgorithm Make(string name, Polynomial polynomial, uint initial, uint finalXor, bool reflected) => Seed(name, polynomial) with
             {
-                byte value = algo.ReverseInput switch
-                {
-                    true => (byte)ConvertUtils.ReverseBits(data[i], 8),
-                    false => data[i]
-                };
-                crc ^= (uint)(value << (algo.Width - 8));
+                InitialValue = initial,
+                FinalXor = finalXor,
+                ReverseInput = reflected,
+                ReverseOutput = reflected,
+            };
 
-                for (int j = 0; j < 8; j++)
-                {
-                    if ((crc & topBit) != 0)
-                    {
-                        crc = (crc << 1) ^ algo.Polynomial;
-                    }
-                    else
-                    {
-                        crc <<= 1;
-                    }
-                    crc &= mask;
-                }
-            }
-
-            if (algo.ReverseOutput)
+            private static CrcAlgorithm Seed(string name, Polynomial polynomial) => new()
             {
-                crc = ConvertUtils.ReverseBits(crc, algo.Width);
-            }
-
-            crc ^= algo.FinalXor;
-            crc &= mask;
-
-            return crc;
+                Name = name,
+                PolynomialFormula = polynomial.Formula,
+                Width = polynomial.Width,
+                Polynomial = polynomial.Bits,
+            };
         }
+
+        public static uint Compute(byte[] data, CrcAlgorithm algo) => Finalize(Accumulate(data, ValidateAlgorithm(algo)), algo);
+
+        private static CrcAlgorithm ValidateAlgorithm(CrcAlgorithm algo)
+        {
+            ValidateWidth(algo.Width);
+            return algo;
+        }
+
+        private static void ValidateWidth(int width)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(width, 8);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(width, 32);
+        }
+
+        private static uint Accumulate(byte[] data, CrcAlgorithm algo) =>
+            data.Aggregate(algo.InitialValue, new Register(algo).UpdateByte);
+
+        private readonly struct Register(CrcAlgorithm algo)
+        {
+            private readonly uint _topBit = TopBit(algo.Width);
+
+            public uint UpdateByte(uint crc, byte value) => AdvanceByte(crc ^ AlignByte(value, algo));
+
+            // 一个输入字节对应八个移位；高于位宽的位不会参与反馈，最后再掩码。
+            private uint AdvanceByte(uint crc) => AdvanceNibble(AdvanceNibble(crc));
+            private uint AdvanceNibble(uint crc) => AdvancePair(AdvancePair(crc));
+            private uint AdvancePair(uint crc) => AdvanceBit(AdvanceBit(crc));
+            private uint AdvanceBit(uint crc) => (crc << 1) ^ Feedback(crc);
+            private uint Feedback(uint crc) => (crc & _topBit) == 0 ? 0 : algo.Polynomial;
+        }
+
+        private static uint AlignByte(byte value, CrcAlgorithm algo) =>
+            Reflect(value, 8, algo.ReverseInput) << (algo.Width - 8);
+
+        private static uint Finalize(uint crc, CrcAlgorithm algo) =>
+            (Reflect(crc, algo.Width, algo.ReverseOutput) ^ algo.FinalXor) & WidthMask(algo.Width);
+
+        private static uint TopBit(int width) => 1u << (width - 1);
+
+        private static uint WidthMask(int width) => uint.MaxValue >> (32 - width);
+
+        private static uint Reflect(uint value, int width, bool reverse) => reverse ? ConvertUtils.ReverseBits(value, width) : value;
     }
 }

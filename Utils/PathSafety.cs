@@ -1,74 +1,55 @@
+using System.Buffers;
 using System.IO;
 
 namespace PersonalTools.Utils
 {
-    /// <summary>
-    /// 路径安全判定的集中工具。被分析 PE/ELF 的导入表等不可信来源中的"模块名"必须为纯文件名，
-    /// 含目录分隔符 / .. / 绝对路径 / UNC 时若参与 Path.Combine 会跳出预期搜索目录，
-    /// 造成任意路径探测，UNC 还会触发出站 SMB 泄露凭据。此处单点封装，供各解析器统一调用。
-    /// </summary>
+    /// <summary>限制不可信模块名为 Windows 裸文件名；不解析路径、不打开文件。</summary>
     internal static class PathSafety
     {
-        /// <summary>
-        /// 判断 <paramref name="name"/> 是否为"裸文件名"（不含任何目录成分、非绝对路径/UNC、不含非法路径字符）。
-        /// </summary>
-        public static bool IsBareFileName(string? name)
-        {
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                return false;
-            }
+        private static readonly SearchValues<char> InvalidNameCharacters = SearchValues.Create(Path.GetInvalidFileNameChars());
+        private const string DeviceDigits = "123456789¹²³";
 
-            // 含目录分隔符或绝对/UNC 路径 → 非裸名
-            if (name.IndexOfAny(['/', '\\']) >= 0 || Path.IsPathRooted(name))
-            {
-                return false;
-            }
+        public static bool IsBareFileName(string? name) =>
+            HasFileNameSyntax(name) && !IsReservedDeviceName(DeviceStem(name!));
 
-            // "." / ".." 是当前/上级目录引用：不含分隔符、非 rooted、GetFileName 又原样返回，
-            // 会漏过下面的等值校验。显式拒绝，兑现"含 .. 即拒绝"的防穿越契约。
-            if (name == "." || name == "..")
-            {
-                return false;
-            }
+        private static bool HasFileNameSyntax(string? name) =>
+            !string.IsNullOrWhiteSpace(name) && HasValidCharacters(name);
 
-            // 含非法路径字符按非裸名处理（GetInvalidFileNameChars 也涵盖目录分隔符等）
-            if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            {
-                return false;
-            }
+        // 无效字符集已包含 Windows 路径分隔符和冒号。尾部点/空格会被 Win32 归一化，
+        // 同时拒绝它们即可排除目录引用 "." / ".."，不需要再调用路径解析 API。
+        private static bool HasValidCharacters(string name) =>
+            !HasNormalizedSuffix(name[^1]) && !name.AsSpan().ContainsAny(InvalidNameCharacters);
 
-            // Windows 保留设备名(CON/PRN/AUX/NUL/COM1-9/LPT1-9，含带扩展名形式如 "NUL.dll")参与文件打开时
-            // 会被系统重定向到设备而非目录内文件；尾部点/空格会被 Windows 归一化，导致"校验名≠实际访问名"。一律拒绝。
-            if (name[^1] == '.' || name[^1] == ' ' || IsReservedDeviceName(name))
-            {
-                return false;
-            }
+        private static bool HasNormalizedSuffix(char last) => last is '.' or ' ';
 
-            // 最终兜底：GetFileName 与原串不等，说明仍含被规范化掉的路径成分，按非裸名处理
-            return string.Equals(Path.GetFileName(name), name, StringComparison.Ordinal);
-        }
+        // 设备名判断使用第一个点之前的部分，并忽略扩展名前的 ASCII 空格。
+        private static ReadOnlySpan<char> DeviceStem(string name) => BeforeFirstDot(name.AsSpan()).TrimEnd(' ');
 
-        private static readonly string[] ReservedDeviceNames =
-        [
-            "CON", "PRN", "AUX", "NUL",
-            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-        ];
+        private static ReadOnlySpan<char> BeforeFirstDot(ReadOnlySpan<char> name) => SliceAtDot(name, name.IndexOf('.'));
 
-        // 设备名在任意扩展名下均生效（"NUL.dll" 的设备名仍是 NUL），故取首个点之前的基名做比对
-        private static bool IsReservedDeviceName(string name)
-        {
-            int dot = name.IndexOf('.', StringComparison.Ordinal);
-            string baseName = dot >= 0 ? name[..dot] : name;
-            foreach (string reserved in ReservedDeviceNames)
-            {
-                if (string.Equals(baseName, reserved, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
+        private static ReadOnlySpan<char> SliceAtDot(ReadOnlySpan<char> name, int dot) => dot < 0 ? name : name[..dot];
+
+        private static bool IsReservedDeviceName(ReadOnlySpan<char> stem) =>
+            IsFixedDeviceName(stem) || IsNumberedDeviceName(stem);
+
+        private static bool IsFixedDeviceName(ReadOnlySpan<char> stem) =>
+            IsBasicDeviceName(stem) || IsConsoleDeviceName(stem);
+
+        private static bool IsBasicDeviceName(ReadOnlySpan<char> stem) =>
+            IsDevice(stem, "CON") || IsDevice(stem, "PRN") || IsDevice(stem, "AUX") || IsDevice(stem, "NUL");
+
+        private static bool IsConsoleDeviceName(ReadOnlySpan<char> stem) =>
+            IsDevice(stem, "CONIN$") || IsDevice(stem, "CONOUT$");
+
+        // Win32 也将 ISO-8859-1 的上标 ¹/²/³ 识别为设备号。
+        private static bool IsNumberedDeviceName(ReadOnlySpan<char> stem) =>
+            stem.Length == 4 && HasDeviceNumber(stem) && IsPortName(stem[..3]);
+
+        private static bool HasDeviceNumber(ReadOnlySpan<char> stem) => DeviceDigits.Contains(stem[^1], StringComparison.Ordinal);
+
+        private static bool IsPortName(ReadOnlySpan<char> stem) => IsDevice(stem, "COM") || IsDevice(stem, "LPT");
+
+        private static bool IsDevice(ReadOnlySpan<char> stem, string reserved) =>
+            stem.Equals(reserved, StringComparison.OrdinalIgnoreCase);
     }
 }

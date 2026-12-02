@@ -1,0 +1,280 @@
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using PersonalTools.Enums;
+using PersonalTools.Utils;
+using PersonalTools.Utils.Crypto;
+using PersonalTools.Utils.Hash;
+
+internal static class Regression
+{
+    public static void Main()
+    {
+        Conversion();
+        AesKnownAnswers();
+        RsaOperations();
+        CrcKnownAnswers();
+        ShaKnownAnswers();
+        WindowsFileNames();
+        Localization();
+        FileReadingAndLogging();
+        LogMutex();
+        Console.WriteLine("Utils regression checks passed.");
+    }
+
+    private static void Conversion()
+    {
+        Equal("01ABFF", ConvertUtils.ToHexString(ConvertUtils.HexStringToByteArray(" 0X01\tAB\r\n\u2003ff ")), "hex whitespace/prefix");
+        Equal("你好", ConvertUtils.OutputString(ConvertUtils.InputBytes("你好", false), false), "UTF-8");
+        Equal("AB", ConvertUtils.ToHexString([0x01, 0xAB], 1, 1), "hex slice");
+        Equal("", ConvertUtils.EnumerableToString(",", []), "empty join");
+        Throws<ArgumentNullException>(() => ConvertUtils.HexStringToByteArray(null!));
+        Throws<ArgumentException>(() => ConvertUtils.HexStringToByteArray("0x \t"));
+        Throws<ArgumentException>(() => ConvertUtils.HexStringToByteArray("abc"));
+        Throws<FormatException>(() => ConvertUtils.HexStringToByteArray("A00x"));
+        for (int width = -1; width <= 33; width++)
+            foreach (uint value in new[] { 0u, 1u, 0xFEDCBA98u, uint.MaxValue })
+                Equal(ReferenceReverse(value, width), ConvertUtils.ReverseBits(value, width), $"reverse bits {width}");
+    }
+
+    private static uint ReferenceReverse(uint value, int width)
+    {
+        uint reversed = 0;
+        for (int bit = 0; bit < Math.Clamp(width, 0, 32); bit++)
+            reversed = (reversed << 1) | ((value >> bit) & 1);
+        return reversed;
+    }
+
+    private static void AesKnownAnswers()
+    {
+        // NIST SP 800-38A F.1 (ECB), F.2 (CBC), F.3 (CFB128), first AES-128 block.
+        byte[] key = Convert.FromHexString("2B7E151628AED2A6ABF7158809CF4F3C");
+        byte[] iv = Convert.FromHexString("000102030405060708090A0B0C0D0E0F");
+        const string Plaintext = "6BC1BEE22E409F96E93D7E117393172A";
+        (CipherMode Mode, byte[]? Iv, string Ciphertext)[] vectors =
+        [
+            (CipherMode.ECB, null, "3AD77BB40D7A3660A89ECAF32466EF97"),
+            (CipherMode.CBC, iv, "7649ABAC8119B246CEE98E9B12E9197D"),
+            (CipherMode.CFB, iv, "3B3FD92EB72DAD20333449F8E83CFB4A"),
+        ];
+        Parallel.For(0, 30, i =>
+        {
+            var vector = vectors[i % vectors.Length];
+            Equal(vector.Ciphertext, AesCryptoService.Encrypt(Plaintext, key, vector.Iv, vector.Mode, PaddingMode.None, true), $"AES-{vector.Mode}");
+            Equal(Plaintext, AesCryptoService.Decrypt(vector.Ciphertext, key, vector.Iv, vector.Mode, PaddingMode.None, true), $"AES-{vector.Mode} inverse");
+        });
+        foreach (CipherMode mode in new[] { CipherMode.CBC, CipherMode.CFB })
+        {
+            Throws<ArgumentException>(() => AesCryptoService.Encrypt("text", key, null, mode, PaddingMode.PKCS7, false));
+            Throws<ArgumentException>(() => AesCryptoService.Encrypt("text", key, new byte[15], mode, PaddingMode.PKCS7, false));
+            Throws<ArgumentException>(() => AesCryptoService.Decrypt(vectors[1].Ciphertext, key, null, mode, PaddingMode.None, true));
+        }
+        Throws<ArgumentException>(() => AesCryptoService.Encrypt("text", key, iv, CipherMode.OFB, PaddingMode.PKCS7, false));
+        Throws<CryptographicException>(() => AesCryptoService.Encrypt("text", new byte[15], iv, CipherMode.CBC, PaddingMode.PKCS7, false));
+        foreach (PaddingMode padding in new[] { PaddingMode.PKCS7, PaddingMode.ANSIX923, PaddingMode.ISO10126, PaddingMode.Zeros })
+        {
+            const string Text = "快速校验 AES";
+            string ciphertext = AesCryptoService.Encrypt(Text, key, iv, CipherMode.CBC, padding, false);
+            string result = AesCryptoService.Decrypt(ciphertext, key, iv, CipherMode.CBC, padding, false);
+            Equal(Text, padding == PaddingMode.Zeros ? result.TrimEnd('\0') : result, $"AES {padding} padding");
+        }
+        Equal("", AesCryptoService.Encrypt("", key, iv, CipherMode.CBC, PaddingMode.None, false), "AES empty encrypt");
+        Equal("", AesCryptoService.Decrypt("", key, iv, CipherMode.CBC, PaddingMode.None, false), "AES empty decrypt");
+    }
+
+    private static void RsaOperations()
+    {
+        var keys = new[] { RsaCryptoService.GenerateKeyPair(2048), RsaCryptoService.GenerateKeyPair(2048) };
+        foreach (var pair in keys)
+        {
+            Equal(true, RsaCryptoService.IsValidPem(pair.PublicKey), "RSA public PEM");
+            Equal(true, RsaCryptoService.IsValidPem(pair.PrivateKey), "RSA private PEM");
+        }
+        Equal(false, RsaCryptoService.IsValidPem("not a PEM"), "RSA malformed PEM");
+        Throws<ArgumentException>(() => RsaCryptoService.CheckKeySize(511));
+        Throws<ArgumentException>(() => RsaCryptoService.CheckKeySize(2049));
+        Throws<ArgumentOutOfRangeException>(() => RsaCryptoService.CheckKeySize(520));
+        Equal(true, RsaCryptoService.CheckKeySize(2048), "RSA legal key size");
+        using RSA reference = RSA.Create();
+        reference.ImportFromPem(keys[0].PrivateKey);
+        const string Bytes = "00FF8081";
+        string cipher = RsaCryptoService.Encrypt(Bytes, keys[0].PublicKey, false);
+        Equal(Bytes, Convert.ToHexString(reference.Decrypt(Convert.FromHexString(cipher), RSAEncryptionPadding.OaepSHA256)), "RSA OAEP-SHA256 interop");
+        string referenceSignature = Convert.ToHexString(reference.SignData(Convert.FromHexString(Bytes), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+        Equal(referenceSignature, RsaCryptoService.Sign(Bytes, keys[0].PrivateKey, false), "RSA PKCS#1 SHA256 interop");
+        Equal(false, RsaCryptoService.Verify(Bytes, referenceSignature, keys[1].PublicKey, false), "RSA wrong key");
+        Parallel.For(0, 12, i =>
+        {
+            var pair = keys[i % keys.Length];
+            const string Text = "并行 RSA test";
+            string encrypted = RsaCryptoService.Encrypt(Text, pair.PublicKey, true);
+            Equal(Text, RsaCryptoService.Decrypt(encrypted, pair.PrivateKey, true), "RSA parallel decrypt");
+            string signed = RsaCryptoService.Sign(Text, pair.PrivateKey, true);
+            Equal(true, RsaCryptoService.Verify(Text, signed, pair.PublicKey, true), "RSA parallel verify");
+            Equal(false, RsaCryptoService.Verify(Text + "!", signed, pair.PublicKey, true), "RSA tampered message");
+        });
+    }
+
+    private static void CrcKnownAnswers()
+    {
+        // Standard CRC catalogue check values for ASCII "123456789" (display alias CCITT is KERMIT).
+        uint[] expected = [0xF4, 0xA1, 0xD0, 0xA1, 0xBB3D, 0x44C2, 0xB4C8, 0x4B37, 0x2189, 0x29B1, 0x906E, 0x31C3, 0xEA82, 0xCBF43926, 0x0376E6E7];
+        Equal(expected.Length, CrcCalculator.Algorithms.Count, "CRC catalogue length");
+        foreach (int i in Enumerable.Range(0, expected.Length))
+        {
+            CrcAlgorithm algorithm = CrcCalculator.Algorithms[i];
+            Equal(expected[i], CrcCalculator.Compute("123456789"u8.ToArray(), algorithm), algorithm.Name);
+        }
+        foreach (int width in new[] { 7, 33 })
+            Throws<ArgumentOutOfRangeException>(() => CrcCalculator.Compute([], new CrcAlgorithm { Name = "custom", PolynomialFormula = "", Width = width }));
+    }
+
+    private static void ShaKnownAnswers()
+    {
+        // Independent hashlib/OpenSSL SHA-224 digests, incrementing input bytes, padding/block boundaries.
+        (int Length, string Hex)[] vectors =
+        [
+            (0, "D14A028C2A3A2BC9476102BB288234C415A2B01F828EA62AC5B3E42F"),
+            (55, "8991DFBA74284E04DC7581C7C3E4068FF6CB7A63733361429834BB56"),
+            (56, "2B2CD637C16AD7290BB067AD7D8FD04E204FA43A84366AFC7130F4EF"),
+            (63, "049E8DD7EAB3378CE9F823BFB569E5B270235D4B7F9623606971998F"),
+            (64, "C37B88A3522DBF7AC30D1C68EA397AC11D4773571AED01DDAB73531E"),
+            (65, "114B5FD665736A96585C5D5837D35250AED73C725252CBF7F8B121F6"),
+            (119, "762F18C0DF65C3D0EA64126C8A6E51DB4425E76D4D969ED0F83899BE"),
+            (120, "D022DEB78772A77E8B91D68F90CA1F636E8FE047AE219434CED18EEF"),
+            (1024, "6290817F6001432CD441058D2BB82D88B3F32425ADE4C93D56207838"),
+        ];
+        foreach (var (length, expected) in vectors)
+            Equal(expected, Convert.ToHexString(Sha224.HashData(Enumerable.Range(0, length).Select(i => (byte)i).ToArray())), $"SHA-224 {length} bytes");
+        Equal("20794655980C91D8BBB4C1EA97618A4BF03F42581948B2EE4EE7AD67",
+            Convert.ToHexString(Sha224.HashData(Encoding.ASCII.GetBytes(new string('a', 1_000_000)))), "SHA-224 million a");
+        if (!Sha3.IsSupported)
+        {
+            Throws<PlatformNotSupportedException>(() => Sha3.ComputeHash("abc"));
+            Console.WriteLine("SHA3 is unavailable on this OS; verified unsupported-platform behavior.");
+            return;
+        }
+        Equal("3A985DA74FE225B2045C172D6BD390BD855F086E3E9D525B46BFE24511431532", Sha3.ComputeHash("abc"), "SHA3-256");
+        Equal("EC01498288516FC926459F58E2C6AD8DF9B473CB0FC08C2596DA7CF0E49BE4B298D88CEA927AC7F539F1EDF228376D25", Sha3.ComputeHash("abc", 384), "SHA3-384");
+        Equal("B751850B1A57168A5693CD924B6B096E08F621827444F70D884F5D0240D2712E10E116E9192AF3C91A7EC57647E3934057340B4CF408D5A56592F8274EEC53F0", Sha3.ComputeHash("abc", 512), "SHA3-512");
+        Throws<ArgumentException>(() => Sha3.ComputeHash("abc", 224));
+    }
+
+    private static void WindowsFileNames()
+    {
+        foreach (string name in new[] { "module.dll", "lib.so.6", "concurrent.dll", "COM10.dll", "测试.dll", ".config", "a b.dll" })
+            Equal(true, PathSafety.IsBareFileName(name), name);
+        foreach (string? name in new[] { null, "", " ", ".", "..", @"C:\module.dll", @"C:module.dll", "dir/x.dll", @"dir\x.dll",
+            "any.dll:stream", "module.dll.", "module.dll ", "nul.dll", "COM1.ext", "LPT³.dll", "con .dll", "CONIN$", "bad\0name.dll" })
+            Equal(false, PathSafety.IsBareFileName(name), name ?? "null filename");
+    }
+
+    private static void Localization()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-HK");
+        Equal(LanguageType.TraditionalChinese, GlobalState.CurrentLanguageType, "UI culture takes priority");
+        foreach (string name in new[] { "zh", "zh-CN", "zh-SG", "zh-Hans" })
+            Equal(LanguageType.SimplifiedChinese, GlobalState.GetLanguageType(CultureInfo.GetCultureInfo(name)), name);
+        foreach (string name in new[] { "zh-Hant", "zh-TW", "zh-HK", "zh-MO" })
+            Equal(LanguageType.TraditionalChinese, GlobalState.GetLanguageType(CultureInfo.GetCultureInfo(name)), name);
+        Equal(LanguageType.English, GlobalState.GetLanguageType(CultureInfo.GetCultureInfo("ja-JP")), "language fallback");
+        Equal("錯誤", InvokeStatic(typeof(MessageHelper), "ErrorTitle"), "traditional error title");
+    }
+
+    private static void FileReadingAndLogging()
+    {
+        string directory = Directory.CreateTempSubdirectory("UtilsChecks-").FullName;
+        string path = Path.Combine(directory, "sample.bin");
+        string log = Path.Combine(directory, "test.log");
+        try
+        {
+            Equal(true, FileDropHelper.IsWithinHexDisplayLimit(path), "missing file size precheck");
+            File.WriteAllBytes(path, [0, 1, 255]);
+            Equal("0001FF", Convert.ToHexString(FileDropHelper.ReadAllBytes(path)), "file read");
+            using (var stream = File.OpenWrite(path)) stream.SetLength(FileDropHelper.HexDisplayWarnBytes);
+            Equal(true, FileDropHelper.IsWithinHexDisplayLimit(path), "file at limit");
+            using (var stream = File.OpenWrite(path)) stream.SetLength(FileDropHelper.HexDisplayWarnBytes + 1);
+            Equal(false, FileDropHelper.IsWithinHexDisplayLimit(path), "file exceeds limit");
+            Type logLine = LogType("LogLine");
+            Equal("A      B", InvokeStatic(logLine, "SanitizeForLog", "A\r\n\t\u0085\u2028\u2029B"), "single-line log");
+            Type logTarget = LogType("LogTarget");
+            Equal<object?>(null, InvokeStatic(logTarget, "LogFileIn", ""), "empty local app data");
+            File.WriteAllText(log + ".1", "previous generation");
+            using (var stream = File.OpenWrite(log)) stream.SetLength(5 * 1024 * 1024);
+            InvokeStatic(LogType("LogFile"), "Append", log, "next line");
+            Equal("next line", File.ReadAllText(log), "log after rollover");
+            Equal(5L * 1024 * 1024, new FileInfo(log + ".1").Length, "retained generation");
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(log);
+            File.Delete(log + ".1");
+            Directory.Delete(directory);
+        }
+    }
+
+    private static void LogMutex()
+    {
+        string folder = Directory.CreateTempSubdirectory("UtilsMutex-").FullName;
+        string path = Path.Combine(folder, "locked.log");
+        using var mutex = new Mutex();
+        using var ready = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var owner = new Thread(() =>
+        {
+            mutex.WaitOne();
+            ready.Set();
+            release.Wait();
+            mutex.ReleaseMutex();
+        }) { IsBackground = true };
+        owner.Start();
+        ready.Wait();
+        try
+        {
+            InvokeStatic(LogType("MutexLease"), "Write", path, "should not write", mutex);
+            Equal(false, File.Exists(path), "log write skipped on mutex timeout");
+        }
+        finally
+        {
+            release.Set();
+            owner.Join();
+            File.Delete(path);
+        }
+
+        var abandoned = new Thread(() => mutex.WaitOne()) { IsBackground = true };
+        abandoned.Start();
+        abandoned.Join();
+        try
+        {
+            InvokeStatic(LogType("MutexLease"), "Write", path, "acquired", mutex);
+            Equal("acquired", File.ReadAllText(path), "log write after mutex abandonment");
+        }
+        finally
+        {
+            File.Delete(path);
+            Directory.Delete(folder);
+        }
+    }
+
+    private static Type LogType(string name) => typeof(AppLogger).GetNestedType(name, BindingFlags.NonPublic)!;
+
+    private static object? InvokeStatic(Type type, string name, params object[] args) =>
+        type.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static)!.Invoke(null, args);
+
+    private static void Equal<T>(T expected, T actual, string description)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            throw new InvalidOperationException($"{description}: expected {expected}, got {actual}");
+    }
+
+    private static void Throws<T>(Action test) where T : Exception
+    {
+        try { test(); }
+        catch (T) { return; }
+        throw new InvalidOperationException($"Expected {typeof(T).Name}");
+    }
+}

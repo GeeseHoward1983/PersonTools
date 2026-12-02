@@ -22,33 +22,17 @@ namespace PersonalTools.Utils
         // 远低于 ReadAllBytes 的 2GB 硬上限，目的是可用性而非内存安全。
         public const long HexDisplayWarnBytes = 50L * 1024 * 1024;
 
-        /// <summary>拖放文件用于 hex/Base64 展示前的大小预检：≤上限返回 true；取大小失败时返回 true(不阻断，交后续读盘异常处理)。</summary>
-        public static bool IsWithinHexDisplayLimit(string filePath)
-        {
-            try
-            {
-                return new FileInfo(filePath).Length <= HexDisplayWarnBytes;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                return true;
-            }
-        }
+        /// <summary>拒绝已确认超过显示上限的文件；不可访问的文件交给后续读盘处理。</summary>
+        public static bool IsWithinHexDisplayLimit(string filePath) => !IsKnownOversize(filePath);
+
+        private static bool IsKnownOversize(string path) => File.Exists(path) && IsOversize(new FileInfo(path));
+
+        private static bool IsOversize(FileInfo file) => file.Exists && file.Length > HexDisplayWarnBytes;
 
         /// <summary>读取整个文件的字节。</summary>
         public static byte[] ReadAllBytes(string filePath)
         {
-            using FileStream fileStream = new(filePath, FileMode.Open, FileAccess.Read);
-            // 单个 byte[] 实际上限为 Array.MaxLength(0x7FFFFFC7)，略小于 int.MaxValue：
-            // 超限文件直接以可控的 IOException 报错，避免 new byte[Length] 抛 OutOfMemoryException
-            if (fileStream.Length > Array.MaxLength)
-            {
-                throw new IOException($"文件过大（{fileStream.Length} 字节），无法一次性加载到内存");
-            }
-
-            byte[] bytes = new byte[fileStream.Length];
-            fileStream.ReadExactly(bytes);
-            return bytes;
+            return File.ReadAllBytes(filePath);
         }
     }
 }

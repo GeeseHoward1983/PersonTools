@@ -11,131 +11,175 @@ namespace PersonalTools.Utils
     /// </summary>
     internal static class AppLogger
     {
-        private static readonly object Gate = new();
-        private static readonly Lazy<string?> LogFilePath = new(ResolveLogFilePath);
+        private static readonly Lazy<LogTarget> Target = new(static () => new LogTarget());
 
-        // 跨进程串行化日志写入：同一工具多开时，避免「判大小→滚动→追加」的 TOCTOU。
-        // 构造失败（命名/权限）时为 null，退化为仅进程内 lock，绝不影响主流程。
-        private static readonly Lazy<Mutex?> CrossProcessLock = new(CreateCrossProcessMutex);
+        public static void Log(string message) => BestEffort(() => Target.Value.TryWrite(message));
 
-        // 单个日志文件大小上限：超过则滚动保留一代(.1)，避免长期运行无限增长
-        private const long MaxLogBytes = 5L * 1024 * 1024;
-
-        public static void Log(string message)
+#pragma warning disable CA1031 // 写日志失败不得影响主流程。
+        private static void BestEffort(Action write)
         {
-            string? path = LogFilePath.Value;
-            if (path == null)
-            {
-                return;
-            }
-
-#pragma warning disable CA1031 // 日志 sink 自身绝不得抛出影响主流程
             try
             {
-                // 清洗 CR/LF 及控制字符：message 常含解析恶意文件得到的异常文本，防止伪造/注入额外日志行
-                string sanitized = SanitizeForLog(message);
-                string line = string.Create(CultureInfo.InvariantCulture, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {sanitized}{Environment.NewLine}");
+                write();
+            }
+            catch (Exception)
+            {
+                // 磁盘或互斥锁故障不影响调用方。
+            }
+        }
+#pragma warning restore CA1031
 
-                lock (Gate)
+        private sealed class MutexLease : IDisposable
+        {
+            public static void Write(string path, string line, Mutex? mutex) =>
+                WriteWithLease(path, line, new MutexLease(mutex));
+
+            private static void WriteWithLease(string path, string line, MutexLease lease)
+            {
+                using (lease)
                 {
-                    Mutex? mtx = CrossProcessLock.Value;
-                    bool acquired = false;
-                    try
-                    {
-                        if (mtx != null)
-                        {
-                            try
-                            {
-                                acquired = mtx.WaitOne(TimeSpan.FromSeconds(2));
-                            }
-                            catch (AbandonedMutexException)
-                            {
-                                acquired = true; // 持锁进程崩溃，本进程已获所有权，可继续
-                            }
-                        }
-
-                        if (mtx == null || acquired)
-                        {
-                            // 仅在持有跨进程锁（或本机无锁）时才滚动+写盘。WaitOne 超时(acquired=false)时跳过本次写入，
-                            // 否则不持锁就 Delete/Move/Append 会触发 Mutex 本要防的 TOCTOU：多实例并发滚动时相互抢占，
-                            // 破坏“保留一代”不变量并抛 IOException 被下方 catch 静默吞掉。
-                            if (File.Exists(path) && new FileInfo(path).Length > MaxLogBytes)
-                            {
-                                string rolled = path + ".1";
-                                File.Delete(rolled);     // 删除上一代(不存在则无操作)
-                                File.Move(path, rolled); // 当前转为 .1，保留一代历史而非整删
-                            }
-
-                            File.AppendAllText(path, line);
-                        }
-                    }
-                    finally
-                    {
-                        if (acquired && mtx != null)
-                        {
-                            mtx.ReleaseMutex();
-                        }
-                    }
+                    lease.Append(path, line);
                 }
             }
-            catch (Exception)
-            {
-                // 写日志失败可忽略
-            }
-#pragma warning restore CA1031
-        }
 
-        private static string? ResolveLogFilePath()
-        {
-#pragma warning disable CA1031
-            try
-            {
-                string dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "PersonalTools", "logs");
-                Directory.CreateDirectory(dir);
-                return Path.Combine(dir, "app.log");
-            }
-            catch (Exception)
-            {
-                return null; // 无法建日志目录时静默禁用日志
-            }
-#pragma warning restore CA1031
-        }
+            private readonly Mutex? _mutex;
+            private bool _timedOut;
 
-        private static Mutex? CreateCrossProcessMutex()
-        {
-#pragma warning disable CA1031 // 构造失败不得影响主流程，退化为仅进程内锁
-            try
+            public MutexLease(Mutex? mutex)
             {
-                return new Mutex(false, @"Global\PersonalTools_AppLogger_app_log");
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-#pragma warning restore CA1031
-        }
-
-        // 将 message 中的 CR/LF 及其它可被日志查看器当作换行/行分隔的字符替换为空格，防止日志行注入/伪造。
-        // 覆盖：C0 控制符(<0x20)、DEL(0x7F)、C1 控制符(0x80-0x9F)、Unicode 行/段分隔符 U+2028/U+2029。
-        private static string SanitizeForLog(string message)
-        {
-            if (string.IsNullOrEmpty(message))
-            {
-                return string.Empty;
+                _mutex = mutex;
+                WaitIfPresent(mutex);
             }
 
-            return string.Create(message.Length, message, static (span, src) =>
+            private void WaitIfPresent(Mutex? mutex)
             {
-                for (int i = 0; i < src.Length; i++)
+                if (mutex is not null)
+                    Wait(mutex);
+            }
+
+            private void Wait(Mutex mutex)
+            {
+                try
                 {
-                    char c = src[i];
-                    bool isLineForging = c < 0x20 || c == 0x7F || (c >= 0x80 && c <= 0x9F)
-                        || c == '\u2028' || c == '\u2029';
-                    span[i] = isLineForging ? ' ' : c; // 含 \r \n \t 等一律归一为空格
+                    _timedOut = !mutex.WaitOne(2000);
                 }
-            });
+                catch (AbandonedMutexException)
+                {
+                    // WaitOne 抛出此异常时已取得所有权；保留 _timedOut=false。
+                }
+            }
+
+            public void Append(string path, string line)
+            {
+                if (!_timedOut)
+                    LogFile.Append(path, line);
+            }
+
+            public void Dispose()
+            {
+                if (!_timedOut)
+                    _mutex?.ReleaseMutex();
+            }
+        }
+
+        private static class LogFile
+        {
+            // 写入前若达到此阈值，滚动保留一代（.1）。
+            private const long MaxLogBytes = 5L * 1024 * 1024;
+
+            public static void Append(string path, string line)
+            {
+                RollIfNeeded(new FileInfo(path));
+                File.AppendAllText(path, line);
+            }
+
+            private static void RollIfNeeded(FileInfo file)
+            {
+                if (ShouldRoll(file))
+                {
+                    Roll(file);
+                }
+            }
+
+            private static bool ShouldRoll(FileInfo file) => file.Exists && file.Length >= MaxLogBytes;
+
+            private static void Roll(FileInfo file) => file.MoveTo(file.FullName + ".1", overwrite: true);
+        }
+
+        private sealed class LogTarget
+        {
+            private readonly object _gate = new();
+
+            public LogTarget()
+            {
+                BestEffort(ResolvePath);
+                BestEffort(OpenLock);
+            }
+
+            private string? FilePath { get; set; }
+            private Mutex? Mutex { get; set; }
+
+            public void TryWrite(string message)
+            {
+                if (FilePath is { } path)
+                    Write(path, message);
+            }
+
+            private void Write(string path, string message) => WriteLocked(path, LogLine.Format(message), Mutex);
+            private void WriteLocked(string path, string line, Mutex? mutex)
+            {
+                lock (_gate)
+                {
+                    MutexLease.Write(path, line, mutex);
+                }
+            }
+
+            private void ResolvePath() => FilePath = LocalLogFile();
+            // 不能创建命名互斥量时退化成进程内 lock。
+            private void OpenLock() => Mutex = NewMutex();
+
+            private static string? LocalLogFile() => LogFileIn(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+            private static string? LogFileIn(string localAppData) => string.IsNullOrEmpty(localAppData)
+                ? null
+                : PrepareLogFile(Path.Combine(localAppData, "PersonalTools", "logs"));
+
+            private static string PrepareLogFile(string directory)
+            {
+                Directory.CreateDirectory(directory);
+                return Path.Combine(directory, "app.log");
+            }
+
+            private static Mutex NewMutex() => new(false, @"Global\PersonalTools_AppLogger_app_log");
+        }
+
+        private static class LogLine
+        {
+            public static string Format(string message) =>
+                string.Create(CultureInfo.InvariantCulture, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {SanitizeForLog(message)}{Environment.NewLine}");
+
+            private static string SanitizeForLog(string message) => string.IsNullOrEmpty(message)
+                ? string.Empty
+                : string.Create(message.Length, message, CopySingleLine);
+
+            private static void CopySingleLine(Span<char> destination, string source)
+            {
+                // 先整体复制，再在原地规范化控制符和 Unicode 行分隔符。
+                source.AsSpan().CopyTo(destination);
+                NormalizeLine(destination);
+            }
+
+            private static void NormalizeLine(Span<char> line)
+            {
+                foreach (ref char value in line)
+                {
+                    value = SingleLineCharacter(value);
+                }
+            }
+
+            private static char SingleLineCharacter(char value) => IsLineBreaking(value) ? ' ' : value;
+
+            private static bool IsLineBreaking(char value) => char.IsControl(value) || value is '\u2028' or '\u2029';
         }
     }
 }

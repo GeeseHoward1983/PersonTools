@@ -11,22 +11,25 @@ namespace PersonalTools.Utils
     internal static class MessageHelper
     {
         /// <summary>错误提示（红色叉图标）。title 为 null 时使用本地化的“错误”。</summary>
-        public static void ShowError(string message, string? title = null)
-        {
-            MessageBox.Show(message, title ?? ErrorTitle(), MessageBoxButton.OK, MessageBoxImage.Error);
-        }
+        public static void ShowError(string message) => ShowError(message, null);
+
+        public static void ShowError(string message, string? title) =>
+            Show(message, title ?? ErrorTitle(), MessageBoxImage.Error);
 
         /// <summary>一般信息提示（蓝色 i 图标）。title 为 null 时使用本地化的“提示”。</summary>
-        public static void ShowInfo(string message, string? title = null)
-        {
-            MessageBox.Show(message, title ?? NoticeTitle(), MessageBoxButton.OK, MessageBoxImage.Information);
-        }
+        public static void ShowInfo(string message) => ShowInfo(message, null);
+
+        public static void ShowInfo(string message, string? title) =>
+            Show(message, title ?? NoticeTitle(), MessageBoxImage.Information);
 
         /// <summary>警告提示（黄色感叹号图标）。title 为 null 时使用本地化的“提示”。</summary>
-        public static void ShowWarning(string message, string? title = null)
-        {
-            MessageBox.Show(message, title ?? NoticeTitle(), MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+        public static void ShowWarning(string message) => ShowWarning(message, null);
+
+        public static void ShowWarning(string message, string? title) =>
+            Show(message, title ?? NoticeTitle(), MessageBoxImage.Warning);
+
+        private static void Show(string message, string title, MessageBoxImage icon) =>
+            MessageBox.Show(message, title, MessageBoxButton.OK, icon);
 
         private static string ErrorTitle() => GlobalState.CurrentLanguageType switch
         {
