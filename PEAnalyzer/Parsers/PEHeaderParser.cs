@@ -73,166 +73,28 @@ namespace PersonalTools.PEAnalyzer.Parsers
         }
 
         private static void ReadOptionalTable(BinaryReader reader, PEInfo info, IMAGE_FILE_HEADER file)
-            => info.OptionalHeader = ParseOptionalHeader(reader, file.SizeOfOptionalHeader);
+            => info.OptionalHeader = PEOptionalHeaderReader.Read(reader, file.SizeOfOptionalHeader);
 
         private static void ReadSectionTable(BinaryReader reader, PEInfo info, IMAGE_FILE_HEADER file)
             => info.SectionHeaders = ParseSectionHeaders(reader, file.NumberOfSections);
 
-        private static IMAGE_OPTIONAL_HEADER ParseOptionalHeader(BinaryReader reader, ushort size)
-            => ReadOptionalHeader(reader, size, ValidateOptionalHeaderRange(reader.BaseStream, size));
-
-        private static long ValidateOptionalHeaderRange(Stream stream, ushort size)
-            => size >= sizeof(ushort) && size <= stream.Length - stream.Position
-                ? stream.Position + size : throw new InvalidDataException("可选头大小不正确。");
-
-        private static IMAGE_OPTIONAL_HEADER ReadOptionalHeader(BinaryReader reader, ushort size, long end)
-            => ReadOptionalFields(reader, end, ReadOptionalBitness(reader, size));
-
-        private static bool ReadOptionalBitness(BinaryReader reader, ushort size) => ValidateOptionalMagic(reader.ReadUInt16(), size);
-
-        private static bool ValidateOptionalMagic(ushort magic, ushort size) => magic switch
-        {
-            PEConstants.Pe32Magic when size >= PEConstants.Pe32OptionalHeaderBaseSize => false,
-            PEConstants.Pe32PlusMagic when size >= PEConstants.Pe32PlusOptionalHeaderBaseSize => true,
-            _ => throw new InvalidDataException($"可选头魔数无效或长度不足：0x{magic:X4}。"),
-        };
-
-        private static IMAGE_OPTIONAL_HEADER ReadOptionalFields(BinaryReader reader, long end, bool is64Bit)
-        {
-            return ReadOptionalFields(reader, end, is64Bit, ReadStandardFields(reader, is64Bit));
-        }
-
-        private static IMAGE_OPTIONAL_HEADER ReadOptionalFields(BinaryReader reader, long end, bool is64Bit, IMAGE_OPTIONAL_HEADER header)
-        {
-            return FinishOptionalHeader(reader, ReadWindowsFields(reader, header, is64Bit), end);
-        }
-
-        private static IMAGE_OPTIONAL_HEADER ReadStandardFields(BinaryReader reader, bool is64Bit)
-            => ReadImageBases(reader, is64Bit, ReadStandardFields(reader, OptionalMagic(is64Bit)));
-
-        private static ushort OptionalMagic(bool is64Bit) => is64Bit ? PEConstants.Pe32PlusMagic : PEConstants.Pe32Magic;
-
-        private static IMAGE_OPTIONAL_HEADER ReadStandardFields(BinaryReader reader, ushort magic) => WithCodeFields(reader, new()
-        {
-            Magic = magic, MajorLinkerVersion = reader.ReadByte(), MinorLinkerVersion = reader.ReadByte(),
-        });
-
-        private static IMAGE_OPTIONAL_HEADER WithCodeFields(BinaryReader reader, IMAGE_OPTIONAL_HEADER header)
-        {
-            FillCodeFields(reader, ref header);
-            return header;
-        }
-
-        private static void FillCodeFields(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header)
-            => (header.SizeOfCode, header.SizeOfInitializedData, header.SizeOfUninitializedData, header.AddressOfEntryPoint, header.BaseOfCode)
-                = (reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32());
-
-        private static IMAGE_OPTIONAL_HEADER ReadImageBases(BinaryReader reader, bool is64Bit, IMAGE_OPTIONAL_HEADER header)
-        {
-            return WithImageBase(ReadDataBase(reader, is64Bit, header), ReadNativeWord(reader, is64Bit));
-        }
-
-        private static IMAGE_OPTIONAL_HEADER ReadDataBase(BinaryReader reader, bool is64Bit, IMAGE_OPTIONAL_HEADER header)
-            => is64Bit ? header : WithDataBase(header, reader.ReadUInt32());
-
-        private static IMAGE_OPTIONAL_HEADER WithDataBase(IMAGE_OPTIONAL_HEADER header, uint address)
-        {
-            header.BaseOfData = address;
-            return header;
-        }
-
-        private static IMAGE_OPTIONAL_HEADER WithImageBase(IMAGE_OPTIONAL_HEADER header, ulong address)
-        {
-            header.ImageBase = address;
-            return header;
-        }
-
-        private static IMAGE_OPTIONAL_HEADER ReadWindowsFields(BinaryReader reader, IMAGE_OPTIONAL_HEADER header, bool is64Bit)
-        {
-            ReadWindowsFields(reader, ref header, is64Bit);
-            return header;
-        }
-
-        private static void ReadWindowsFields(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header, bool is64Bit)
-        {
-            ReadLayoutFields(reader, ref header);
-            ReadMemoryLimits(reader, ref header, is64Bit);
-        }
-
-        private static void ReadLayoutFields(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header)
-        {
-            ReadAlignment(reader, ref header);
-            ReadVersionAndImageFields(reader, ref header);
-        }
-
-        private static void ReadVersionAndImageFields(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header)
-        {
-            ReadVersions(reader, ref header);
-            ReadImageLayout(reader, ref header);
-        }
-
-        private static void ReadAlignment(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header)
-            => (header.SectionAlignment, header.FileAlignment) = (reader.ReadUInt32(), reader.ReadUInt32());
-
-        private static void ReadVersions(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header)
-            => (header.MajorOperatingSystemVersion, header.MinorOperatingSystemVersion, header.MajorImageVersion,
-                header.MinorImageVersion, header.MajorSubsystemVersion, header.MinorSubsystemVersion)
-                = (reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt16());
-
-        private static void ReadImageLayout(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header)
-            => (header.Win32VersionValue, header.SizeOfImage, header.SizeOfHeaders, header.CheckSum, header.Subsystem, header.DllCharacteristics)
-                = (reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt16(), reader.ReadUInt16());
-
-        private static void ReadMemoryLimits(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header, bool is64Bit)
-            => (header.SizeOfStackReserve, header.SizeOfStackCommit, header.SizeOfHeapReserve, header.SizeOfHeapCommit)
-                = (ReadNativeWord(reader, is64Bit), ReadNativeWord(reader, is64Bit), ReadNativeWord(reader, is64Bit), ReadNativeWord(reader, is64Bit));
-
-        private static ulong ReadNativeWord(BinaryReader reader, bool is64Bit)
-            => is64Bit ? reader.ReadUInt64() : reader.ReadUInt32();
-
-        private static IMAGE_OPTIONAL_HEADER FinishOptionalHeader(BinaryReader reader, IMAGE_OPTIONAL_HEADER header, long end)
-            => FinishAtSectionTable(reader, ReadDirectoryFields(reader, header, end), end);
-
-        private static IMAGE_OPTIONAL_HEADER FinishAtSectionTable(BinaryReader reader, IMAGE_OPTIONAL_HEADER header, long end)
-        {
-            MoveReader(reader, end); // The section table follows the declared optional header, including padding.
-            return header;
-        }
-
-        private static IMAGE_OPTIONAL_HEADER ReadDirectoryFields(BinaryReader reader, IMAGE_OPTIONAL_HEADER header, long end)
-        {
-            ReadDirectoryFields(reader, ref header, end);
-            return header;
-        }
-
-        private static void ReadDirectoryFields(BinaryReader reader, ref IMAGE_OPTIONAL_HEADER header, long end)
-            => (header.LoaderFlags, header.NumberOfRvaAndSizes, header.DataDirectory) = ReadDirectoryTable(reader, end);
-
-        private static (uint LoaderFlags, uint Count, IMAGE_DATA_DIRECTORY[] Entries) ReadDirectoryTable(BinaryReader reader, long end)
-            => ReadDirectoryEntries(reader, end, reader.ReadUInt32(), reader.ReadUInt32());
-
-        private static (uint, uint, IMAGE_DATA_DIRECTORY[]) ReadDirectoryEntries(BinaryReader reader, long end, uint flags, uint count)
-            => (flags, count, ReadDirectories(reader, DirectoryCount(end - reader.BaseStream.Position, count)));
-
-        private static int DirectoryCount(long available, uint declared)
-            => (int)Math.Min(Math.Min(declared, PEConstants.MaxDataDirectories), available / PEConstants.DataDirectoryEntrySize);
-
-        private static IMAGE_DATA_DIRECTORY[] ReadDirectories(BinaryReader reader, int count)
-            => ReadRows(count, DirectoryReader(reader)).ToArray();
-
-        private static Func<IMAGE_DATA_DIRECTORY> DirectoryReader(BinaryReader reader) => () => ReadStruct<IMAGE_DATA_DIRECTORY>(reader);
-
         private static List<IMAGE_SECTION_HEADER> ParseSectionHeaders(BinaryReader reader, ushort count)
-            => ReadRows(count, SectionReader(reader)).ToList();
+            => ReadRows(ValidateSectionCount(reader.BaseStream, count), SectionReader(reader)).ToList();
 
-        private static Func<IMAGE_SECTION_HEADER> SectionReader(BinaryReader reader) => () => ReadLayout<IMAGE_SECTION_HEADER>(reader);
+        private static int ValidateSectionCount(Stream stream, int count)
+            => count <= AvailableSections(stream) ? count : throw new EndOfStreamException("节表不完整。");
+
+        private static long AvailableSections(Stream stream)
+            => (stream.Length - stream.Position) / Unsafe.SizeOf<IMAGE_SECTION_HEADER>();
+
+        private static Func<IMAGE_SECTION_HEADER> SectionReader(BinaryReader reader) => () => ReadStruct<IMAGE_SECTION_HEADER>(reader);
 
         private static IEnumerable<T> ReadRows<T>(int count, Func<T> read)
             => Enumerable.Repeat(read, count).Select(InvokeReader);
 
         private static T InvokeReader<T>(Func<T> read) => read();
 
-        // 固定布局只用于 Windows 支持的小端平台。含 ByValArray 的 DOS/节头须使用 Marshal 展开内联数组。
+        // 固定布局只用于 Windows 支持的小端平台。仅 DOS 头含 ByValArray，须使用 Marshal 展开内联数组。
         private static T ReadLayout<T>(BinaryReader reader) where T : struct
             => ReadPinnedLayout<T>(reader.BaseStream, GC.AllocateUninitializedArray<byte>(Marshal.SizeOf<T>(), pinned: true));
 
@@ -256,7 +118,7 @@ namespace PersonalTools.PEAnalyzer.Parsers
         private static T Unmarshal<T>(byte[] buffer) where T : struct
             => Marshal.PtrToStructure<T>(Marshal.UnsafeAddrOfPinnedArrayElement(buffer, 0));
 
-        private static T ReadStruct<T>(BinaryReader reader) where T : unmanaged
+        internal static T ReadStruct<T>(BinaryReader reader) where T : unmanaged
             => MemoryMarshal.Read<T>(reader.ReadBytes(Unsafe.SizeOf<T>()));
     }
 }

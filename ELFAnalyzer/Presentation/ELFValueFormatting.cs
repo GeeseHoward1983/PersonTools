@@ -22,8 +22,9 @@ namespace PersonalTools.ELFAnalyzer.Presentation
 
         internal static string DynamicTagValue(long value, bool is64Bit)
         {
-            return "0x" + value.ToString(is64Bit ? "x16" : "x8", CultureInfo.InvariantCulture);
+            return Address(DynamicTagBits(value, is64Bit), is64Bit);
         }
 
+        private static ulong DynamicTagBits(long value, bool wide) => wide ? unchecked((ulong)value) : unchecked((uint)value);
     }
 }

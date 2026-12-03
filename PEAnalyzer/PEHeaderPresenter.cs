@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text;
 using PersonalTools.PEAnalyzer.Models;
 using PersonalTools.Utils;
 using PersonalTools.PEAnalyzer.Parsers;
@@ -59,69 +61,211 @@ namespace PersonalTools.PEAnalyzer
             if (driver.Length != 0) fields.Add("驱动程序类型", driver);
         }
 
-        private static readonly (string Key, Func<PEInfo, string> Value)[] FileFields =
+        private static readonly (string Key, Func<PEInfo, string> Value)[] FileFields = CreateFileFields();
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateFileFields()
+            => [.. CreateFileIdentity(), .. CreateFileTarget()];
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateFileIdentity() =>
         [
-            ("文件路径", static peInfo => peInfo.FilePath),
-            ("文件类型", static peInfo => PEHeaderDescriptions.GetDetailedFileType(peInfo.NtHeaders.FileHeader.Characteristics, peInfo.OptionalHeader.Subsystem)),
-            ("架构", static peInfo => GetArchitectureInfo(peInfo)),
-            ("位数", static peInfo => GetBitInfo(peInfo)),
+            ("文件路径", FilePath),
+            ("文件类型", DetailedFileType),
         ];
 
-        private static readonly (string Key, Func<IMAGE_DOS_HEADER, string> Value)[] DosFields =
+        private static string FilePath(PEInfo peInfo) => peInfo.FilePath;
+        private static string DetailedFileType(PEInfo peInfo) => PEHeaderDescriptions.GetDetailedFileType(peInfo.NtHeaders.FileHeader.Characteristics, peInfo.OptionalHeader.Subsystem);
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateFileTarget() =>
         [
-            ("签名(e_magic)", static dos => $"0x{dos.e_magic:X4} ('{ToPrintableChar(dos.e_magic & 0xFF)}{ToPrintableChar(dos.e_magic >> 8)}')"),
-            ("NT头偏移(e_lfanew)", static dos => $"0x{dos.e_lfanew:X8}"),
+            ("架构", GetArchitectureInfo),
+            ("位数", GetBitInfo),
         ];
 
-        private static readonly (string Key, Func<IMAGE_NT_HEADERS, string> Value)[] NtFields =
+
+        private static readonly (string Key, Func<IMAGE_DOS_HEADER, string> Value)[] DosFields = CreateDosFields();
+
+        private static (string Key, Func<IMAGE_DOS_HEADER, string> Value)[] CreateDosFields() =>
         [
-            ("签名", static nt => $"0x{nt.Signature:X8}"),
-            ("机器类型", static nt => PEHeaderDescriptions.GetMachineTypeDescription(nt.FileHeader.Machine)),
-            ("节数量", static nt => $"0x{nt.FileHeader.NumberOfSections:X4}"),
-            ("时间戳", static nt => FormatTimestamp(nt.FileHeader.TimeDateStamp)),
-            ("可选头大小", static nt => $"0x{nt.FileHeader.SizeOfOptionalHeader:X4}"),
-            ("特征标志", static nt => $"0x{nt.FileHeader.Characteristics:X4}"),
+            ("签名(e_magic)", DosSignature),
+            ("NT头偏移(e_lfanew)", NtOffset),
         ];
 
-        private static readonly (string Key, Func<PEInfo, string> Value)[] OptionalFields =
+        private static string DosSignature(IMAGE_DOS_HEADER dos) => $"0x{dos.e_magic:X4} ('{ToPrintableChar(dos.e_magic & 0xFF)}{ToPrintableChar(dos.e_magic >> 8)}')";
+        private static string NtOffset(IMAGE_DOS_HEADER dos) => $"0x{dos.e_lfanew:X8}";
+
+        private static readonly (string Key, Func<IMAGE_NT_HEADERS, string> Value)[] NtFields = CreateNtFields();
+
+        private static (string Key, Func<IMAGE_NT_HEADERS, string> Value)[] CreateNtFields()
+            => [.. CreateNtIdentity(), .. CreateNtDetails()];
+
+        private static (string Key, Func<IMAGE_NT_HEADERS, string> Value)[] CreateNtIdentity() =>
         [
-            ("魔数", static peInfo => $"0x{peInfo.OptionalHeader.Magic:X4} ({peInfo.OptionalHeader.Magic switch { 0x10b => "PE32", 0x20b => "PE32+", _ => "Unknown" }})"),
-            ("链接器版本", static peInfo => $"{PEHeaderDescriptions.GetLinkerVersionDescription(peInfo.OptionalHeader.MajorLinkerVersion, peInfo.OptionalHeader.MinorLinkerVersion)}"),
-            ("编译器版本", static peInfo => $"{PEHeaderDescriptions.GetCompilerVersionDescription(peInfo.OptionalHeader.MajorLinkerVersion, peInfo.OptionalHeader.MinorLinkerVersion, peInfo.CLRInfo != null)}"),
-            ("代码大小", static peInfo => $"0x{peInfo.OptionalHeader.SizeOfCode:X8}"),
-            ("已初始化数据大小", static peInfo => $"0x{peInfo.OptionalHeader.SizeOfInitializedData:X8}"),
-            ("未初始化数据大小", static peInfo => $"0x{peInfo.OptionalHeader.SizeOfUninitializedData:X8}"),
-            ("入口点RVA", static peInfo => $"0x{peInfo.OptionalHeader.AddressOfEntryPoint:X8}"),
-            ("代码基址", static peInfo => $"0x{peInfo.OptionalHeader.BaseOfCode:X8}"),
-            ("数据基址", static peInfo => PEParserUtils.Is64Bit(peInfo.OptionalHeader) ? "N/A (PE32+)" : $"0x{peInfo.OptionalHeader.BaseOfData:X8}"),
-            ("镜像基址", static peInfo => $"0x{peInfo.OptionalHeader.ImageBase:X8}"),
-            ("节对齐", static peInfo => $"0x{peInfo.OptionalHeader.SectionAlignment:X8}"),
-            ("文件对齐", static peInfo => $"0x{peInfo.OptionalHeader.FileAlignment:X8}"),
-            ("操作系统版本", static peInfo => PEHeaderDescriptions.GetOperatingSystemVersionDescription(peInfo.OptionalHeader.MajorOperatingSystemVersion, peInfo.OptionalHeader.MinorOperatingSystemVersion)),
-            ("镜像版本", static peInfo => PEHeaderDescriptions.GetImageVersionDescription(peInfo.OptionalHeader.MajorImageVersion, peInfo.OptionalHeader.MinorImageVersion)),
-            ("子系统版本", static peInfo => PEHeaderDescriptions.GetSubsystemVersionDescription(peInfo.OptionalHeader.MajorSubsystemVersion, peInfo.OptionalHeader.MinorSubsystemVersion)),
-            ("镜像大小", static peInfo => $"0x{peInfo.OptionalHeader.SizeOfImage:X8}"),
-            ("头部大小", static peInfo => $"0x{peInfo.OptionalHeader.SizeOfHeaders:X8}"),
-            ("校验和", static peInfo => $"0x{peInfo.OptionalHeader.CheckSum:X8}"),
-            ("子系统", static peInfo => PEHeaderDescriptions.GetSubsystemDescription(peInfo.OptionalHeader.Subsystem)),
-            ("DLL特征", static peInfo => $"0x{peInfo.OptionalHeader.DllCharacteristics:X4}"),
-            ("栈保留大小", static peInfo => $"0x{peInfo.OptionalHeader.SizeOfStackReserve:X8}"),
-            ("栈提交大小", static peInfo => $"0x{peInfo.OptionalHeader.SizeOfStackCommit:X8}"),
-            ("堆保留大小", static peInfo => $"0x{peInfo.OptionalHeader.SizeOfHeapReserve:X8}"),
-            ("堆提交大小", static peInfo => $"0x{peInfo.OptionalHeader.SizeOfHeapCommit:X8}"),
-            ("数据目录数量", static peInfo => $"0x{peInfo.OptionalHeader.NumberOfRvaAndSizes:X8}"),
+            ("签名", NtSignature),
+            ("机器类型", MachineType),
+            ("节数量", SectionCount),
         ];
 
-        private static readonly (string Key, Func<CLRInfo, string> Value)[] ClrFields =
+        private static string NtSignature(IMAGE_NT_HEADERS nt) => $"0x{nt.Signature:X8}";
+        private static string MachineType(IMAGE_NT_HEADERS nt) => PEHeaderDescriptions.GetMachineTypeDescription(nt.FileHeader.Machine);
+        private static string SectionCount(IMAGE_NT_HEADERS nt) => $"0x{nt.FileHeader.NumberOfSections:X4}";
+
+        private static (string Key, Func<IMAGE_NT_HEADERS, string> Value)[] CreateNtDetails() =>
         [
-            ("运行时版本", static clr => $"v{clr.RuntimeVersion}"),
-            ("架构类型", static clr => clr.Architecture),
-            ("标志位", static clr => ConvertUtils.EnumerableToString(", ", clr.FlagDescriptions)),
-            ("入口点", static clr => $"0x{clr.EntryPointTokenOrRva:X8}"),
-            ("包含元数据", static clr => clr.HasMetaData ? "是" : "否"),
-            ("包含资源", static clr => clr.HasResources ? "是" : "否"),
-            ("强名称签名", static clr => clr.HasStrongNameSignature ? "是" : "否"),
+            ("时间戳", NtTimestamp),
+            ("可选头大小", OptionalHeaderSize),
+            ("特征标志", FileCharacteristics),
         ];
+
+        private static string NtTimestamp(IMAGE_NT_HEADERS nt) => FormatTimestamp(nt.FileHeader.TimeDateStamp);
+        private static string OptionalHeaderSize(IMAGE_NT_HEADERS nt) => $"0x{nt.FileHeader.SizeOfOptionalHeader:X4}";
+        private static string FileCharacteristics(IMAGE_NT_HEADERS nt) => $"0x{nt.FileHeader.Characteristics:X4}";
+
+        private static readonly (string Key, Func<PEInfo, string> Value)[] OptionalFields = CreateOptionalFields();
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateOptionalFields()
+            => [.. CreateStandardFields(), .. CreateWindowsFields(), .. CreateMemoryFields()];
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateStandardFields()
+            => [.. CreateToolchain(), .. CreateCodeSizes(), .. CreateCodeAddresses()];
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateWindowsFields()
+            => [.. CreateImageLayout(), .. CreateImageVersions(), .. CreateImageSizes(), .. CreateSubsystemFields()];
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateMemoryFields()
+            => [.. CreateStackFields(), .. CreateHeapAndDirectories()];
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateToolchain() =>
+        [
+            ("魔数", OptionalMagic),
+            ("链接器版本", LinkerVersion),
+            ("编译器版本", CompilerVersion),
+        ];
+
+        private static string OptionalMagicLabel(ushort magic) => magic switch
+        {
+            PEConstants.Pe32Magic => "PE32", PEConstants.Pe32PlusMagic => "PE32+", _ => "Unknown",
+        };
+        private static string OptionalMagic(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.Magic:X4} ({OptionalMagicLabel(peInfo.OptionalHeader.Magic)})";
+        private static string LinkerVersion(PEInfo peInfo) => PEHeaderDescriptions.GetLinkerVersionDescription(peInfo.OptionalHeader.MajorLinkerVersion, peInfo.OptionalHeader.MinorLinkerVersion);
+        private static string CompilerVersion(PEInfo peInfo) => PEHeaderDescriptions.GetCompilerVersionDescription(peInfo.OptionalHeader.MajorLinkerVersion, peInfo.OptionalHeader.MinorLinkerVersion, peInfo.CLRInfo != null);
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateCodeSizes() =>
+        [
+            ("代码大小", CodeSize),
+            ("已初始化数据大小", InitializedDataSize),
+            ("未初始化数据大小", UninitializedDataSize),
+        ];
+
+        private static string CodeSize(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.SizeOfCode:X8}";
+        private static string InitializedDataSize(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.SizeOfInitializedData:X8}";
+        private static string UninitializedDataSize(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.SizeOfUninitializedData:X8}";
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateCodeAddresses() =>
+        [
+            ("入口点RVA", EntryRva),
+            ("代码基址", CodeBase),
+            ("数据基址", DataBase),
+        ];
+
+        private static string EntryRva(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.AddressOfEntryPoint:X8}";
+        private static string CodeBase(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.BaseOfCode:X8}";
+        private static string DataBase(PEInfo peInfo) => PEParserUtils.Is64Bit(peInfo.OptionalHeader) ? "N/A (PE32+)" : $"0x{peInfo.OptionalHeader.BaseOfData:X8}";
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateImageLayout() =>
+        [
+            ("镜像基址", ImageBase),
+            ("节对齐", SectionAlignment),
+            ("文件对齐", FileAlignment),
+        ];
+
+        private static string ImageBase(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.ImageBase:X8}";
+        private static string SectionAlignment(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.SectionAlignment:X8}";
+        private static string FileAlignment(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.FileAlignment:X8}";
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateImageVersions() =>
+        [
+            ("操作系统版本", OsVersion),
+            ("镜像版本", ImageVersion),
+            ("子系统版本", SubsystemVersion),
+        ];
+
+        private static string OsVersion(PEInfo peInfo) => PEHeaderDescriptions.GetOperatingSystemVersionDescription(peInfo.OptionalHeader.MajorOperatingSystemVersion, peInfo.OptionalHeader.MinorOperatingSystemVersion);
+        private static string ImageVersion(PEInfo peInfo) => PEHeaderDescriptions.GetImageVersionDescription(peInfo.OptionalHeader.MajorImageVersion, peInfo.OptionalHeader.MinorImageVersion);
+        private static string SubsystemVersion(PEInfo peInfo) => PEHeaderDescriptions.GetSubsystemVersionDescription(peInfo.OptionalHeader.MajorSubsystemVersion, peInfo.OptionalHeader.MinorSubsystemVersion);
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateImageSizes() =>
+        [
+            ("镜像大小", ImageSize),
+            ("头部大小", HeadersSize),
+            ("校验和", Checksum),
+        ];
+
+        private static string ImageSize(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.SizeOfImage:X8}";
+        private static string HeadersSize(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.SizeOfHeaders:X8}";
+        private static string Checksum(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.CheckSum:X8}";
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateSubsystemFields() =>
+        [
+            ("子系统", Subsystem),
+            ("DLL特征", DllCharacteristics),
+        ];
+
+        private static string Subsystem(PEInfo peInfo) => PEHeaderDescriptions.GetSubsystemDescription(peInfo.OptionalHeader.Subsystem);
+        private static string DllCharacteristics(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.DllCharacteristics:X4}";
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateStackFields() =>
+        [
+            ("栈保留大小", StackReserve),
+            ("栈提交大小", StackCommit),
+        ];
+
+        private static string StackReserve(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.SizeOfStackReserve:X8}";
+        private static string StackCommit(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.SizeOfStackCommit:X8}";
+
+        private static (string Key, Func<PEInfo, string> Value)[] CreateHeapAndDirectories() =>
+        [
+            ("堆保留大小", HeapReserve),
+            ("堆提交大小", HeapCommit),
+            ("数据目录数量", DirectoryCount),
+        ];
+
+        private static string HeapReserve(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.SizeOfHeapReserve:X8}";
+        private static string HeapCommit(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.SizeOfHeapCommit:X8}";
+        private static string DirectoryCount(PEInfo peInfo) => $"0x{peInfo.OptionalHeader.NumberOfRvaAndSizes:X8}";
+
+        private static readonly (string Key, Func<CLRInfo, string> Value)[] ClrFields = CreateClrFields();
+
+        private static (string Key, Func<CLRInfo, string> Value)[] CreateClrFields()
+            => [.. CreateClrIdentity(), .. CreateClrExecution(), .. CreateClrDirectories()];
+
+        private static (string Key, Func<CLRInfo, string> Value)[] CreateClrIdentity() =>
+        [
+            ("运行时版本", RuntimeVersion),
+            ("架构类型", ClrArchitecture),
+        ];
+
+        private static string RuntimeVersion(CLRInfo clr) => $"v{clr.RuntimeVersion}";
+        private static string ClrArchitecture(CLRInfo clr) => clr.Architecture;
+
+        private static (string Key, Func<CLRInfo, string> Value)[] CreateClrExecution() =>
+        [
+            ("标志位", ClrFlags),
+            ("入口点", ClrEntryPoint),
+        ];
+
+        private static string ClrFlags(CLRInfo clr) => ConvertUtils.EnumerableToString(", ", clr.FlagDescriptions);
+        private static string ClrEntryPoint(CLRInfo clr) => $"0x{clr.EntryPointTokenOrRva:X8}";
+
+        private static (string Key, Func<CLRInfo, string> Value)[] CreateClrDirectories() =>
+        [
+            ("包含元数据", HasMetadata),
+            ("包含资源", HasResources),
+            ("强名称签名", HasStrongName),
+        ];
+
+        private static string HasMetadata(CLRInfo clr) => clr.HasMetaData ? "是" : "否";
+        private static string HasResources(CLRInfo clr) => clr.HasResources ? "是" : "否";
+        private static string HasStrongName(CLRInfo clr) => clr.HasStrongNameSignature ? "是" : "否";
 
         // 附加信息分组（版本/公司/版权/证书/翻译）
         public static List<(string Title, Dictionary<string, string> Info)> BuildAdditionalSections(PEInfo peInfo)
@@ -184,7 +328,10 @@ namespace PersonalTools.PEAnalyzer
             => $"节 {section.Index} ({GetSectionName(section.Item)})";
 
         private static string GetSectionName(IMAGE_SECTION_HEADER section)
-            => System.Text.Encoding.Latin1.GetString(section.Name).Trim('\0');
+            => DecodeSectionName(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(in section.NameBytes, 1)));
+
+        private static string DecodeSectionName(ReadOnlySpan<byte> name)
+            => Encoding.Latin1.GetString(name.IndexOf((byte)0) is >= 0 and var end ? name[..end] : name);
 
         private static string SectionDetails((int Index, IMAGE_SECTION_HEADER Item) section) => DescribeSection(section.Item);
 

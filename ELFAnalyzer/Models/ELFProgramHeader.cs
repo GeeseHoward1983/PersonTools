@@ -1,15 +1,5 @@
 namespace PersonalTools.ELFAnalyzer.Models
 {
-    // 不用于 Marshal（字段由解析器逐字段填充），故不加 [StructLayout(Pack=1)]（死属性且误导）。
-    internal struct ELFProgramHeader
-    {
-        public uint p_type { get; set; }    // Segment type
-        public uint p_flags { get; set; }    // Segment flags
-        public ulong p_offset { get; set; }  // Segment file offset
-        public ulong p_vaddr { get; set; }   // Segment virtual address
-        public ulong p_paddr { get; set; }   // Segment physical address
-        public ulong p_filesz { get; set; }  // Segment size in file
-        public ulong p_memsz { get; set; }   // Segment size in memory
-        public ulong p_align { get; set; }   // Segment alignment
-    }
+    internal record struct ELFProgramHeader(uint p_type, ulong p_offset, ulong p_vaddr, ulong p_paddr,
+        ulong p_filesz, ulong p_memsz, uint p_flags, ulong p_align);
 }

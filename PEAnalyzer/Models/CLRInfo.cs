@@ -52,13 +52,17 @@ namespace PersonalTools.PEAnalyzer.Models
 
         public List<string> FlagDescriptions => [.. EnumerateFlagDescriptions()];
 
-        private static readonly (CorFlags Flag, string Description)[] FlagLabels =
+        private static readonly (CorFlags Flag, string Description)[] FlagLabels = CreateFlagLabels();
+
+        private static (CorFlags Flag, string Description)[] CreateFlagLabels() =>
         [
-            (CorFlags.ILOnly, "IL Only"), (CorFlags.Requires32Bit, "32-Bit Required"),
-            (CorFlags.Prefers32Bit, "32-Bit Preferred"), (CorFlags.StrongNameSigned, "Strong Name Signed"),
+            (CorFlags.ILOnly, "IL Only"), .. BitnessLabels(), (CorFlags.StrongNameSigned, "Strong Name Signed"),
         ];
 
         private IEnumerable<string> EnumerateFlagDescriptions() => FlagLabels.Where(IsSet).Select(DescribeFlag);
+
+        private static (CorFlags Flag, string Description)[] BitnessLabels()
+            => [(CorFlags.Requires32Bit, "32-Bit Required"), (CorFlags.Prefers32Bit, "32-Bit Preferred")];
         private bool IsSet((CorFlags Flag, string Description) entry) => HasFlag(entry.Flag);
         private static string DescribeFlag((CorFlags Flag, string Description) entry) => entry.Description;
     }

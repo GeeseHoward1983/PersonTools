@@ -1,0 +1,284 @@
+using System.Buffers.Binary;
+using System.IO;
+using System.Text;
+using PersonalTools.ELFAnalyzer.Core;
+using PersonalTools.ELFAnalyzer.Models;
+using PersonalTools.Enums;
+
+// Construct and parse complete ELF files; do not populate parser tables by hand.
+internal static class ELFCoreRegression
+{
+    internal static void Verify()
+    {
+        foreach (bool wide in new[] { false, true })
+        foreach (bool little in new[] { false, true })
+        {
+            VerifyTables(wide, little);
+            VerifySectionless(wide, little);
+            VerifyVersions(wide, little);
+            VerifyRelocations(wide, little);
+        }
+        VerifyMetadata();
+        VerifyAttributes();
+        VerifyUnwind();
+        VerifyInvalidHeaders();
+        Console.WriteLine("PASS ELF binary fixtures: both classes and byte orders, sectionless dynamic, GNU versions, ARM attributes/EHABI, malformed headers.");
+    }
+
+    private sealed class Fixture(bool wide, bool little)
+    {
+        internal byte[] Bytes { get; } = new byte[2048];
+        internal int W => wide ? 8 : 4;
+        internal int HeaderSize => wide ? 64 : 52;
+        internal int SectionStride => (wide ? 64 : 40) + 8;
+        internal int ProgramStride => (wide ? 56 : 32) + 8;
+        internal const int ProgramOffset = 80;
+        internal const int SectionOffset = 1280;
+
+        internal void Write(int offset, ulong value, int size)
+        {
+            Span<byte> encoded = stackalloc byte[8];
+            if (little) BinaryPrimitives.WriteUInt64LittleEndian(encoded, value);
+            else BinaryPrimitives.WriteUInt64BigEndian(encoded, value);
+            (little ? encoded[..size] : encoded[(8 - size)..]).CopyTo(Bytes.AsSpan(offset));
+        }
+
+        internal void Fill(int offset, params (int Size, ulong Value)[] fields)
+        {
+            foreach (var (size, value) in fields) { Write(offset, value, size); offset += size; }
+        }
+
+        internal void Header(ushort sections, ushort programs, ushort names, ushort machine = 62)
+        {
+            new byte[] { 127, 69, 76, 70, (byte)(wide ? 2 : 1), (byte)(little ? 1 : 2), 1 }.CopyTo(Bytes, 0);
+            Fill(16, (2, 3), (2, machine), (4, 1), (W, 0), (W, programs == 0 ? 0u : ProgramOffset),
+                (W, sections == 0 && names == 0 ? 0u : SectionOffset), (4, 0), (2, (ulong)HeaderSize),
+                (2, (ulong)ProgramStride), (2, programs), (2, (ulong)SectionStride), (2, sections), (2, names));
+        }
+
+        internal void Section(int index, uint type, uint name, ulong address, ulong offset, ulong size, uint link = 0, uint info = 0, ulong stride = 0, ulong align = 4)
+        {
+            Fill(SectionOffset + index * SectionStride, (4, name), (4, type), (W, 0), (W, address), (W, offset),
+                (W, size), (4, link), (4, info), (W, align), (W, stride));
+        }
+
+        internal void Program(int index, uint type, ulong address, ulong offset, ulong size, ulong align)
+        {
+            int pos = ProgramOffset + index * ProgramStride;
+            if (wide) Fill(pos, (4, type), (4, 5), (W, offset), (W, address), (W, address), (W, size), (W, size), (W, align));
+            else Fill(pos, (4, type), (W, offset), (W, address), (W, address), (W, size), (W, size), (4, 5), (W, align));
+        }
+
+        internal void Dynamic(int offset, params (DynamicTag Tag, ulong Value)[] entries)
+        {
+            foreach (var (tag, value) in entries) { Fill(offset, (W, (ulong)tag), (W, value)); offset += 2 * W; }
+        }
+
+        internal void Symbol(int offset, uint name, ushort section, ulong value)
+        {
+            if (wide) Fill(offset, (4, name), (1, 0x12), (1, 2), (2, section), (8, value), (8, 7));
+            else Fill(offset, (4, name), (4, value), (4, 7), (1, 0x12), (1, 2), (2, section));
+        }
+
+        internal void Text(int offset, string value) => Encoding.UTF8.GetBytes(value).CopyTo(Bytes, offset);
+        internal ELFParser Parse() => new(Bytes);
+    }
+
+    private static void VerifyTables(bool wide, bool little)
+    {
+        var file = new Fixture(wide, little);
+        file.Header(0, 0xffff, 0xffff); // Extended section count, string table index and program count.
+        file.Section(0, 0, 0, 0, 0, 5, link: 1, info: 2);
+        file.Text(256, "\0.names\0.noise\0.dynamic\0.dynstr\0");
+        file.Section(1, 3, 1, 0, 256, 32);
+        file.Section(2, 1, 8, 0x600, 400, 64, stride: (ulong)(2 * file.W));
+        file.Section(3, 6, 15, 0x700, 500, (ulong)(10 * file.W), link: 4, stride: (ulong)(2 * file.W));
+        file.Text(700, "\0libdemo.so\0OUTSIDE\0");
+        file.Section(4, 3, 24, 0x900, 700, 20);
+        file.Dynamic(400, (DynamicTag.DT_NEEDED, 19), (DynamicTag.DT_NULL, 0));
+        file.Dynamic(500, (DynamicTag.DT_STRTAB, 0x900), (DynamicTag.DT_STRSZ, 12),
+            (DynamicTag.DT_NEEDED, 1), (DynamicTag.DT_NULL, 0), (DynamicTag.DT_NEEDED, 12));
+        file.Program(0, 1, 0x400, 0, 1000, 4);
+        file.Program(1, 2, 0x700, 500, (ulong)(10 * file.W), 4);
+        var parser = file.Parse();
+        Equal(5, parser.SectionHeaders.Count, "extended section count");
+        Equal(2, parser.ProgramHeaders!.Count, "extended program count");
+        Equal(500UL, parser.ProgramHeaders[1].p_offset, "program stride and layout");
+        Equal(5u, parser.ProgramHeaders[1].p_flags, "program flags");
+        Equal(".dynamic", ELFSymbolNameResolver.GetSectionName(parser, 3), "extended section-name index and section stride");
+        Equal(4, parser.DynamicEntries.Count, "SHT_DYNAMIC ignores preceding sections and trailing records");
+        Equal("libdemo.so", ELFDynamicTableReader.ReadString(parser, 1).Value, "dynamic string");
+        Equal("", ELFDynamicTableReader.ReadString(parser, 12).Value, "DT_STRSZ boundary");
+    }
+
+    private static void VerifySectionless(bool wide, bool little)
+    {
+        var file = new Fixture(wide, little);
+        file.Header(0, 3, 0);
+        file.Program(0, 1, 0x1000, 0, 1200, 0x1000);
+        file.Program(1, 2, 0x1200, 512, (ulong)(8 * file.W), 4);
+        file.Program(2, 4, 0x1300, 768, 24, 8);
+        file.Dynamic(512, (DynamicTag.DT_STRTAB, 0x1264), (DynamicTag.DT_STRSZ, 7), (DynamicTag.DT_NEEDED, 1), (DynamicTag.DT_NULL, 0));
+        file.Text(612, "\0libx\0\0NOT_A_STRING");
+        file.Fill(768, (4, 4), (4, 3), (4, 3));
+        file.Text(780, "GNU\0xyz");
+        var parser = file.Parse();
+        Equal(0, parser.SectionHeaders.Count, "sectionless ELF");
+        Equal("libx", ELFDynamicTableReader.ReadString(parser, 1).Value, "PT_DYNAMIC and PT_LOAD fallback");
+        Contains(ELFNoteInfo.GetFormattedNotesInfo(parser), "Build ID: 78797a", "PT_NOTE fallback and build-id length");
+        file.Program(2, 4, 0x1300, 768, 16, 8);
+        NotContains(ELFNoteInfo.GetFormattedNotesInfo(file.Parse()), "Build ID:", "note does not read beyond its container");
+    }
+
+    private static void VerifyVersions(bool wide, bool little)
+    {
+        var file = new Fixture(wide, little);
+        file.Header(6, 0, 0);
+        const int stringOffset = 256, symbolOffset = 352, definitionOffset = 520, needOffset = 640, versionOffset = 740;
+        int symbolStride = (wide ? 24 : 16) + 8;
+        file.Text(stringOffset, "\0foo\0V_DEF\0V_NEED\0libx.so\0V_HIDDEN\0");
+        file.Section(1, 3, 0, 0, stringOffset, 40);
+        file.Section(2, 11, 0, 0, symbolOffset, (ulong)(3 * symbolStride), link: 1, stride: (ulong)symbolStride);
+        file.Symbol(symbolOffset + symbolStride, 1, 1, 0x1234);
+        file.Symbol(symbolOffset + 2 * symbolStride, 1, 0, 0);
+        file.Section(3, 0x6ffffffd, 0, 0, definitionOffset, 64, link: 1, info: 2);
+        file.Fill(definitionOffset, (2, 1), (2, 2), (2, 2), (2, 1), (4, 0), (4, 20), (4, 32), (4, 5), (4, 0));
+        file.Fill(definitionOffset + 32, (2, 1), (2, 0), (2, 4), (2, 1), (4, 0), (4, 20), (4, 0), (4, 26), (4, 0));
+        file.Section(4, 0x6ffffffe, 0, 0, needOffset, 32, link: 1, info: 1);
+        file.Fill(needOffset, (2, 1), (2, 1), (4, 18), (4, 16), (4, 0), (4, 0), (2, 0), (2, 3), (4, 11), (4, 0));
+        file.Section(5, 0x6fffffff, 0, 0, versionOffset, 6, link: 2, stride: 2);
+        file.Fill(versionOffset, (2, 0), (2, 2), (2, 3));
+        var parser = file.Parse();
+        var symbols = parser.Symbols[SectionType.SHT_DYNSYM];
+        Equal(0x1234UL, symbols[1].StValue, "symbol stride and class layout");
+        Equal("V_DEF", parser.VersionDefinitions[2], "zero-entsize variable definitions with only section headers");
+        Equal("V_NEED", parser.VersionDependencies[3], "version needs without dynamic metadata");
+        Equal("foo@@V_DEF", ELFSymbolNameResolver.GetSymbolName(parser, symbols[1], SectionType.SHT_DYNSYM, 1), "default defined version");
+        Equal("foo@V_NEED", ELFSymbolNameResolver.GetSymbolName(parser, symbols[2], SectionType.SHT_DYNSYM, 2), "undefined symbol version");
+        Contains(VersionSymbolFormatter.GetFormattedVersionDefinitionInfo(parser), "0x0020: Rev: 1", "real variable-length record offset");
+        file.Write(needOffset + 8, 32, 4);
+        Equal(0, file.Parse().VersionDependencies.Count, "vernaux is bounded by its section");
+    }
+
+    private static void VerifyRelocations(bool wide, bool little)
+    {
+        var file = new Fixture(wide, little);
+        file.Header(5, 0, 1);
+        file.Text(256, "\0.shstrtab\0.rela.test\0");
+        file.Section(1, 3, 1, 0, 256, 24);
+        file.Text(304, "\0linked\0");
+        file.Section(2, 3, 0, 0, 304, 8);
+        int symbolStride = wide ? 24 : 16;
+        file.Section(3, 11, 0, 0, 352, (ulong)(2 * symbolStride), link: 2, stride: (ulong)symbolStride);
+        file.Symbol(352 + symbolStride, 1, 1, 0x1234);
+        int stride = 3 * file.W + 4;
+        ulong info = wide ? 0x100000002UL : 0x102UL;
+        file.Section(4, 4, 11, 0, 500, (ulong)(2 * stride), link: 3, stride: (ulong)stride);
+        file.Fill(500, (file.W, 0x1000), (file.W, info), (file.W, unchecked((ulong)-5L)));
+        file.Fill(500 + stride, (file.W, 0x2000), (file.W, info), (file.W, unchecked((ulong)-7L)));
+        var table = ELFRelocationReader.ReadSection(file.Parse(), ".rela.test")!;
+        Equal(2, table.Entries.Count, "padded relocation table");
+        Equal(0x2000UL, table.Entries[1].Offset, "relocation stride");
+        Equal(1u, table.Entries[1].SymbolIndex, "relocation symbol index");
+        Equal(-7L, table.Entries[1].Addend, "signed relocation addend");
+        file.Section(4, 4, 11, 0, 500, (ulong)(2 * stride), link: 3, stride: 1);
+        Equal(0, ELFRelocationReader.ReadSection(file.Parse(), ".rela.test")!.Entries.Count, "undersized relocation stride");
+    }
+
+    private static void VerifyMetadata()
+    {
+        var file = new Fixture(false, true);
+        file.Header(0, 0, 0, (ushort)EMachine.EM_RISCV);
+        file.Bytes[7] = 9;
+        var header = file.Parse().Header;
+        Equal("RISC-V", ELFHeaderDescriptions.GetMachineDescription(header), "machine description catalog");
+        Equal("FreeBSD", ELFHeaderDescriptions.GetOSABIName(header), "OS ABI catalog");
+        file.Header(0, 0, 0, ushort.MaxValue);
+        file.Bytes[7] = byte.MaxValue;
+        header = file.Parse().Header;
+        Equal("UNKNOWN(65535)", ELFHeaderDescriptions.GetMachineDescription(header), "unknown machine label");
+        Equal("OS/ABI Unknown", ELFHeaderDescriptions.GetOSABIName(header), "unknown OS ABI label");
+
+        Equal("WAXMSILOGTCy", ELFSectionHeaderReader.GetSectionFlags(0x20000fff), "ordered section flags");
+        Equal("R_ARM_NONE", ELFRelocation.GetRelocationTypeName(0, (ushort)EMachine.EM_ARM), "ARM relocation dispatch");
+        Equal("R_SPARC_NONE", ELFRelocation.GetRelocationTypeName(0, (ushort)EMachine.EM_SPARCV9), "SPARC alias dispatch");
+        Equal("R_TILEGX_NONE", ELFRelocation.GetRelocationTypeName(0, (ushort)EMachine.EM_TILEGX), "TILE-Gx relocation dispatch");
+        Equal("R_ARM_UNKNOWN(4294967295)", ELFRelocation.GetRelocationTypeName(uint.MaxValue, (ushort)EMachine.EM_ARM), "architecture-specific relocation fallback");
+        Equal("R_UNKNOWN(0)", ELFRelocation.GetRelocationTypeName(0, ushort.MaxValue), "unmapped architecture fallback");
+
+        VerifyAttributeDialect(243, "riscv", [4, 16, 6, 1], "Tag_RISCV_stack_align: 16-bytes", "Tag_RISCV_unaligned_access: Unaligned access");
+        VerifyAttributeDialect(8, "gnu", [4, 3, 8, 1], "Tag_GNU_MIPS_ABI_FP: Soft float", "Tag_GNU_MIPS_ABI_MSA: 128-bit MSA");
+        VerifyAttributeDialect(21, "gnu", [4, 9, 8, 2], "Tag_GNU_Power_ABI_FP: hard float, 64-bit long double", "Tag_GNU_Power_ABI_Vector: AltiVec");
+        VerifyAttributeDialect(40, "aeabi", [5, 65, 0, 7, 65, 6, 10], "Tag_CPU_name: \"A\"", "Tag_CPU_arch_profile: Application", "Tag_CPU_arch: v7");
+    }
+
+    private static void VerifyAttributeDialect(ushort machine, string vendor, byte[] attributes, params string[] expected)
+    {
+        var file = new Fixture(false, true);
+        file.Header(2, 0, 0, machine);
+        const int start = 300;
+        int scope = start + 5 + vendor.Length + 1;
+        int length = scope - start + 5 + attributes.Length;
+        file.Bytes[start] = (byte)'A';
+        file.Write(start + 1, (uint)(length - 1), 4);
+        file.Text(start + 5, vendor + "\0");
+        file.Fill(scope, (1, 1), (4, (uint)(5 + attributes.Length)));
+        attributes.CopyTo(file.Bytes, scope + 5);
+        file.Section(1, (uint)SectionType.SHT_GNU_ATTRIBUTES, 0, 0, start, (ulong)length);
+        string text = ELFAttributeInfo.GetFormattedAttributeInfo(file.Parse());
+        foreach (string item in expected) Contains(text, item, $"attribute catalog for {machine}/{vendor}");
+    }
+
+    private static void VerifyAttributes()
+    {
+        var file = new Fixture(false, true);
+        file.Header(2, 0, 0, 40);
+        const int start = 300;
+        byte[] data = [65, 29, 0, 0, 0, 97, 101, 97, 98, 105, 0, 1, 8, 0, 0, 0, 5, 120, 121,
+            1, 11, 0, 0, 0, 65, 6, 0, 0, 6, 10];
+        data.CopyTo(file.Bytes, start);
+        file.Section(1, 0x70000003, 0, 0, start, (ulong)data.Length);
+        string text = ELFAttributeInfo.GetFormattedAttributeInfo(file.Parse());
+        NotContains(text, "Tag_CPU_name", "non-terminated string cannot consume a following scope");
+        Contains(text, "Tag_also_compatible_with: Pre-v4", "embedded zero-valued ARM architecture");
+        Contains(text, "Tag_CPU_arch: v7", "continues from the next bounded scope");
+    }
+
+    private static void VerifyUnwind()
+    {
+        foreach (bool little in new[] { false, true })
+        {
+            var file = new Fixture(false, little);
+            file.Header(2, 0, 0, 40);
+            file.Section(1, 0x70000001, 0, 0x1000, 400, 16);
+            file.Fill(400, (4, 0x7ffffff0), (4, 1), (4, 0), (4, 0x80b28101));
+            string text = ELFExidxInfo.GetFormattedExidxInfo(file.Parse());
+            Contains(text, "0xff0: @0x1 (cantunwind)", "negative PREL31 and cantunwind");
+            Contains(text, "vsp = vsp + 1032", "multibyte ULEB128 unwind operand");
+        }
+    }
+
+    private static void VerifyInvalidHeaders()
+    {
+        var file = new Fixture(false, true);
+        file.Header(0, 0, 0);
+        Reject(file.Bytes[..51]);
+        file.Bytes[4] = 3;
+        Reject(file.Bytes);
+        file.Bytes[4] = 1;
+        file.Bytes[6] = 0;
+        Reject(file.Bytes);
+    }
+
+    private static void Reject(byte[] bytes)
+    {
+        try { _ = new ELFParser(bytes); }
+        catch (InvalidDataException) { return; }
+        throw new InvalidOperationException("Invalid ELF header was accepted.");
+    }
+
+    private static void Equal<T>(T expected, T actual, string check) => Assert(EqualityComparer<T>.Default.Equals(expected, actual), $"{check}: expected {expected}, got {actual}");
+    private static void Contains(string text, string value, string check) => Assert(text.Contains(value, StringComparison.Ordinal), $"{check}: {text}");
+    private static void NotContains(string text, string value, string check) => Assert(!text.Contains(value, StringComparison.Ordinal), $"{check}: {text}");
+    private static void Assert(bool condition, string check) { if (!condition) throw new InvalidOperationException(check); }
+}

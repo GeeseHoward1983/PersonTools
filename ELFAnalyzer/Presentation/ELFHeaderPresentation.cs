@@ -100,7 +100,7 @@ namespace PersonalTools.ELFAnalyzer.Presentation
         {
             return new byte[]
             {
-                header.EI_MAG0, header.EI_MAG1, header.EI_MAG2, header.EI_MAG3,
+                ELFHeader.EI_MAG0, ELFHeader.EI_MAG1, ELFHeader.EI_MAG2, ELFHeader.EI_MAG3,
                 header.EI_CLASS, header.EI_DATA, header.EI_VERSION,
                 header.EI_OSABI, header.EI_ABIVERSION
             }.Concat(header.EI_PAD);

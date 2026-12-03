@@ -4,40 +4,56 @@ namespace PersonalTools.ELFAnalyzer.Core
 {
     internal static class ELFRelocation
     {
-        public static string GetRelocationTypeName(uint type, ushort machine)
+        private readonly record struct Architecture(Type Enum, string Prefix);
+
+        public static string GetRelocationTypeName(uint type, ushort machine) => Format(type, FindArchitecture((EMachine)machine));
+        private static string Format(uint type, Architecture? architecture) => architecture is Architecture known ? FormatKnown(type, known) : $"R_UNKNOWN({type})";
+        private static string FormatKnown(uint type, Architecture architecture) => ELFParserUtils.GetTypeName(architecture.Enum, type, architecture.Prefix);
+
+        private static Architecture For<TEnum>(string prefix) where TEnum : struct, Enum => new(typeof(TEnum), prefix);
+
+        private static Architecture? FindArchitecture(EMachine machine) => GeneralPurpose(machine) ?? WorkstationAndServer(machine) ?? Embedded(machine);
+
+        private static Architecture? GeneralPurpose(EMachine machine) => machine switch
         {
-            // 根据机器类型返回不同的重定位类型名称
-            return machine switch
-            {
-                (ushort)EMachine.EM_X86_64 => ELFParserUtils.GetTypeName(typeof(X86_64RelocationType), type, "R_X86_64_"),
-                (ushort)EMachine.EM_386 => ELFParserUtils.GetTypeName(typeof(I386RelocationType), type, "R_386_"),
-                (ushort)EMachine.EM_ARM => ELFParserUtils.GetTypeName(typeof(ARMRelocationType), type, "R_ARM_"),
-                (ushort)EMachine.EM_AARCH64 => ELFParserUtils.GetTypeName(typeof(AArch64RelocationType), type, "R_AARCH64_"),
-                (ushort)EMachine.EM_MIPS => ELFParserUtils.GetTypeName(typeof(MipsRelocationType), type, "R_MIPS_"),
-                (ushort)EMachine.EM_MIPS_RS3_LE => ELFParserUtils.GetTypeName(typeof(MipsRelocationType), type, "R_MIPS_"), // MIPS RS3000 Little-endian
-                (ushort)EMachine.EM_LOONGARCH => ELFParserUtils.GetTypeName(typeof(LoongArchRelocationType), type, "R_LARCH_"),
-                (ushort)EMachine.EM_RISCV => ELFParserUtils.GetTypeName(typeof(RISCVRelocationType), type, "R_RISCV_"),
+            EMachine.EM_X86_64 => For<X86_64RelocationType>("R_X86_64_"),
+            EMachine.EM_386 => For<I386RelocationType>("R_386_"),
+            EMachine.EM_ARM => For<ARMRelocationType>("R_ARM_"),
+            EMachine.EM_AARCH64 => For<AArch64RelocationType>("R_AARCH64_"),
+            EMachine.EM_MIPS or EMachine.EM_MIPS_RS3_LE => For<MipsRelocationType>("R_MIPS_"),
+            EMachine.EM_LOONGARCH => For<LoongArchRelocationType>("R_LARCH_"),
+            EMachine.EM_RISCV => For<RISCVRelocationType>("R_RISCV_"),
+            _ => null
+        };
 
-                // 新增其他架构支持
-                (ushort)EMachine.EM_68K => ELFParserUtils.GetTypeName(typeof(M68kRelocationType), type, "R_68K_"),
-                (ushort)EMachine.EM_SPARC => ELFParserUtils.GetTypeName(typeof(SPARCRelocationType), type, "R_SPARC_"),
-                (ushort)EMachine.EM_SPARCV9 => ELFParserUtils.GetTypeName(typeof(SPARCRelocationType), type, "R_SPARC_"), // SPARC V9 64-bit
-                (ushort)EMachine.EM_PARISC => ELFParserUtils.GetTypeName(typeof(HPPARelocationType), type, "R_PARISC_"),
-                (ushort)EMachine.EM_ALPHA => ELFParserUtils.GetTypeName(typeof(AlphaRelocationType), type, "R_ALPHA_"),
-                (ushort)EMachine.EM_PPC => ELFParserUtils.GetTypeName(typeof(PowerPCRelocationType), type, "R_PPC_"),
-                (ushort)EMachine.EM_PPC64 => ELFParserUtils.GetTypeName(typeof(PowerPC64RelocationType), type, "R_PPC64_"),
-                (ushort)EMachine.EM_IA_64 => ELFParserUtils.GetTypeName(typeof(IA64RelocationType), type, "R_IA64_"),
-                (ushort)EMachine.EM_S390 => ELFParserUtils.GetTypeName(typeof(S390RelocationType), type, "R_390_"),
-                (ushort)EMachine.EM_CRIS => ELFParserUtils.GetTypeName(typeof(CRISRelocationType), type, "R_CRIS_"),
-                (ushort)EMachine.EM_MN10300 => ELFParserUtils.GetTypeName(typeof(AM33RelocationType), type, "R_MN10300_"), // AM33
-                (ushort)EMachine.EM_M32R => ELFParserUtils.GetTypeName(typeof(M32RRelocationType), type, "R_M32R_"),
-                (ushort)EMachine.EM_MICROBLAZE => ELFParserUtils.GetTypeName(typeof(MicroBlazeRelocationType), type, "R_MICROBLAZE_"),
-                (ushort)EMachine.EM_ALTERA_NIOS2 => ELFParserUtils.GetTypeName(typeof(Nios2RelocationType), type, "R_NIOS2_"),
-                (ushort)EMachine.EM_TILEPRO => ELFParserUtils.GetTypeName(typeof(TILEProRelocationType), type, "R_TILEPRO_"),
-                (ushort)EMachine.EM_TILEGX => ELFParserUtils.GetTypeName(typeof(TILEGxRelocationType), type, "R_TILEGX_"),
+        private static Architecture? WorkstationAndServer(EMachine machine) => machine switch
+        {
+            EMachine.EM_SPARC or EMachine.EM_SPARCV9 => For<SPARCRelocationType>("R_SPARC_"),
+            EMachine.EM_PARISC => For<HPPARelocationType>("R_PARISC_"),
+            EMachine.EM_ALPHA => For<AlphaRelocationType>("R_ALPHA_"),
+            EMachine.EM_PPC => For<PowerPCRelocationType>("R_PPC_"),
+            EMachine.EM_PPC64 => For<PowerPC64RelocationType>("R_PPC64_"),
+            EMachine.EM_IA_64 => For<IA64RelocationType>("R_IA64_"),
+            EMachine.EM_S390 => For<S390RelocationType>("R_390_"),
+            _ => null
+        };
 
-                _ => $"R_UNKNOWN({type})",
-            };
-        }
+        private static Architecture? Embedded(EMachine machine) => machine switch
+        {
+            EMachine.EM_68K => For<M68kRelocationType>("R_68K_"),
+            EMachine.EM_CRIS => For<CRISRelocationType>("R_CRIS_"),
+            EMachine.EM_MN10300 => For<AM33RelocationType>("R_MN10300_"),
+            EMachine.EM_M32R => For<M32RRelocationType>("R_M32R_"),
+            EMachine.EM_MICROBLAZE => For<MicroBlazeRelocationType>("R_MICROBLAZE_"),
+            EMachine.EM_ALTERA_NIOS2 => For<Nios2RelocationType>("R_NIOS2_"),
+            _ => Tile(machine)
+        };
+
+        private static Architecture? Tile(EMachine machine) => machine switch
+        {
+            EMachine.EM_TILEPRO => For<TILEProRelocationType>("R_TILEPRO_"),
+            EMachine.EM_TILEGX => For<TILEGxRelocationType>("R_TILEGX_"),
+            _ => null
+        };
     }
 }

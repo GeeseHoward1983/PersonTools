@@ -8,7 +8,14 @@ namespace PersonalTools.ELFAnalyzer.Presentation
     {
         internal static List<ELFDynamicSectionInfo> GetDynamicSectionInfoList(ELFParser parser)
         {
-            return ELFDynamicTableReader.GetEntries(parser).Select(entry => CreateDynamicInfo(parser, entry)).ToList();
+            return Rows(parser).ToList();
+        }
+
+        private static IEnumerable<ELFDynamicSectionInfo> Rows(ELFParser parser) => ELFDynamicTableReader.GetEntries(parser).Select(new RowFormatter(parser).Format);
+
+        private sealed record RowFormatter(ELFParser Parser)
+        {
+            internal ELFDynamicSectionInfo Format(ELFDynamic entry) => CreateDynamicInfo(Parser, entry);
         }
 
         private static ELFDynamicSectionInfo CreateDynamicInfo(ELFParser parser, ELFDynamic entry)
@@ -23,14 +30,21 @@ namespace PersonalTools.ELFAnalyzer.Presentation
 
         private static string GetValue(ELFParser parser, ELFDynamic entry)
         {
-            return entry.d_tag switch
-            {
-                (long)DynamicTag.DT_NEEDED or (long)DynamicTag.DT_SONAME or (long)DynamicTag.DT_RPATH or (long)DynamicTag.DT_RUNPATH => GetStringValue(parser, entry),
-                (long)DynamicTag.DT_FLAGS => ELFDynamicInfo.GetDynamicFlagDescription((uint)entry.d_val),
-                (long)DynamicTag.DT_FLAGS_1 => ELFDynamicInfo.GetDynamicFlag1Description((uint)entry.d_val),
-                _ => entry.d_tag == (long)DynamicTag.DT_PLTREL ? ELFParserUtils.GetTypeName(typeof(DynamicTag), entry.d_val, "") : $"0x{entry.d_val:x}"
-            };
+            return IsTextTag(entry.d_tag) ? GetStringValue(parser, entry) : FormatNumericValue(entry.d_tag, entry.d_val);
         }
+
+        private static bool IsTextTag(long tag) => tag is (long)DynamicTag.DT_NEEDED or (long)DynamicTag.DT_SONAME or (long)DynamicTag.DT_RPATH or (long)DynamicTag.DT_RUNPATH;
+
+        private static string FormatNumericValue(long tag, ulong value) => tag switch
+            {
+                (long)DynamicTag.DT_FLAGS => Flags(value),
+                (long)DynamicTag.DT_FLAGS_1 => Flags1(value),
+                (long)DynamicTag.DT_PLTREL => ELFDynamicInfo.GetDynamicTagDescription(value),
+                _ => $"0x{value:x}"
+            };
+
+        private static string Flags(ulong value) => ELFDynamicInfo.GetDynamicFlagDescription((uint)value);
+        private static string Flags1(ulong value) => ELFDynamicInfo.GetDynamicFlag1Description((uint)value);
 
         private static string GetStringValue(ELFParser parser, ELFDynamic entry)
         {

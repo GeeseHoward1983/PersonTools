@@ -5,48 +5,34 @@ namespace PersonalTools.ELFAnalyzer.Core
 {
     internal static partial class VersionSymbolParser
     {
-        private static void ParseVersionSymbolTable(ELFParser parser)
+        private static void ParseVersionSymbolTable(ELFParser parser) =>
+            parser.VersionSymbols = ReadSymbols(parser, FindSymbolSection(parser));
+
+        private static ELFSectionHeader FindSymbolSection(ELFParser parser) => SymbolSections(parser).FirstOrDefault(new VersymLink(parser).Matches);
+        private static IEnumerable<ELFSectionHeader> SymbolSections(ELFParser parser) => Sections(parser, SectionType.SHT_GNU_versym);
+        private sealed record VersymLink(ELFParser Parser)
         {
-            // 查找版本符号表 (DT_VERSYM)
-            long versymAddr = FindDynamicValue(parser, DynamicTag.DT_VERSYM);
-
-            // 查找对应的节头
-            if (versymAddr > 0)
-            {
-                Models.ELFSectionHeader? versymSection = ELFParserUtils.FindSectionByAddress(parser, (ulong)versymAddr);
-                if (versymSection != null)
-                {
-                    byte[] data = parser.CopySectionData(versymSection.Value);
-
-                    // 按实际读到的字节数计算条目，避免越界/截断节(CopySectionData 返回空)时 sh_size 仍驱动越界读取
-                    int count = data.Length / 2; // 每个版本符号是2字节
-                    bool isLittleEndian = parser.Header.IsLittleEndian();
-                    parser.VersionSymbols = new ushort[count];
-
-                    for (int i = 0; i < count; i++)
-                    {
-                        parser.VersionSymbols[i] = ELFParserUtils.ReadUInt16(data, i * 2, isLittleEndian);
-                    }
-                }
-            }
+            internal bool Matches(ELFSectionHeader section) => LinksDynamicSymbols(Parser, section);
         }
 
-        // 扫描动态段取指定标签的值（同标签多次出现取最后一次，与原逐项覆盖一致）；未找到返回 defaultValue
-        private static long FindDynamicValue(ELFParser parser, DynamicTag tag, long defaultValue = 0)
-        {
-            long value = defaultValue;
-            if (parser.DynamicEntries != null)
-            {
-                foreach (ELFDynamic entry in parser.DynamicEntries)
-                {
-                    if (entry.d_tag == (long)tag)
-                    {
-                        value = (long)entry.d_val;
-                    }
-                }
-            }
+        private static bool LinksDynamicSymbols(ELFParser parser, ELFSectionHeader section) =>
+            section.sh_link < parser.SectionHeaders.Count && IsDynamicSymbols(parser.SectionHeaders[(int)section.sh_link]);
 
-            return value;
+        private static bool IsDynamicSymbols(ELFSectionHeader section) => section.sh_type == (uint)SectionType.SHT_DYNSYM;
+
+        private static ushort[] ReadSymbols(ELFParser parser, ELFSectionHeader section) =>
+            ReadSymbols(parser.CopySectionData(section), parser.Header.IsLittleEndian());
+
+        private static ushort[] ReadSymbols(byte[] bytes, bool little) =>
+            ReadSymbols(new VersymReader(bytes, little));
+
+        private static ushort[] ReadSymbols(VersymReader reader) => ELFSequence.Select(reader.Count, reader.Read).ToArray();
+        private sealed record VersymReader(byte[] Bytes, bool Little)
+        {
+            internal int Count => Bytes.Length / 2;
+            internal ushort Read(int index) => ReadVersion(Bytes, index, Little);
         }
+
+        private static ushort ReadVersion(byte[] bytes, int index, bool little) => ELFParserUtils.ReadUInt16(bytes, index * 2, little);
     }
 }

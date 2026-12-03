@@ -226,6 +226,56 @@ internal static partial class Program
         });
     }
 
+    private static void CheckSectionNames()
+    {
+        var present = assembly.GetType("PersonalTools.PEAnalyzer.PEHeaderPresenter")!
+            .GetMethod("BuildHeaderSections", BindingFlags.Public | BindingFlags.Static)!;
+        foreach (bool x64 in new[] { false, true })
+        foreach (var (raw, expected) in new[] { ("SEC8NAME", "SEC8NAME"), (".text\0XY", ".text") })
+        {
+            byte[] image = MinimalPE(x64);
+            Encoding.ASCII.GetBytes(raw).CopyTo(image, 0x98 + (x64 ? 240 : 224));
+            WithFile(image, path =>
+            {
+                using PEReader reader = new(File.OpenRead(path));
+                Equal(raw, reader.PEHeaders.SectionHeaders.Single().Name, "PEReader preserves the raw name in this fixture");
+                var sections = (List<(string Title, Dictionary<string, string> Info)>)present.Invoke(null, [Parse(path)])!;
+                Equal(true, sections.Last().Info.Keys.Any(key => key.EndsWith($"({expected})", StringComparison.Ordinal)), "formatted section name");
+            });
+        }
+    }
+
+    private static void CheckWindowsOptionalFields()
+    {
+        const int optional = 0x98;
+        foreach (bool x64 in new[] { false, true })
+        {
+            byte[] image = MinimalPE(x64);
+            U16(image, optional + 40, 10); U16(image, optional + 42, 11);
+            U16(image, optional + 44, 20); U16(image, optional + 46, 21);
+            U16(image, optional + 48, 30); U16(image, optional + 50, 31);
+            U32(image, optional + 52, 0x12345678); U32(image, optional + 64, 0x87654321);
+            U16(image, optional + 70, 0x8160);
+            WithFile(image, path =>
+            {
+                using PEReader reader = new(File.OpenRead(path));
+                var expected = reader.PEHeaders.PEHeader!;
+                object actual = Get(Parse(path), "OptionalHeader");
+                var fields = new (string Name, uint Expected)[]
+                {
+                    ("SectionAlignment", (uint)expected.SectionAlignment), ("FileAlignment", (uint)expected.FileAlignment),
+                    ("MajorOperatingSystemVersion", expected.MajorOperatingSystemVersion), ("MinorOperatingSystemVersion", expected.MinorOperatingSystemVersion),
+                    ("MajorImageVersion", expected.MajorImageVersion), ("MinorImageVersion", expected.MinorImageVersion),
+                    ("MajorSubsystemVersion", expected.MajorSubsystemVersion), ("MinorSubsystemVersion", expected.MinorSubsystemVersion),
+                    ("Win32VersionValue", 0x12345678), ("SizeOfImage", (uint)expected.SizeOfImage), ("SizeOfHeaders", (uint)expected.SizeOfHeaders),
+                    ("CheckSum", expected.CheckSum), ("Subsystem", (uint)expected.Subsystem), ("DllCharacteristics", (uint)expected.DllCharacteristics),
+                };
+                foreach (var field in fields)
+                    Equal(field.Expected, Convert.ToUInt32(Get(actual, field.Name), System.Globalization.CultureInfo.InvariantCulture), field.Name);
+            });
+        }
+    }
+
     private static void CheckOptionalHeaderAndSections()
     {
         byte[] image = MinimalPE(false);

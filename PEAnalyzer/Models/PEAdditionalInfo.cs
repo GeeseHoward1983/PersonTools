@@ -16,7 +16,7 @@ namespace PersonalTools.PEAnalyzer.Models
         public bool IsSigned { get; set; }
         public string CertificateInfo { get; set; } = string.Empty;
 
-        // 翻译信息（来自VarFileInfo）
+        // 翻译信息（已选字符串表的语言和代码页；无表时取 VarFileInfo）
         public string TranslationInfo { get; set; } = string.Empty;
     }
 }

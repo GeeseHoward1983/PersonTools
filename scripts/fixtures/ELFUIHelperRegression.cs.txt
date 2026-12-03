@@ -9,7 +9,7 @@ using PersonalTools.ELFAnalyzer.Models;
 using PersonalTools.ELFAnalyzer.UIHelper;
 using PersonalTools.Enums;
 
-// Expected JSON snapshots were captured from the pre-refactor UI helpers; production code is not its own oracle.
+// Expected UI snapshots preserve output except where a parser correction is intentional.
 // Compiled into the isolated ELF assembly by Test-ELFHeaderHelper.ps1, not the application.
 internal static class UIHelperRegression
 {
@@ -19,6 +19,7 @@ internal static class UIHelperRegression
 
     public static void Verify(string expectedPath)
     {
+        ELFCoreRegression.Verify();
         VerifyRawData();
         var expected = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllText(expectedPath))!;
         var originalCulture = CultureInfo.CurrentCulture;
@@ -280,7 +281,7 @@ internal static class UIHelperRegression
         [
             new() { p_type = 1, p_offset = 3000, p_vaddr = 0x1000, p_paddr = 0x1000, p_filesz = 64, p_memsz = 128, p_flags = 7, p_align = 0x1000 },
             new() { p_type = 1, p_vaddr = 0, p_memsz = 128 },
-            new() { p_type = 1, p_vaddr = ulong.MaxValue - 8, p_memsz = 32 },
+            new() { p_type = 1, p_vaddr = ulong.MaxValue - 8, p_memsz = 32, p_offset = 3200, p_filesz = 16 },
             new() { p_type = 3, p_offset = 2048, p_filesz = 17 },
             new() { p_type = 3, p_offset = ulong.MaxValue, p_filesz = ulong.MaxValue },
             new() { p_type = uint.MaxValue, p_offset = ulong.MaxValue, p_memsz = ulong.MaxValue }

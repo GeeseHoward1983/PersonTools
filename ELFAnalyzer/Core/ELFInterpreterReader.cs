@@ -7,8 +7,11 @@ namespace PersonalTools.ELFAnalyzer.Core
     {
         internal static string GetInterpreterInfo(ELFParser parser)
         {
-            return ReadInterpreter(parser, parser.ProgramHeaders?.FirstOrDefault(header => header.p_type == (uint)ProgramHeaderType.PT_INTERP) ?? default);
+            return ReadInterpreter(parser, FindInterpreter(parser));
         }
+
+        private static ELFProgramHeader FindInterpreter(ELFParser parser) => parser.ProgramHeaders?.Find(IsInterpreter) ?? default;
+        private static bool IsInterpreter(ELFProgramHeader header) => header.p_type == (uint)ProgramHeaderType.PT_INTERP;
 
         private static string ReadInterpreter(ELFParser parser, ELFProgramHeader header)
         {

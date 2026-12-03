@@ -6,28 +6,30 @@ namespace PersonalTools.ELFAnalyzer.Presentation
 {
     internal static class ELFSymbolPresentation
     {
-        private static readonly string[] SymbolPrefixes = ["STT_", "STB_", "STV_"];
 
-        internal static List<ELFSymbolTableInfo> GetSymbolTableInfoList(ELFParser parser, SectionType sectionType)
+
+        internal static List<ELFSymbolTableInfo> GetSymbolTableInfoList(ELFParser parser, SectionType type) =>
+            FormatSymbols(parser, type, parser.Symbols.GetValueOrDefault(type) ?? []);
+
+        private static List<ELFSymbolTableInfo> FormatSymbols(ELFParser parser, SectionType type, List<ELFSymbol> symbols) =>
+            ELFSequence.Read(symbols.Count, new SymbolFormatter(parser, type, symbols).Format);
+
+        private sealed record SymbolFormatter(ELFParser Parser, SectionType Type, List<ELFSymbol> Symbols)
         {
-            return parser.Symbols?.GetValueOrDefault(sectionType)
-                ?.Select((symbol, index) => CreateSymbolInfo(parser, symbol, sectionType, index)).ToList() ?? [];
+            internal ELFSymbolTableInfo Format(int index) => CreateSymbolInfo(Parser, Symbols[index], Type, index);
         }
 
-        private static ELFSymbolTableInfo CreateSymbolInfo(ELFParser parser, ELFSymbol symbol, SectionType sectionType, int index)
-        {
-            return new ELFSymbolTableInfo
-            {
-                Number = index,
-                Value = ELFValueFormatting.Address(symbol.StValue, parser.Is64Bit),
-                Size = $"{symbol.StSize}",
-                Type = StripSymbolPrefix(ELFSymbolInfo.GetSymbolType(symbol.StInfo)),
-                Bind = StripSymbolPrefix(ELFSymbolInfo.GetSymbolBinding(symbol.StInfo)),
-                Vis = StripSymbolPrefix(ELFSymbolInfo.GetSymbolVisibility(symbol.StOther)),
-                Ndx = GetSectionIndexName(symbol.StShndx),
-                Name = ELFSymbolDisplayNameResolver.Resolve(parser, symbol, sectionType, index)
-            };
-        }
+        private static ELFSymbolTableInfo CreateSymbolInfo(ELFParser parser, ELFSymbol symbol, SectionType type, int index) =>
+            FormatSymbol(parser.Is64Bit, symbol, index, ELFSymbolDisplayNameResolver.Resolve(parser, symbol, type, index));
+
+        private static ELFSymbolTableInfo FormatSymbol(bool wide, ELFSymbol symbol, int index, string name) =>
+            new(index, Address(wide, symbol), Size(symbol), Type(symbol), Binding(symbol), Visibility(symbol), GetSectionIndexName(symbol.StShndx), name);
+
+        private static string Address(bool wide, ELFSymbol symbol) => ELFValueFormatting.Address(symbol.StValue, wide);
+        private static string Size(ELFSymbol symbol) => ELFValueFormatting.Number(symbol.StSize);
+        private static string Type(ELFSymbol symbol) => StripSymbolPrefix(ELFSymbolInfo.GetSymbolType(symbol.StInfo));
+        private static string Binding(ELFSymbol symbol) => StripSymbolPrefix(ELFSymbolInfo.GetSymbolBinding(symbol.StInfo));
+        private static string Visibility(ELFSymbol symbol) => StripSymbolPrefix(ELFSymbolInfo.GetSymbolVisibility(symbol.StOther));
 
         private static string GetSectionIndexName(ushort index)
         {
@@ -48,7 +50,8 @@ namespace PersonalTools.ELFAnalyzer.Presentation
 
         private static bool HasSymbolPrefix(string value)
         {
-            return value.Length > 4 && SymbolPrefixes.Any(prefix => value.StartsWith(prefix, StringComparison.Ordinal));
+            return value.Length > 4 && StartsWithKnownPrefix(value);
         }
+        private static bool StartsWithKnownPrefix(string value) => value.AsSpan(0, 4) is "STT_" or "STB_" or "STV_";
     }
 }

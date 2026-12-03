@@ -9,12 +9,17 @@ namespace PersonalTools.PEAnalyzer.Parsers
     {
         private delegate void ContentParser(FileStream stream, BinaryReader reader, PEInfo info);
 
-        private static readonly ContentParser[] ContentParsers =
+        private static readonly ContentParser[] ContentParsers = CreateContentParsers();
+
+        private static ContentParser[] CreateContentParsers() =>
         [
-            PEImportParser.ParseImportTable, PEExportParser.ParseExportTable,
-            PEResourceParserVersion.ParseVersionInfo, PEResourceParserCertificate.ParseCertificateInfo,
-            PEParserCLR.ParseCLRHeaderInfo, PEResourceParserIcon.ParseIconInfo,
+            .. ImportAndExportParsers(), .. MetadataParsers(), PEResourceParserIcon.ParseIconInfo,
         ];
+
+        private static ContentParser[] ImportAndExportParsers() => [PEImportParser.ParseImportTable, PEExportParser.ParseExportTable];
+
+        private static ContentParser[] MetadataParsers()
+            => [PEResourceParserVersion.ParseVersionInfo, PEResourceParserCertificate.ParseCertificateInfo, PEParserCLR.ParseCLRHeaderInfo];
 
         public static PEInfo ParsePEFile(string filePath)
         {

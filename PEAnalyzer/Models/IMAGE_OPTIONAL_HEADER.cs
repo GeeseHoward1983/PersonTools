@@ -14,20 +14,77 @@ namespace PersonalTools.PEAnalyzer.Models
         public uint BaseOfCode { get; set; }
         public uint BaseOfData { get; set; }
         public ulong ImageBase { get; set; }
-        public uint SectionAlignment { get; set; }
-        public uint FileAlignment { get; set; }
-        public ushort MajorOperatingSystemVersion { get; set; }
-        public ushort MinorOperatingSystemVersion { get; set; }
-        public ushort MajorImageVersion { get; set; }
-        public ushort MinorImageVersion { get; set; }
-        public ushort MajorSubsystemVersion { get; set; }
-        public ushort MinorSubsystemVersion { get; set; }
-        public uint Win32VersionValue { get; set; }
-        public uint SizeOfImage { get; set; }
-        public uint SizeOfHeaders { get; set; }
-        public uint CheckSum { get; set; }
-        public ushort Subsystem { get; set; }
-        public ushort DllCharacteristics { get; set; }
+        internal PEWindowsImageLayout WindowsLayout;
+        public uint SectionAlignment
+        {
+            readonly get => WindowsLayout.SectionAlignment;
+            set => WindowsLayout.SectionAlignment = value;
+        }
+        public uint FileAlignment
+        {
+            readonly get => WindowsLayout.FileAlignment;
+            set => WindowsLayout.FileAlignment = value;
+        }
+        public ushort MajorOperatingSystemVersion
+        {
+            readonly get => WindowsLayout.MajorOperatingSystemVersion;
+            set => WindowsLayout.MajorOperatingSystemVersion = value;
+        }
+        public ushort MinorOperatingSystemVersion
+        {
+            readonly get => WindowsLayout.MinorOperatingSystemVersion;
+            set => WindowsLayout.MinorOperatingSystemVersion = value;
+        }
+        public ushort MajorImageVersion
+        {
+            readonly get => WindowsLayout.MajorImageVersion;
+            set => WindowsLayout.MajorImageVersion = value;
+        }
+        public ushort MinorImageVersion
+        {
+            readonly get => WindowsLayout.MinorImageVersion;
+            set => WindowsLayout.MinorImageVersion = value;
+        }
+        public ushort MajorSubsystemVersion
+        {
+            readonly get => WindowsLayout.MajorSubsystemVersion;
+            set => WindowsLayout.MajorSubsystemVersion = value;
+        }
+        public ushort MinorSubsystemVersion
+        {
+            readonly get => WindowsLayout.MinorSubsystemVersion;
+            set => WindowsLayout.MinorSubsystemVersion = value;
+        }
+        public uint Win32VersionValue
+        {
+            readonly get => WindowsLayout.Win32VersionValue;
+            set => WindowsLayout.Win32VersionValue = value;
+        }
+        public uint SizeOfImage
+        {
+            readonly get => WindowsLayout.SizeOfImage;
+            set => WindowsLayout.SizeOfImage = value;
+        }
+        public uint SizeOfHeaders
+        {
+            readonly get => WindowsLayout.SizeOfHeaders;
+            set => WindowsLayout.SizeOfHeaders = value;
+        }
+        public uint CheckSum
+        {
+            readonly get => WindowsLayout.CheckSum;
+            set => WindowsLayout.CheckSum = value;
+        }
+        public ushort Subsystem
+        {
+            readonly get => WindowsLayout.Subsystem;
+            set => WindowsLayout.Subsystem = value;
+        }
+        public ushort DllCharacteristics
+        {
+            readonly get => WindowsLayout.DllCharacteristics;
+            set => WindowsLayout.DllCharacteristics = value;
+        }
         public ulong SizeOfStackReserve { get; set; }
         public ulong SizeOfStackCommit { get; set; }
         public ulong SizeOfHeapReserve { get; set; }

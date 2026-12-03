@@ -19,7 +19,12 @@ namespace PersonalTools.ELFAnalyzer.Presentation
 
         private static List<ELFRelocationInfo> FormatEntries(ELFParser parser, ELFRelocationSectionData section)
         {
-            return section.Entries.Select(entry => CreateInfo(parser, section, entry)).ToList();
+            return section.Entries.ConvertAll(new RelocationFormatter(parser, section).Format);
+        }
+
+        private sealed record RelocationFormatter(ELFParser Parser, ELFRelocationSectionData Section)
+        {
+            internal ELFRelocationInfo Format(ELFRelocationEntryData entry) => CreateInfo(Parser, Section, entry);
         }
 
         private static ELFRelocationInfo CreateInfo(ELFParser parser, ELFRelocationSectionData section, ELFRelocationEntryData entry)
@@ -28,19 +33,13 @@ namespace PersonalTools.ELFAnalyzer.Presentation
         }
 
         private static ELFRelocationInfo CreateInfo(ELFRelocationSectionData section, ELFRelocationEntryData entry,
-            (string Name, string Value) symbol)
-        {
-            return new ELFRelocationInfo
-            {
-                Offset = ELFValueFormatting.Hex(entry.Offset, section.Is64Bit),
-                Info = ELFValueFormatting.Hex(entry.Info, section.Is64Bit),
-                Type = ELFRelocation.GetRelocationTypeName(entry.Type, section.Machine) ?? "",
-                SymbolValue = symbol.Value.PadLeft(16),
-                Symbol = symbol.Name,
-                Addend = entry.Addend.HasValue ? entry.Addend.Value.ToString(CultureInfo.InvariantCulture) : "",
-                SectionName = section.Name
-            };
-        }
+            (string Name, string Value) symbol) => new(Offset(section, entry), Info(section, entry), RelocationType(section, entry),
+                symbol.Value.PadLeft(16), symbol.Name, FormatAddend(entry.Addend), section.Name);
+
+        private static string Offset(ELFRelocationSectionData section, ELFRelocationEntryData entry) => ELFValueFormatting.Hex(entry.Offset, section.Is64Bit);
+        private static string Info(ELFRelocationSectionData section, ELFRelocationEntryData entry) => ELFValueFormatting.Hex(entry.Info, section.Is64Bit);
+        private static string RelocationType(ELFRelocationSectionData section, ELFRelocationEntryData entry) => ELFRelocation.GetRelocationTypeName(entry.Type, section.Machine);
+        private static string FormatAddend(long? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
 
         internal static (string Name, string Value) ResolveSymbol(ELFParser parser, ELFRelocationSectionData section, uint index)
         {

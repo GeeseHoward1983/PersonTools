@@ -9,12 +9,15 @@ namespace PersonalTools.ELFAnalyzer.Presentation
         private readonly record struct SectionLayout(string Address, string Offset, string Size, string EntrySize, string Alignment);
         private readonly record struct SectionMetadata(string Flags, string Link, string Info);
 
-        internal static List<ELFSectionHeaderInfo> GetSectionHeaderInfoList(ELFParser parser)
+        internal static List<ELFSectionHeaderInfo> GetSectionHeaderInfoList(ELFParser parser) =>
+            ELFSequence.Read(parser.SectionHeaders.Count, new SectionFormatter(parser).Format);
+
+        private sealed record SectionFormatter(ELFParser Parser)
         {
-            return GetSectionHeaders(parser).Select((section, index) => CreateSectionInfo(parser, section, index)).ToList();
+            internal ELFSectionHeaderInfo Format(int index) => CreateAt(Parser, index);
         }
 
-        private static List<ELFSectionHeader> GetSectionHeaders(ELFParser parser) => parser.SectionHeaders ?? [];
+        private static ELFSectionHeaderInfo CreateAt(ELFParser parser, int index) => CreateSectionInfo(parser, parser.SectionHeaders[index], index);
 
         private static ELFSectionHeaderInfo CreateSectionInfo(ELFParser parser, ELFSectionHeader section, int index)
         {
@@ -22,25 +25,9 @@ namespace PersonalTools.ELFAnalyzer.Presentation
                 CreateLayout(section, parser.Is64Bit), CreateMetadata(section));
         }
 
-        private static ELFSectionHeaderInfo AssembleSectionInfo(SectionIdentity identity,
-            SectionLayout layout, SectionMetadata metadata)
-        {
-            // 行组装只映射已格式化字段，不混入布局、标志和数值的转换规则。
-            return new ELFSectionHeaderInfo
-            {
-                Index = identity.Index,
-                Name = identity.Name,
-                Type = identity.Type,
-                Address = layout.Address,
-                Offset = layout.Offset,
-                Size = layout.Size,
-                EntSize = layout.EntrySize,
-                Flags = metadata.Flags,
-                Link = metadata.Link,
-                Info = metadata.Info,
-                Align = layout.Alignment
-            };
-        }
+        private static ELFSectionHeaderInfo AssembleSectionInfo(SectionIdentity identity, SectionLayout layout, SectionMetadata metadata) =>
+            new(identity.Index, identity.Name, identity.Type, layout.Address, layout.Offset, layout.Size, layout.EntrySize,
+                metadata.Flags, metadata.Link, metadata.Info, layout.Alignment);
 
         private static SectionIdentity CreateIdentity(ELFParser parser, ELFSectionHeader section, int index)
         {

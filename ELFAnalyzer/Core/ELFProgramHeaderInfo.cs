@@ -1,93 +1,47 @@
-﻿using PersonalTools.ELFAnalyzer.Models;
-using PersonalTools.Utils;
+using PersonalTools.ELFAnalyzer.Models;
 using PersonalTools.Enums;
-using System.IO;
 
 namespace PersonalTools.ELFAnalyzer.Core
 {
     internal static class ELFProgramHeaderInfo
     {
-        public static string GetProgramHeaderType(uint pType)
+        public static string GetProgramHeaderType(uint type) => ELFParserUtils.GetTypeName(typeof(ProgramHeaderType), type, "");
+
+        public static string GetProgramHeaderFlags(uint flags) => string.Concat(ReadFlag(flags), WriteFlag(flags), ExecuteFlag(flags));
+        private static string ReadFlag(uint flags) => HasFlag(flags, ProgramHeaderFlags.PF_R) ? "R" : "";
+        private static string WriteFlag(uint flags) => HasFlag(flags, ProgramHeaderFlags.PF_W) ? "W" : "";
+        private static string ExecuteFlag(uint flags) => HasFlag(flags, ProgramHeaderFlags.PF_X) ? "E" : "";
+        private static bool HasFlag(uint flags, ProgramHeaderFlags flag) => (flags & (uint)flag) != 0;
+
+        internal static void ReadProgramHeaders(ELFParser parser)
         {
-            return ELFParserUtils.GetTypeName(typeof(ProgramHeaderType), pType, "");
+            ELFTableLayout table = Layout(parser);
+            StorePrograms(parser, table);
         }
 
-        public static string GetProgramHeaderFlags(uint pFlags)
+        private static void StorePrograms(ELFParser parser, ELFTableLayout table) => parser.ProgramHeaders = ReadTable(parser, table);
+        private static List<ELFProgramHeader> ReadTable(ELFParser parser, ELFTableLayout table) => table.Read(new TableReader(parser, table).Read);
+
+        private sealed record TableReader(ELFParser Parser, ELFTableLayout Table)
         {
-            List<string> descriptions = [];
-
-            if ((pFlags & (uint)ProgramHeaderFlags.PF_R) != 0)
-            {
-                descriptions.Add("R");
-            }
-
-            if ((pFlags & (uint)ProgramHeaderFlags.PF_W) != 0)
-            {
-                descriptions.Add("W");
-            }
-
-            if ((pFlags & (uint)ProgramHeaderFlags.PF_X) != 0)
-            {
-                descriptions.Add("E");
-            }
-
-            return ConvertUtils.EnumerableToString("", descriptions);
+            internal ELFProgramHeader Read(int index) => ReadEntry(Parser, Table, index);
         }
 
-        internal static void ReadProgramHeaders(ELFParser parser, BinaryReader reader, bool isLittleEndian)
-        {
-            if (parser.Header.e_phnum == 0)
-            {
-                return;
-            }
+        private static ELFTableLayout Layout(ELFParser parser) =>
+            ELFTableLayout.Create(parser.FileData, parser.Header.e_phoff, parser.Header.e_phentsize, ProgramCount(parser), RecordSize(parser));
 
-            // 安全：校验程序头表起始偏移落在文件内；畸形 e_phoff/e_phnum 在越界 Seek 后会令
-            // ReadExactly 抛 EndOfStreamException 中止整份分析，这里提前拦截
-            if (parser.Header.e_phoff >= (ulong)parser.FileData.Length)
-            {
-                return;
-            }
+        private static uint ProgramCount(ELFParser parser) => parser.Header.e_phnum == 0xffff ? parser.SectionZero.sh_info : parser.Header.e_phnum;
+        private static int RecordSize(ELFParser parser) => parser.Is64Bit ? ELFConstants.ProgramHeaderSize64 : ELFConstants.ProgramHeaderSize32;
 
-            // 每个程序头项的字节数（按位数固定），用于循环内逐项校验剩余空间
-            int phEntrySize = parser.Is64Bit ? ELFConstants.ProgramHeaderSize64 : ELFConstants.ProgramHeaderSize32;
-            reader.BaseStream.Seek((long)parser.Header.e_phoff, SeekOrigin.Begin);
+        private static ELFProgramHeader ReadEntry(ELFParser parser, ELFTableLayout table, int index) =>
+            ReadProgram(new ELFRecordReader(table.Entry(parser.FileData, index), parser.Header), parser.Is64Bit);
 
-            parser.ProgramHeaders = [];
-            for (ushort i = 0; i < parser.Header.e_phnum; i++)
-            {
-                // 剩余字节不足一个完整程序头项时停止，避免越界读取（畸形 e_phnum 大于实际表项数）
-                if (reader.BaseStream.Position + phEntrySize > reader.BaseStream.Length)
-                {
-                    break;
-                }
+        private static ELFProgramHeader ReadProgram(ELFRecordReader reader, bool wide) => wide ? Read64(reader) : Read32(reader);
+        private static ELFProgramHeader Read64(ELFRecordReader reader) => Read64(ref reader, reader.UInt32(), reader.UInt32());
+        private static ELFProgramHeader Read64(ref ELFRecordReader reader, uint type, uint flags) =>
+            new(type, reader.Word(), reader.Word(), reader.Word(), reader.Word(), reader.Word(), flags, reader.Word());
 
-                ELFProgramHeader ph = new()
-                {
-                    p_type = ELFParserUtils.ReadUInt32(reader, isLittleEndian)
-                };
-                if (parser.Is64Bit)
-                {
-                    ph.p_flags = ELFParserUtils.ReadUInt32(reader, isLittleEndian);
-                    ph.p_offset = ELFParserUtils.ReadUInt64(reader, isLittleEndian);
-                    ph.p_vaddr = ELFParserUtils.ReadUInt64(reader, isLittleEndian);
-                    ph.p_paddr = ELFParserUtils.ReadUInt64(reader, isLittleEndian);
-                    ph.p_filesz = ELFParserUtils.ReadUInt64(reader, isLittleEndian);
-                    ph.p_memsz = ELFParserUtils.ReadUInt64(reader, isLittleEndian);
-                    ph.p_align = ELFParserUtils.ReadUInt64(reader, isLittleEndian);
-                }
-                else
-                {
-                    ph.p_offset = ELFParserUtils.ReadUInt32(reader, isLittleEndian);
-                    ph.p_vaddr = ELFParserUtils.ReadUInt32(reader, isLittleEndian);
-                    ph.p_paddr = ELFParserUtils.ReadUInt32(reader, isLittleEndian);
-                    ph.p_filesz = ELFParserUtils.ReadUInt32(reader, isLittleEndian);
-                    ph.p_memsz = ELFParserUtils.ReadUInt32(reader, isLittleEndian);
-                    ph.p_flags = ELFParserUtils.ReadUInt32(reader, isLittleEndian);
-                    ph.p_align = ELFParserUtils.ReadUInt32(reader, isLittleEndian);
-                }
-                parser.ProgramHeaders.Add(ph);
-            }
-        }
-
+        private static ELFProgramHeader Read32(ELFRecordReader reader) =>
+            new(reader.UInt32(), reader.Word(), reader.Word(), reader.Word(), reader.Word(), reader.Word(), reader.UInt32(), reader.Word());
     }
 }

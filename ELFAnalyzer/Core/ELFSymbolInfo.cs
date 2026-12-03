@@ -6,20 +6,20 @@ namespace PersonalTools.ELFAnalyzer.Core
     {
         public static string GetSymbolType(byte stInfo)
         {
-            byte type = (byte)(stInfo & 0x0F);
-            return ELFParserUtils.GetTypeName(typeof(SymbolType), type, "");
+            return ELFParserUtils.GetTypeName(typeof(SymbolType), Type(stInfo), "");
         }
 
         public static string GetSymbolBinding(byte stInfo)
         {
-            byte binding = (byte)(stInfo >> 4);
-            return ELFParserUtils.GetTypeName(typeof(SymbolBinding), binding, "");
+            return ELFParserUtils.GetTypeName(typeof(SymbolBinding), Binding(stInfo), "");
         }
 
         public static string GetSymbolVisibility(byte stOther)
         {
-            byte visibility = (byte)(stOther & 0x03);
-            return ELFParserUtils.GetTypeName(typeof(SymbolVisibility), visibility, "");
+            return ELFParserUtils.GetTypeName(typeof(SymbolVisibility), Visibility(stOther), "");
         }
+        private static byte Type(byte info) => (byte)(info & 15);
+        private static byte Binding(byte info) => (byte)(info >> 4);
+        private static byte Visibility(byte other) => (byte)(other & 3);
     }
 }

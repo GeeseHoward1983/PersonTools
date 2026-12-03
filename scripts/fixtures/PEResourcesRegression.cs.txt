@@ -7,6 +7,57 @@ internal static partial class Program
 {
     private const int ResourceDirectorySizeField = 0x98 + 112 + 20;
 
+    private static void CheckVersionTranslationSelection()
+    {
+        static byte[] Table(string id, string key, string value)
+            => Node(id, [], 0, 1, Node(key, Encoding.Unicode.GetBytes(value + "\0"), (ushort)(value.Length + 1), 1));
+
+        byte[] tables = Node("StringFileInfo", [], 0, 1,
+            Node("040904b0", [], 0, 1,
+                Node("COMPANYNAME", Encoding.Unicode.GetBytes("English\0"), 8, 1),
+                Node("FileVersion", Encoding.Unicode.GetBytes("1.0\0"), 4, 1)),
+            Table("080404e4", "CompanyName", "Chinese"));
+        (uint? Var, string Company, string Lang, bool HasFileVersion)[] cases =
+        [
+            (0x04e40804, "Chinese", "0804", false),
+            (0x04b00411, "English", "0409", true),
+            (null, "English", "0409", true),
+        ];
+        foreach (var item in cases)
+        {
+            byte[] version = Node("VS_VERSION_INFO", [], 0, 0,
+                item.Var is uint translation
+                    ? [tables, Node("VarFileInfo", [], 0, 1, Node("Translation", BitConverter.GetBytes(translation), 4, 0))]
+                    : [tables]);
+            byte[] image = VersionFixture(true);
+            U32(image, 0x98 + 112 + 20, (uint)(0x300 + version.Length));
+            U32(image, 0x584, (uint)version.Length);
+            version.CopyTo(image, 0x800);
+            WithFile(image, path =>
+            {
+                object info = Get(Parse(path), "AdditionalInfo");
+                Equal(item.Company, (string)Get(info, "CompanyName"), "selected table company");
+                Equal(item.HasFileVersion, (string)Get(info, "FileVersion") == "1.0", "no mixing string tables");
+                Equal(true, ((string)Get(info, "TranslationInfo")).Contains($"0x{item.Lang}", StringComparison.Ordinal), "selected table language");
+            });
+        }
+    }
+
+    private static void CheckTranslationLabels()
+    {
+        Type language = assembly.GetType("PersonalTools.Enums.LanguageType")!;
+        var format = assembly.GetType("PersonalTools.PEAnalyzer.Resources.PEResourceParserVersionLanguage")!
+            .GetMethod("FormatTranslation", BindingFlags.NonPublic | BindingFlags.Static)!;
+        string Describe(uint id, uint codePage, object locale) => (string)format.Invoke(null, [id, codePage, locale])!;
+        var simplified = Enum.Parse(language, "SimplifiedChinese");
+        var traditional = Enum.Parse(language, "TraditionalChinese");
+        var english = Enum.Parse(language, "English");
+        Equal("English (United States) (0x0409), UTF-16 (Little endian) (1200)", Describe(0x409, 1200, english), "English names");
+        Equal("英语（美国） (0x0409), 西欧 (Windows) (1252)", Describe(0x409, 1252, simplified), "simplified names");
+        Equal("英語（美國） (0x0409), 西歐 (Windows) (1252)", Describe(0x409, 1252, traditional), "traditional names");
+        Equal("未知語言 (0xFFFF), 未知代碼頁 (65535)", Describe(0xffff, 65535, traditional), "unknown labels");
+    }
+
     private static void CheckResourceDirectoryBounds()
     {
         byte[] b = VersionFixture(false);

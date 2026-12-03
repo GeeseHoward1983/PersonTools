@@ -89,7 +89,7 @@ internal static class Program
                 || p.Contains("\\Utils\\", StringComparison.OrdinalIgnoreCase)
                 || p.EndsWith("GlobalUsings.g.cs", StringComparison.Ordinal));
         var trees = paths.Select(p => CSharpSyntaxTree.ParseText(File.ReadAllText(p), parseOptions, p)).ToList();
-        if (args.Length > 6) trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(args[7]), parseOptions, args[7]));
+        foreach (string fixture in args.Skip(7)) trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(fixture), parseOptions, fixture));
         var references = items.GetProperty("ReferencePath").EnumerateArray().Select(i => i.GetProperty("FullPath").GetString()!).Distinct()
             .Select(p => MetadataReference.CreateFromFile(p));
         var compilation = CSharpCompilation.Create("PersonalTools.ELFHeaderRegression", trees, references,
@@ -144,7 +144,7 @@ internal static class Program
         int cases = 0;
         try
         {
-            // Exercise LSB, MSB, NONE and every invalid EI_DATA value for both bitnesses.
+            // Check exact output for both encodings and rejection of all reserved EI_DATA values.
             foreach (string culture in new[] { "", "en-US", "fr-FR", "ar-SA" })
             {
                 CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
@@ -152,6 +152,12 @@ internal static class Program
                 {
                     for (int data = 0; data <= byte.MaxValue; data++)
                     {
+                        if (data is not (1 or 2))
+                        {
+                            RejectEncoding(parserType, Fixture(is64Bit, (byte)data));
+                            cases++;
+                            continue;
+                        }
                         object parser = Activator.CreateInstance(parserType, [Fixture(is64Bit, (byte)data)])!;
                         string actual = (string)format.Invoke(null, [parser])!;
                         string expected = Expected(is64Bit, (byte)data);
@@ -160,7 +166,7 @@ internal static class Program
                         cases++;
                     }
                 }
-                Console.WriteLine($"PASS ELF32/ELF64, all EI_DATA bytes, exact text/spacing/newlines, culture={culture}");
+                Console.WriteLine($"PASS ELF32/ELF64, valid EI_DATA output and reserved value rejection, culture={culture}");
             }
         }
         finally { CultureInfo.CurrentCulture = originalCulture; }
@@ -168,6 +174,13 @@ internal static class Program
         if (args.Length > 6)
             assembly.GetType("UIHelperRegression")!.GetMethod("Verify", BindingFlags.Static | BindingFlags.Public)!.Invoke(null, [args[6]]);
         return 0;
+    }
+
+    private static void RejectEncoding(Type parserType, byte[] data)
+    {
+        try { _ = Activator.CreateInstance(parserType, [data]); }
+        catch (TargetInvocationException ex) when (ex.InnerException is InvalidDataException) { return; }
+        throw new InvalidOperationException($"Unsupported EI_DATA {data[5]} was accepted.");
     }
 
     private static void VerifyArchitecture(Compilation compilation, bool all)
@@ -303,6 +316,7 @@ $validationArgs = @($inputPath, $MinimumMaintainability, $reportPath, $MinimumCl
 if ($IncludeUIHelper) {
     $validationArgs += Join-Path $PSScriptRoot 'fixtures/ELFUIHelper.expected.json'
     $validationArgs += Join-Path $PSScriptRoot 'fixtures/ELFUIHelperRegression.cs.txt'
+    $validationArgs += Join-Path $PSScriptRoot 'fixtures/ELFCoreRegression.cs.txt'
 }
 dotnet run --project (Join-Path $testDir 'Regression.csproj') -c $Configuration -v:q -- @validationArgs
 if ($LASTEXITCODE -ne 0) { throw 'ELF 回归测试或代码指标检查失败。' }

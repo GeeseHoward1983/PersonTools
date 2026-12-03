@@ -7,16 +7,17 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using var json = JsonDocument.Parse(File.ReadAllText(args[0]));
 var inputs = json.RootElement.GetProperty("Items");
 var directory = Path.GetFullPath(args[1]);
+var includeFieldsAndTypes = args.Contains("--include-fields-and-types", StringComparer.Ordinal);
 var defines = json.RootElement.GetProperty("Properties").GetProperty("DefineConstants").GetString()!;
 var options = new CSharpParseOptions(LanguageVersion.Default, preprocessorSymbols: defines.Split(';', StringSplitOptions.RemoveEmptyEntries));
 var trees = Paths("Compile").Select(p => CSharpSyntaxTree.ParseText(File.ReadAllText(p), options, p)).ToArray();
 var refs = Paths("ReferencePath").Select(p => MetadataReference.CreateFromFile(p));
-var compilation = CSharpCompilation.Create("PEAnalyzerMetrics", trees, refs,
+var compilation = CSharpCompilation.Create("AnalyzerMetrics", trees, refs,
     new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 var analyzerTrees = trees.Where(t => t.FilePath.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).ToArray();
 var errors = analyzerTrees.SelectMany(t => compilation.GetSemanticModel(t).GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
 if (errors.Length > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, errors.Select(d => d.ToString())));
-var types = analyzerTrees.SelectMany(t => t.GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>()
+var types = analyzerTrees.SelectMany(t => t.GetRoot().DescendantNodes().Where(node => node is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax)
     .Select(node => (INamedTypeSymbol)compilation.GetSemanticModel(t).GetDeclaredSymbol(node)!))
     .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default).ToArray();
 var context = new CodeMetricsAnalysisContext(compilation, CancellationToken.None);
@@ -24,7 +25,8 @@ var reports = new List<CodeAnalysisMetricData>();
 foreach (var type in types) reports.Add(await CodeAnalysisMetricData.ComputeAsync(type, context));
 var measured = reports.SelectMany(Flatten).Where(r => !r.Symbol.IsImplicitlyDeclared)
     .GroupBy(r => r.Symbol, SymbolEqualityComparer.Default).ToDictionary(group => group.Key!, group => group.First(), SymbolEqualityComparer.Default);
-var expected = types.SelectMany(type => type.GetMembers()).Where(symbol => !symbol.IsImplicitlyDeclared && Gate(symbol) != null).ToArray();
+var expected = types.Cast<ISymbol>().Concat(types.SelectMany(type => type.GetMembers()))
+    .Where(symbol => !symbol.IsImplicitlyDeclared && Gate(symbol) != null).Distinct(SymbolEqualityComparer.Default).ToArray();
 var missing = expected.Where(symbol => !measured.ContainsKey(symbol)).ToArray();
 var rows = measured.Values.Select(r => new
     {
@@ -32,7 +34,7 @@ var rows = measured.Values.Select(r => new
         r.ExecutableLines, Gate = Gate(r.Symbol)
     }).OrderBy(r => r.MaintainabilityIndex).ThenBy(r => r.Name, StringComparer.Ordinal).ToArray();
 File.WriteAllText(args[3], JsonSerializer.Serialize(rows, new JsonSerializerOptions { WriteIndented = true }));
-var minimum = int.Parse(args[2]);
+var minimum = int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture);
 var failed = rows.Where(r => r.Gate != null && r.MaintainabilityIndex < minimum).ToArray();
 foreach (var symbol in missing) Console.WriteLine($"Missing metrics: {symbol.ToDisplayString()}");
 foreach (var row in failed) Console.WriteLine($"MI={row.MaintainabilityIndex} [{row.Gate}] {row.Name}");
@@ -40,9 +42,13 @@ foreach (var group in rows.Where(r => r.Gate != null).GroupBy(r => r.Gate).Order
     Console.WriteLine($"{group.Key}: {group.Count(r => r.MaintainabilityIndex >= minimum)}/{group.Count()} reach MI >= {minimum}; minimum {group.Min(r => r.MaintainabilityIndex)}.");
 return expected.Length == 0 || missing.Length != 0 || failed.Length != 0 ? 1 : 0;
 
-static string? Gate(ISymbol symbol)
+string? Gate(ISymbol symbol)
 {
+    if (includeFieldsAndTypes && symbol is IFieldSymbol) return "Fields";
+    if (includeFieldsAndTypes && symbol is INamedTypeSymbol) return "Types";
     if (symbol is IPropertySymbol) return "Properties";
+    if (symbol is IEventSymbol) return "Events";
+    if (symbol is IMethodSymbol { AssociatedSymbol: IEventSymbol }) return "Event accessors";
     if (symbol is IMethodSymbol { AssociatedSymbol: IPropertySymbol }) return "Property accessors";
     return symbol is IMethodSymbol ? "Methods" : null;
 }

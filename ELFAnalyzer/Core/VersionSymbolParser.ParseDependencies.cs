@@ -5,126 +5,110 @@ namespace PersonalTools.ELFAnalyzer.Core
 {
     internal static partial class VersionSymbolParser
     {
+        private const int NeedSize = 16;
+        private const int NeedAuxSize = 16;
+        private sealed record VersionContext(byte[] Bytes, byte[] Strings, ELFHeader Header, ulong Limit)
+        {
+            internal uint NeedNextAt(int offset) => NeedNext(this, offset);
+            internal uint DefinitionNextAt(int offset) => DefinitionNext(this, offset);
+            internal NeedAux AuxiliaryAt(int offset) => ReadAuxiliary(this, offset);
+        }
+        private readonly record struct NeedHeader(ushort Revision, ushort Count, uint File, uint Aux, uint Next);
+        internal sealed record Need(int Offset, ushort Revision, ushort Count, string File, IReadOnlyList<NeedAux> Versions);
+        internal readonly record struct NeedAux(int Offset, ushort Flags, ushort Index, string Name);
+
+        private static VersionContext Context(ELFParser parser, ELFSectionHeader section, DynamicTag address, DynamicTag count) =>
+            new(parser.CopySectionData(section), Strings(parser, section), parser.Header, Limit(parser, section, address, count) ?? ulong.MaxValue);
+
+        private static IEnumerable<int> Offsets(VersionContext context, int size, Func<int, uint> relative) =>
+            Offsets(new Chain(context.Bytes.Length, size, relative), 0, context.Limit);
+
+        private sealed record Chain(int End, int Size, Func<int, uint> Relative)
+        {
+            internal int? NextAt(int offset) => NextRecord(offset, Size, End, Relative);
+            internal int? First(int start) => FirstOffset(start, Size, End);
+        }
+
+        private static IEnumerable<int> Offsets(Chain chain, int start, ulong limit) => Walk(new ChainCursor(chain, chain.First(start), limit));
+
+        private static IEnumerable<int> Walk(ChainCursor cursor)
+        {
+            while (cursor.HasNext) yield return cursor.Take();
+        }
+
+        private sealed class ChainCursor(Chain chain, int? offset, ulong remaining)
+        {
+            internal bool HasNext => offset.HasValue && remaining > 0;
+
+            internal int Take() => Advance(offset.GetValueOrDefault());
+
+            private int Advance(int current)
+            {
+                MoveNext(current);
+                return current;
+            }
+
+            private void MoveNext(int current)
+            {
+                remaining--;
+                offset = Next(current);
+            }
+
+            private int? Next(int current) => chain.NextAt(current);
+        }
+
+        private static int? FirstOffset(int start, int size, int end) => CanRead(start, size, end) ? start : null;
+        private static int? NextRecord(int offset, int size, int end, Func<int, uint> relative) => Next(offset, relative(offset), end, size);
+        private static int End(VersionContext context, int offset, uint relative) => RecordEnd(offset, relative, context.Bytes.Length);
+        private static uint ReadU32(VersionContext context, int offset) => ELFParserUtils.ReadUInt32(context.Bytes, offset, context.Header.IsLittleEndian());
+        private static string ReadName(VersionContext context, int offset) => Name(context.Strings, ReadU32(context, offset));
+
         private static void ParseVersionDependencies(ELFParser parser)
         {
-            // 查找版本依赖 (DT_VERNEED)
-            long verneedAddr = FindDynamicValue(parser, DynamicTag.DT_VERNEED);
-            long verneedNum = FindDynamicValue(parser, DynamicTag.DT_VERNEEDNUM);
-
-            if (verneedAddr > 0 && verneedNum > 0)
-            {
-                parser.VersionDependencies = [];
-
-                Models.ELFSectionHeader? verneedSection = ELFParserUtils.FindSectionByAddress(parser, (ulong)verneedAddr);
-                if (verneedSection != null)
-                {
-                    // verneedNum 来自不可信 DT_VERNEEDNUM；夹到 [0, int.MaxValue] 而非直接 (int) 截断，
-                    // 与 ParseVersionDefinitions 对 verdefNum 的处理一致，否则 >int.MaxValue 时截成负值会被
-                    // WalkVerneed 当作"不限项数"。ParseVerNeedEntries 内另有节边界兜底。
-                    int count = verneedNum > int.MaxValue ? int.MaxValue : (int)verneedNum;
-                    ParseVerNeedEntries(parser, verneedSection.Value, count);
-                }
-            }
+            foreach (ELFSectionHeader section in Sections(parser, SectionType.SHT_GNU_verneed)) RegisterNeeds(parser, section);
         }
 
-        private static void ParseVerNeedEntries(ELFParser parser, Models.ELFSectionHeader section, int count)
+        private static void RegisterNeeds(ELFParser parser, ELFSectionHeader section)
         {
-            if (parser.VersionDependencies == null ||
-                !ELFParserUtils.TryGetLinkedStringTable(parser, section, out byte[] strTabData, out bool isLittleEndian))
-            {
-                return;
-            }
-
-            WalkVerneed(parser, (long)section.sh_offset, GetSectionEndOffset(parser, section), count, isLittleEndian,
-                onVerneed: (_, _) => { },
-                onVernaux: auxOffset =>
-                {
-                    ushort flags = ELFParserUtils.ReadUInt16(parser.FileData, (int)auxOffset + 6, isLittleEndian);
-                    uint nameOffset = ELFParserUtils.ReadUInt32(parser.FileData, (int)auxOffset + 8, isLittleEndian);
-                    string versionName = ELFParserUtils.ExtractStringFromBytes(strTabData, (int)nameOffset);
-
-                    // 使用版本索引作为键，而不是顺序
-                    ushort verIndex = (ushort)(flags & 0x7fff); // 去除隐藏标志
-                    parser.VersionDependencies.TryAdd(verIndex, versionName);
-                });
+            foreach (Need entry in ReadNeeds(parser, section)) RegisterAuxiliaries(parser, entry);
         }
 
-        // verneed/verdef 节的文件内结束偏移，夹到文件长度；sh_offset+sh_size 回绕或越界时退回文件末尾。
-        // 供版本遍历把 offset/auxOffset 硬夹在本节内，防止链表小步进跨越整份文件。
-        internal static long GetSectionEndOffset(ELFParser parser, Models.ELFSectionHeader section)
+        private static void RegisterAuxiliaries(ELFParser parser, Need entry)
         {
-            ulong end = section.sh_offset + section.sh_size;
-            if (end < section.sh_offset || end > (ulong)parser.FileData.Length)
-            {
-                return parser.FileData.Length;
-            }
-
-            return (long)end;
+            foreach (NeedAux aux in entry.Versions) parser.VersionDependencies.TryAdd(aux.Index, aux.Name);
         }
 
-        // 遍历 verneed(.gnu.version_r) 链表：对每个 verneed 项回调 onVerneed(项文件偏移, vn_cnt)，
-        // 再对其下每个 vernaux 项回调 onVernaux(辅助项文件偏移)。maxCount<=0 表示不限项数（仅靠 vn_next==0/越界停止）。
-        // 返回已处理的 verneed 项数。链表步进(+2 vn_cnt / +8 vn_aux / +12 vn_next / 辅助项 +12 vna_next)与边界在此单点维护，
-        // 供版本依赖的“解析填表”与“格式化输出”两路复用。
-        internal static int WalkVerneed(ELFParser parser, long sectionStart, long sectionEnd, int maxCount, bool isLittleEndian,
-            Action<long, ushort> onVerneed, Action<long> onVernaux)
+        internal static IEnumerable<Need> ReadNeeds(ELFParser parser, ELFSectionHeader section) =>
+            ReadNeeds(Context(parser, section, DynamicTag.DT_VERNEED, DynamicTag.DT_VERNEEDNUM));
+
+        private static IEnumerable<Need> ReadNeeds(VersionContext context)
         {
-            // 把遍历硬夹在 verneed 节 [sectionStart, sectionEnd) 内，并对 vernaux 总步数设全局硬上界，
-            // 防畸形 DT_VERNEEDNUM / vn_cnt(≤65535) / 小步进 vn_next、vna_next 构成 O(N×M) CPU/内存耗尽
-            // （与 exidx 未命中回扫的双上界修复同款）。
-            const int MaxTotalVernaux = 1_000_000;
-            // 外层 verneed 项数硬上界（与 ParseVerDefEntries 的 MaxVerDefEntries 同款）：
-            // maxCount<=0（格式化路径）且 vn_cnt=0 时 MaxTotalVernaux 不生效，畸形 vn_next=1 可小步进迭代至节尾
-            const int MaxVerneedEntries = 1_000_000;
-
-            if (sectionEnd > parser.FileData.Length)
-            {
-                sectionEnd = parser.FileData.Length;
-            }
-
-            long offset = sectionStart;
-            int processed = 0;
-            int totalAux = 0;
-
-            while ((maxCount <= 0 || processed < maxCount) && processed < MaxVerneedEntries && offset + 16 <= sectionEnd)
-            {
-                ushort vn_cnt = ELFParserUtils.ReadUInt16(parser.FileData, (int)offset + 2, isLittleEndian);
-                uint vn_aux = ELFParserUtils.ReadUInt32(parser.FileData, (int)offset + 8, isLittleEndian);
-                uint vn_next = ELFParserUtils.ReadUInt32(parser.FileData, (int)offset + 12, isLittleEndian);
-
-                onVerneed(offset, vn_cnt);
-
-                long auxOffset = offset + vn_aux;
-                int auxProcessed = 0;
-                while (auxProcessed < vn_cnt && auxOffset + 16 <= sectionEnd)
-                {
-                    if (totalAux >= MaxTotalVernaux)
-                    {
-                        return processed; // 达全局 vernaux 步数上界，畸形输入下提前收尾，避免挂死
-                    }
-
-                    uint auxNext = ELFParserUtils.ReadUInt32(parser.FileData, (int)auxOffset + 12, isLittleEndian);
-                    onVernaux(auxOffset);
-                    auxProcessed++;
-                    totalAux++;
-                    if (auxNext == 0)
-                    {
-                        break;
-                    }
-
-                    auxOffset += auxNext;
-                }
-
-                processed++;
-                if (vn_next == 0)
-                {
-                    break; // 没有更多版本需求
-                }
-
-                offset += vn_next; // 移动到下一个版本需求
-            }
-
-            return processed;
+            foreach (int offset in Offsets(context, NeedSize, context.NeedNextAt)) yield return ReadNeed(context, offset);
         }
+
+        private static uint NeedNext(VersionContext context, int offset) => ReadU32(context, offset + 12);
+        private static Need ReadNeed(VersionContext context, int offset) => ReadNeed(context, offset, ReadNeedFields(ReaderAt(context, offset)));
+        private static ELFRecordReader ReaderAt(VersionContext context, int offset) => new(context.Bytes.AsSpan(offset), context.Header);
+        private static NeedHeader ReadNeedFields(ELFRecordReader reader) => ReadNeedTail(ref reader, reader.Half(), reader.Half());
+        private static NeedHeader ReadNeedTail(ref ELFRecordReader reader, ushort revision, ushort count) => new(revision, count, reader.UInt32(), reader.UInt32(), reader.UInt32());
+
+        private static Need ReadNeed(VersionContext context, int offset, NeedHeader header) =>
+            new(offset, header.Revision, header.Count, Name(context.Strings, header.File), ReadAuxiliaries(context, offset, header));
+
+        private static NeedAux[] ReadAuxiliaries(VersionContext context, int offset, NeedHeader header) =>
+            header.Aux >= NeedSize ? ReadAuxiliaries(context, header, End(context, offset, header.Next), (long)offset + header.Aux) : [];
+
+        private static NeedAux[] ReadAuxiliaries(VersionContext context, NeedHeader header, int end, long start) =>
+            CanRead(start, NeedAuxSize, end) ? Auxiliaries(context, header.Count, end, (int)start).ToArray() : [];
+
+        private static IEnumerable<NeedAux> Auxiliaries(VersionContext context, ushort count, int end, int start) =>
+            AuxiliaryOffsets(context, count, end, start).Select(context.AuxiliaryAt);
+
+        private static IEnumerable<int> AuxiliaryOffsets(VersionContext context, ushort count, int end, int start) =>
+            Offsets(new Chain(end, NeedAuxSize, context.NeedNextAt), start, count);
+
+        private static NeedAux ReadAuxiliary(VersionContext context, int offset) => ReadAuxiliary(context, offset, ReaderAt(context, offset + 4));
+        private static NeedAux ReadAuxiliary(VersionContext context, int offset, ELFRecordReader reader) =>
+            new(offset, reader.Half(), ELFSymbolNameResolver.VersionIndex(reader.Half()), Name(context.Strings, reader.UInt32()));
     }
 }

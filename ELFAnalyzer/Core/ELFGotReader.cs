@@ -7,7 +7,10 @@ namespace PersonalTools.ELFAnalyzer.Core
         private const int MaxGotEntries = 2_000_000;
         private static readonly string[] RelocationSections = [".rela.plt", ".rel.plt", ".rela.dyn", ".rel.dyn"];
         private sealed record GotContext(ELFParser Parser, ELFSectionHeader Section, string Name,
-            Dictionary<ulong, ELFRelocationReference> Relocations);
+            Dictionary<ulong, ELFRelocationReference> Relocations)
+        {
+            internal ELFGotEntryData Read(int index) => ReadEntry(this, index);
+        }
         private readonly record struct GotSlot(ulong Address, long FileOffset);
 
         internal static List<ELFGotEntryData> ReadSection(ELFParser parser, string name)
@@ -18,17 +21,28 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static Dictionary<ulong, ELFRelocationReference> BuildRelocationMap(ELFParser parser)
         {
             // 直接用数值 r_offset 建索引，不再把十六进制显示字符串反解析回地址。
-            return RelocationSections.SelectMany(name => ReadRelocations(parser, name))
+            return Relocations(parser)
                 .Aggregate(new Dictionary<ulong, ELFRelocationReference>(), StoreRelocation);
+        }
+
+        private static IEnumerable<ELFRelocationReference> Relocations(ELFParser parser) =>
+            RelocationSections.SelectMany(new RelocationReader(parser).Read);
+
+        private sealed record RelocationReader(ELFParser Parser)
+        {
+            internal IEnumerable<ELFRelocationReference> Read(string name) => ReadRelocations(Parser, name);
         }
 
         private static Dictionary<ulong, ELFRelocationReference> StoreRelocation(Dictionary<ulong, ELFRelocationReference> map,
             ELFRelocationReference relocation)
         {
             // 与原顺序一致：重复地址的最后一个条目覆盖前面的条目。
-            map[relocation.Entry.Offset] = relocation;
+            StoreRelocation(map, Offset(relocation), relocation);
             return map;
         }
+
+        private static void StoreRelocation(Dictionary<ulong, ELFRelocationReference> map, ulong offset, ELFRelocationReference relocation) => map[offset] = relocation;
+        private static ulong Offset(ELFRelocationReference relocation) => relocation.Entry.Offset;
 
         private static IEnumerable<ELFRelocationReference> ReadRelocations(ELFParser parser, string name)
         {
@@ -37,7 +51,15 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         private static IEnumerable<ELFRelocationReference> GetReferences(ELFRelocationSectionData? section)
         {
-            return section?.Entries.Select(entry => new ELFRelocationReference(entry, section)) ?? [];
+            return section == null ? [] : References(section);
+        }
+
+        private static IEnumerable<ELFRelocationReference> References(ELFRelocationSectionData section) =>
+            section.Entries.Select(new ReferencesForSection(section).Create);
+
+        private sealed record ReferencesForSection(ELFRelocationSectionData Section)
+        {
+            internal ELFRelocationReference Create(ELFRelocationEntryData entry) => new(entry, Section);
         }
 
         private static List<ELFGotEntryData> ReadSection(ELFParser parser, string name, Dictionary<ulong, ELFRelocationReference> relocations)
@@ -53,7 +75,7 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         private static List<ELFGotEntryData> ReadEntries(GotContext context)
         {
-            return Enumerable.Range(0, GetEntryCount(context)).Select(index => ReadEntry(context, index)).ToList();
+            return ELFSequence.Read(GetEntryCount(context), context.Read);
         }
 
         private static int GetPointerSize(ELFParser parser) => parser.Is64Bit ? 8 : 4;

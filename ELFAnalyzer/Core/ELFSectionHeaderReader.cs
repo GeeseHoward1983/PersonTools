@@ -1,5 +1,5 @@
 using PersonalTools.Enums;
-using System.IO;
+using PersonalTools.ELFAnalyzer.Models;
 
 namespace PersonalTools.ELFAnalyzer.Core
 {
@@ -18,76 +18,48 @@ namespace PersonalTools.ELFAnalyzer.Core
         }
 
         // 节标志位 → 字符（顺序与 readelf 一致）
-        private static readonly (SectionAttributes Flag, char Char)[] s_sectionFlagChars =
-        [
-            (SectionAttributes.SHF_WRITE, 'W'),
-            (SectionAttributes.SHF_ALLOC, 'A'),
-            (SectionAttributes.SHF_EXECINSTR, 'X'),
-            (SectionAttributes.SHF_MERGE, 'M'),
-            (SectionAttributes.SHF_STRINGS, 'S'),
-            (SectionAttributes.SHF_INFO_LINK, 'I'),
-            (SectionAttributes.SHF_LINK_ORDER, 'L'),
-            (SectionAttributes.SHF_OS_NONCONFORMING, 'O'),
-            (SectionAttributes.SHF_GROUP, 'G'),
-            (SectionAttributes.SHF_TLS, 'T'),
-            (SectionAttributes.SHF_COMPRESSED, 'C'),
-            (SectionAttributes.SHF_ARM_PURECODE, 'y'),
-        ];
+        private static readonly (SectionAttributes Flag, char Char)[] s_sectionFlagChars = ELFLabelTable.SectionFlags(ELFSectionLabels.Flags);
 
-        public static string GetSectionFlags(ulong shFlags)
+        public static string GetSectionFlags(ulong flags) => new(FlagChars(flags).ToArray());
+        private static IEnumerable<char> FlagChars(ulong flags) => MatchingFlags(flags).Select(FlagChar);
+        private static IEnumerable<(SectionAttributes Flag, char Char)> MatchingFlags(ulong flags) => s_sectionFlagChars.Where(new FlagFilter(flags).Matches);
+        private static char FlagChar((SectionAttributes Flag, char Char) item) => item.Char;
+        private readonly record struct FlagFilter(ulong Flags)
         {
-            string sectionFlags = "";
-            foreach ((SectionAttributes flag, char ch) in s_sectionFlagChars)
-            {
-                if ((shFlags & (ulong)flag) != 0)
-                {
-                    sectionFlags += ch;
-                }
-            }
-            return sectionFlags;
+            internal bool Matches((SectionAttributes Flag, char Char) item) => Includes(item.Flag);
+            private bool Includes(SectionAttributes flag) => (Flags & (ulong)flag) != 0;
         }
 
-        internal static void ReadSectionHeaders(ELFParser parser, BinaryReader reader, bool isLittleEndian)
+        internal static void ReadSectionHeaders(ELFParser parser)
         {
-            if (parser.Header.e_shnum == 0)
-            {
-                return;
-            }
-
-            // 安全：校验节头表起始偏移落在文件内，避免越界 Seek 后 ReadExactly 抛 EndOfStreamException
-            if (parser.Header.e_shoff >= (ulong)parser.FileData.Length)
-            {
-                return;
-            }
-
-            int shEntrySize = parser.Is64Bit ? ELFConstants.SectionHeaderSize64 : ELFConstants.SectionHeaderSize32;
-            reader.BaseStream.Seek((long)parser.Header.e_shoff, SeekOrigin.Begin);
-
-            parser.SectionHeaders = [];
-            for (int i = 0; i < parser.Header.e_shnum; i++)
-            {
-                // 剩余字节不足一个完整节头项时停止，避免畸形 e_shnum 导致越界读取
-                if (reader.BaseStream.Position + shEntrySize > reader.BaseStream.Length)
-                {
-                    break;
-                }
-
-                Models.ELFSectionHeader sh = new()
-                {
-                    sh_name = ELFParserUtils.ReadUInt32(reader, isLittleEndian),
-                    sh_type = ELFParserUtils.ReadUInt32(reader, isLittleEndian),
-                    sh_flags = parser.Is64Bit ? ELFParserUtils.ReadUInt64(reader, isLittleEndian) : ELFParserUtils.ReadUInt32(reader, isLittleEndian),
-                    sh_addr = parser.Is64Bit ? ELFParserUtils.ReadUInt64(reader, isLittleEndian) : ELFParserUtils.ReadUInt32(reader, isLittleEndian),
-                    sh_offset = parser.Is64Bit ? ELFParserUtils.ReadUInt64(reader, isLittleEndian) : ELFParserUtils.ReadUInt32(reader, isLittleEndian),
-                    sh_size = parser.Is64Bit ? ELFParserUtils.ReadUInt64(reader, isLittleEndian) : ELFParserUtils.ReadUInt32(reader, isLittleEndian),
-                    sh_link = ELFParserUtils.ReadUInt32(reader, isLittleEndian),
-                    sh_info = ELFParserUtils.ReadUInt32(reader, isLittleEndian),
-                    sh_addralign = parser.Is64Bit ? ELFParserUtils.ReadUInt64(reader, isLittleEndian) : ELFParserUtils.ReadUInt32(reader, isLittleEndian),
-                    sh_entsize = parser.Is64Bit ? ELFParserUtils.ReadUInt64(reader, isLittleEndian) : ELFParserUtils.ReadUInt32(reader, isLittleEndian)
-                };
-                parser.SectionHeaders.Add(sh);
-            }
+            StoreSections(parser, SectionLayout(parser));
         }
 
+        private static ELFTableLayout SectionLayout(ELFParser parser) => Layout(parser, SectionCount(parser));
+        private static void StoreSections(ELFParser parser, ELFTableLayout table) => parser.SectionHeaders = ReadTable(parser, table);
+        private static List<ELFSectionHeader> ReadTable(ELFParser parser, ELFTableLayout table) => table.Read(new TableReader(parser, table).Read);
+
+        internal static ELFSectionHeader ReadSectionZero(ELFParser parser) => ReadFirstEntry(parser, Layout(parser, 1));
+        private static ELFSectionHeader ReadFirstEntry(ELFParser parser, ELFTableLayout table) => table.Count == 1 ? ReadEntry(parser, table, 0) : default;
+        private static ulong SectionCount(ELFParser parser) => parser.Header.e_shnum != 0 ? parser.Header.e_shnum : parser.SectionZero.sh_size;
+
+        private sealed record TableReader(ELFParser Parser, ELFTableLayout Table)
+        {
+            internal ELFSectionHeader Read(int index) => ReadEntry(Parser, Table, index);
+        }
+
+        private static ELFTableLayout Layout(ELFParser parser, ulong count) =>
+            ELFTableLayout.Create(parser.FileData, parser.Header.e_shoff, parser.Header.e_shentsize, count, RecordSize(parser));
+
+        private static int RecordSize(ELFParser parser) => parser.Is64Bit ? ELFConstants.SectionHeaderSize64 : ELFConstants.SectionHeaderSize32;
+
+        private static ELFSectionHeader ReadEntry(ELFParser parser, ELFTableLayout table, int index) =>
+            ReadSection(new ELFRecordReader(table.Entry(parser.FileData, index), parser.Header));
+
+        private static ELFSectionHeader ReadSection(ELFRecordReader reader) =>
+            ReadSection(ref reader, reader.UInt32(), reader.UInt32(), reader.Word());
+
+        private static ELFSectionHeader ReadSection(ref ELFRecordReader reader, uint name, uint type, ulong flags) =>
+            new(name, type, flags, reader.Word(), reader.Word(), reader.Word(), reader.UInt32(), reader.UInt32(), reader.Word(), reader.Word());
     }
 }

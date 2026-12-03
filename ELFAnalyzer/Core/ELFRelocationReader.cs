@@ -6,7 +6,10 @@ namespace PersonalTools.ELFAnalyzer.Core
     internal static class ELFRelocationReader
     {
         private sealed record RelocationContext(ELFParser Parser, ELFSectionHeader Section, string Name,
-            byte[] Data, List<ELFSymbol> Symbols, SectionType SymbolType);
+            byte[] Data, List<ELFSymbol> Symbols, SectionType SymbolType)
+        {
+            internal ELFRelocationEntryData Read(int index) => ReadEntry(this, index);
+        }
 
         internal static ELFRelocationSectionData? ReadSection(ELFParser parser, string name)
         {
@@ -17,8 +20,16 @@ namespace PersonalTools.ELFAnalyzer.Core
         {
             // 同名但非 REL/RELA 的节不能遮挡后面的真正重定位节。
             return ELFSectionLocator.FindIndex(parser,
-                index => ELFSymbolNameResolver.GetSectionName(parser, index) == sectionName && IsRelocationSection(parser.SectionHeaders[index]));
+                new RelocationFilter(parser, sectionName).Matches);
         }
+
+        private sealed record RelocationFilter(ELFParser Parser, string Name)
+        {
+            internal bool Matches(int index) => ELFRelocationReader.Matches(Parser, index, Name);
+        }
+
+        private static bool Matches(ELFParser parser, int index, string name) =>
+            IsRelocationSection(parser.SectionHeaders[index]) && ELFSectionLocator.NameMatches(parser, index, name);
 
         private static bool IsRelocationSection(ELFSectionHeader section)
         {
@@ -45,20 +56,20 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         private static List<ELFRelocationEntryData> ReadEntries(RelocationContext context)
         {
-            return Enumerable.Range(0, GetRelocationEntryCount(context))
-                .Select(index => CreateEntry(context, ReadRelocationEntry(context, index))).ToList();
+            return ELFSequence.Read(GetRelocationEntryCount(context), context.Read);
         }
 
-        private static int GetRelocationEntryCount(RelocationContext context)
-        {
-            // 同时约束声明条数和实际字节数，防止截断、零步长或畸形节导致越界。
-            return (int)Math.Min(context.Section.sh_size / context.Section.sh_entsize,
-                (ulong)(context.Data.Length / GetRelocationEntrySize(context.Parser.Is64Bit, IsRela(context))));
-        }
+        private static ELFRelocationEntryData ReadEntry(RelocationContext context, int index) => CreateEntry(context, ReadRelocationEntry(context, index));
 
+        private static int GetRelocationEntryCount(RelocationContext context) =>
+            ValidStride(context) ? EntryCount(context.Data.Length, context.Section.sh_entsize) : 0;
+
+        private static bool ValidStride(RelocationContext context) => context.Section.sh_entsize >= (ulong)RecordSize(context);
+        private static int EntryCount(int length, ulong stride) => (int)((ulong)length / stride);
         private static bool IsRela(RelocationContext context) => context.Section.sh_type == (uint)SectionType.SHT_RELA;
-
-        private static int GetRelocationEntrySize(bool is64Bit, bool isRela) => is64Bit ? (isRela ? 24 : 16) : (isRela ? 12 : 8);
+        private static int RecordSize(RelocationContext context) => WordSize(context.Parser) * WordCount(context);
+        private static int WordSize(ELFParser parser) => parser.Is64Bit ? 8 : 4;
+        private static int WordCount(RelocationContext context) => IsRela(context) ? 3 : 2;
 
         private static ELFRelocationEntryData CreateEntry(RelocationContext context, (ulong Offset, ulong Info, long Addend) entry)
         {
@@ -71,78 +82,23 @@ namespace PersonalTools.ELFAnalyzer.Core
             return new ELFRelocationEntryData(entry.Offset, entry.Info, info.Symbol, info.Type, IsRela(context) ? entry.Addend : null);
         }
 
-        private static List<ELFSymbol> ReadRelocationSymbols(ELFParser parser, int index)
-        {
-            // 复用 Parser 的符号缓存；GOT 和多个重定位节不重复解析关联符号表。
-            return parser.GetOrParseSymbols(index, () => ParseRelocationSymbols(parser, parser.GetSectionData(index)));
-        }
+        private static List<ELFSymbol> ReadRelocationSymbols(ELFParser parser, int index) =>
+            ValidSymbolIndex(parser, index) ? ELFSymbolTableReader.ReadTable(parser, index) : [];
 
-        private static List<ELFSymbol> ParseRelocationSymbols(ELFParser parser, byte[] data)
-        {
-            return Enumerable.Range(0, data.Length / GetSymbolEntrySize(parser.Is64Bit))
-                .Select(index => ReadSymbolAtIndex(parser, data, index)).ToList();
-        }
+        private static bool ValidSymbolIndex(ELFParser parser, int index) =>
+            (uint)index < parser.SectionHeaders.Count && ELFSymbolTableReader.IsSymbolTable(parser.SectionHeaders[index]);
 
-        private static ELFSymbol ReadSymbolAtIndex(ELFParser parser, byte[] data, int index)
-        {
-            return ReadSymbol(parser, data, index * GetSymbolEntrySize(parser.Is64Bit));
-        }
+        private static (ulong Offset, ulong Info, long Addend) ReadRelocationEntry(RelocationContext context, int index) =>
+            ReadRelocationEntry(context, EntryOffset(context, index));
 
-        private static int GetSymbolEntrySize(bool is64Bit)
-        {
-            return is64Bit ? 24 : 16;
-        }
+        private static ulong EntryOffset(RelocationContext context, int index) => (ulong)index * context.Section.sh_entsize;
 
-        private static ELFSymbol ReadSymbol(ELFParser parser, byte[] data, int offset)
-        {
-            return parser.Is64Bit ? ReadSymbol64(data, offset, parser.Header.IsLittleEndian())
-                : ReadSymbol32(data, offset, parser.Header.IsLittleEndian());
-        }
+        private static (ulong Offset, ulong Info, long Addend) ReadRelocationEntry(RelocationContext context, ulong offset) =>
+            ReadEntry(ReaderAt(context, offset), IsRela(context));
 
-        private static ELFSymbol ReadSymbol64(byte[] d, int b, bool little) => new()
-        {
-            StName = ELFParserUtils.ReadUInt32(d, b, little),
-            StInfo = d[b + 4],
-            StOther = d[b + 5],
-            StShndx = ELFParserUtils.ReadUInt16(d, b + 6, little),
-            StValue = ELFParserUtils.ReadUInt64(d, b + 8, little),
-            StSize = ELFParserUtils.ReadUInt64(d, b + 16, little)
-        };
-
-        private static ELFSymbol ReadSymbol32(byte[] d, int b, bool little) => new()
-        {
-            StName = ELFParserUtils.ReadUInt32(d, b, little),
-            StValue = ELFParserUtils.ReadUInt32(d, b + 4, little),
-            StSize = ELFParserUtils.ReadUInt32(d, b + 8, little),
-            StInfo = d[b + 12],
-            StOther = d[b + 13],
-            StShndx = ELFParserUtils.ReadUInt16(d, b + 14, little)
-        };
-
-        private static (ulong Offset, ulong Info, long Addend) ReadRelocationEntry(RelocationContext context, int index)
-        {
-            return ReadRelocationEntryAtOffset(context,
-                index * GetRelocationEntrySize(context.Parser.Is64Bit, IsRela(context)));
-        }
-
-        private static (ulong Offset, ulong Info, long Addend) ReadRelocationEntryAtOffset(RelocationContext context, int offset)
-        {
-            return context.Parser.Is64Bit ? ReadRelocation64(context, offset) : ReadRelocation32(context, offset);
-        }
-
-        private static (ulong Offset, ulong Info, long Addend) ReadRelocation64(RelocationContext context, int offset)
-        {
-            return (ELFParserUtils.ReadUInt64(context.Data, offset, context.Parser.Header.IsLittleEndian()),
-                ELFParserUtils.ReadUInt64(context.Data, offset + 8, context.Parser.Header.IsLittleEndian()),
-                IsRela(context) ? ELFParserUtils.ReadInt64(context.Data, offset + 16, context.Parser.Header.IsLittleEndian()) : -1);
-        }
-
-        private static (ulong Offset, ulong Info, long Addend) ReadRelocation32(RelocationContext context, int offset)
-        {
-            return (ELFParserUtils.ReadUInt32(context.Data, offset, context.Parser.Header.IsLittleEndian()),
-                ELFParserUtils.ReadUInt32(context.Data, offset + 4, context.Parser.Header.IsLittleEndian()),
-                IsRela(context) ? ELFParserUtils.ReadInt32(context.Data, offset + 8, context.Parser.Header.IsLittleEndian()) : -1);
-        }
+        private static ELFRecordReader ReaderAt(RelocationContext context, ulong offset) => new(context.Data.AsSpan((int)offset), context.Parser.Header);
+        private static (ulong Offset, ulong Info, long Addend) ReadEntry(ELFRecordReader reader, bool addend) => (reader.Word(), reader.Word(), ReadAddend(ref reader, addend));
+        private static long ReadAddend(ref ELFRecordReader reader, bool present) => present ? reader.SignedWord() : 0;
 
         private static (uint Symbol, uint Type) SplitRelocInfo(ELFParser parser, ulong info)
         {
@@ -169,8 +125,7 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         private static bool IsStaticSymbolTable(ELFParser parser, int index)
         {
-            return index >= 0 && index < (parser.SectionHeaders?.Count ?? 0)
-                && parser.SectionHeaders![index].sh_type == (uint)SectionType.SHT_SYMTAB;
+            return ValidSymbolIndex(parser, index) && parser.SectionHeaders[index].sh_type == (uint)SectionType.SHT_SYMTAB;
         }
     }
 }

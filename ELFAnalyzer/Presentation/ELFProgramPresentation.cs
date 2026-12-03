@@ -8,25 +8,19 @@ namespace PersonalTools.ELFAnalyzer.Presentation
     {
         private static readonly string[] MappingHeaders = [" Section to Segment mapping:", "  段节..."];
 
-        internal static List<ProgramHeaderInfo> GetProgramHeaderInfoList(ELFParser parser)
-        {
-            return parser.ProgramHeaders?.Select(header => CreateProgramInfo(header, parser.Is64Bit)).ToList() ?? [];
-        }
+        internal static List<ProgramHeaderInfo> GetProgramHeaderInfoList(ELFParser parser) =>
+            FormatPrograms(parser.ProgramHeaders ?? [], parser.Is64Bit);
 
-        private static ProgramHeaderInfo CreateProgramInfo(ELFProgramHeader header, bool is64Bit)
-        {
-            return new ProgramHeaderInfo
-            {
-                Type = ELFProgramHeaderInfo.GetProgramHeaderType(header.p_type) ?? "UNKNOWN",
-                Offset = ELFValueFormatting.Address(header.p_offset, is64Bit),
-                VirtAddr = ELFValueFormatting.Address(header.p_vaddr, is64Bit),
-                PhysAddr = ELFValueFormatting.Address(header.p_paddr, is64Bit),
-                FileSize = $"{header.p_filesz}",
-                MemSize = $"{header.p_memsz}",
-                Flags = ELFProgramHeaderInfo.GetProgramHeaderFlags(header.p_flags) ?? "",
-                Align = $"0x{header.p_align:x}"
-            };
-        }
+        private static List<ProgramHeaderInfo> FormatPrograms(List<ELFProgramHeader> headers, bool wide) => headers.ConvertAll(header => CreateProgramInfo(header, wide));
+
+        private static ProgramHeaderInfo CreateProgramInfo(ELFProgramHeader header, bool wide) =>
+            new(ELFProgramHeaderInfo.GetProgramHeaderType(header.p_type), Address(header.p_offset, wide), Address(header.p_vaddr, wide),
+                Address(header.p_paddr, wide), Size(header.p_filesz), Size(header.p_memsz), Flags(header), Alignment(header));
+
+        private static string Address(ulong value, bool wide) => ELFValueFormatting.Address(value, wide);
+        private static string Size(ulong value) => ELFValueFormatting.Number(value);
+        private static string Flags(ELFProgramHeader header) => ELFProgramHeaderInfo.GetProgramHeaderFlags(header.p_flags);
+        private static string Alignment(ELFProgramHeader header) => $"0x{header.p_align:x}";
 
         internal static string GetSectionToSegmentMappingInfo(ELFParser parser)
         {

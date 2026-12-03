@@ -1,0 +1,213 @@
+ID	English	Simplified Chinese	Traditional Chinese
+*	Unknown Language (0x{0:X4})	未知语言 (0x{0:X4})	未知語言 (0x{0:X4})
+0400	Process Default Language	进程默认语言	進程默認語言
+0401	Arabic (Saudi Arabia)	阿拉伯语（沙特阿拉伯）	阿拉伯語（沙特阿拉伯）
+0402	Bulgarian	保加利亚语	保加利亞語
+0403	Catalan	加泰罗尼亚语	加泰羅尼亞語
+0404	Chinese (Traditional)	中文（繁体）	中文（繁體）
+0405	Czech	捷克语	捷克語
+0406	Danish	丹麦语	丹麥語
+0407	German	德语	德語
+0408	Greek	希腊语	希臘語
+0409	English (United States)	英语（美国）	英語（美國）
+040A	Spanish (Traditional Sort)	西班牙语（传统排序）	西班牙語（傳統排序）
+040B	Finnish	芬兰语	芬蘭語
+040C	French (Standard)	法语（标准）	法語（標準）
+040D	Hebrew	希伯来语	希伯來語
+040E	Hungarian	匈牙利语	匈牙利語
+040F	Icelandic	冰岛语	冰島語
+0410	Italian	意大利语	意大利語
+0411	Japanese	日语	日語
+0412	Korean	韩语	韓語
+0413	Dutch	荷兰语	荷蘭語
+0414	Norwegian (Bokmal)	挪威语（博克马尔）	挪威語（博克馬爾）
+0415	Polish	波兰语	波蘭語
+0416	Portuguese (Brazilian)	葡萄牙语（巴西）	葡萄牙語（巴西）
+0417	Romansh	罗曼什语	羅曼什語
+0418	Romanian	罗马尼亚语	羅馬尼亞語
+0419	Russian	俄语	俄語
+041A	Croatian	克罗地亚语	克羅地亞語
+041B	Slovak	斯洛伐克语	斯洛伐克語
+041C	Albanian	阿尔巴尼亚语	阿爾巴尼亞語
+041D	Swedish	瑞典语	瑞典語
+041E	Thai	泰语	泰語
+041F	Turkish	土耳其语	土耳其語
+0420	Urdu	乌尔都语	烏爾都語
+0421	Indonesian	印度尼西亚语	印度尼西亞語
+0422	Ukrainian	乌克兰语	烏克蘭語
+0423	Belarusian	白俄罗斯语	白俄羅斯語
+0424	Slovenian	斯洛文尼亚语	斯洛文尼亞語
+0425	Estonian	爱沙尼亚语	愛沙尼亞語
+0426	Latvian	拉脱维亚语	拉脫維亞語
+0427	Lithuanian	立陶宛语	立陶宛語
+0428	Tajik	塔吉克语	塔吉克語
+0429	Persian (Farsi)	波斯语（法尔斯语）	波斯語（法爾斯語）
+042A	Vietnamese	越南语	越南語
+042B	Armenian	亚美尼亚语	亞美尼亞語
+042C	Azerbaijani (Latin)	阿塞拜疆语（拉丁文）	阿塞拜疆語（拉丁文）
+042D	Basque	巴斯克语	巴斯克語
+042E	Upper Sorbian	上索布语	上索布語
+042F	Macedonian	马其顿语	馬其頓語
+0432	Setswana	茨瓦纳语	茨瓦納語
+0436	Afrikaans	南非荷兰语	南非荷蘭語
+0437	Georgian	格鲁吉亚语	格魯吉亞語
+0438	Faroese	法罗语	法羅語
+0439	Hindi	印地语	印地語
+043A	Maltese	马耳他语	馬耳他語
+043B	Sami (Northern)	萨米语（北部）	薩米語（北部）
+043E	Malay	马来语	馬來語
+043F	Kazakh	哈萨克语	哈薩克語
+0440	Kyrgyz	吉尔吉斯语	吉爾吉斯語
+0441	Swahili	斯瓦希里语	斯瓦希里語
+0442	Turkmen	土库曼语	土庫曼語
+0443	Uzbek (Latin)	乌兹别克语（拉丁文）	烏茲別克語（拉丁文）
+0444	Tatar	鞑靼语	韃靼語
+0445	Bengali	孟加拉语	孟加拉語
+0446	Punjabi	旁遮普语	旁遮普語
+0447	Gujarati	古吉拉特语	古吉拉特語
+0448	Odia	奥里雅语	奧里雅語
+0449	Tamil	泰米尔语	泰米爾語
+044A	Telugu	泰卢固语	泰盧固語
+044B	Kannada	卡纳达语	卡納達語
+044C	Malayalam	马拉雅拉姆语	馬拉雅拉姆語
+044D	Assamese	阿萨姆语	阿薩姆語
+044E	Marathi	马拉地语	馬拉地語
+044F	Sanskrit	梵语	梵語
+0450	Mongolian (Cyrillic)	蒙古语（西里尔文）	蒙古語（西里爾文）
+0451	Tibetan	藏语	藏語
+0452	Welsh	威尔士语	威爾士語
+045A	Syriac	叙利亚语	敘利亞語
+045B	Sinhala	僧伽罗语	僧伽羅語
+0461	Nepali	尼泊尔语	尼泊爾語
+0462	Frisian	弗里西亚语	弗裡西亞語
+0463	Pashto	普什图语	普什圖語
+0464	Filipino	菲律宾语	菲律賓語
+0465	Divehi	迪维希语	迪維希語
+0468	Hausa	豪萨语	豪薩語
+046A	Yoruba	约鲁巴语	約魯巴語
+046B	Quechua (Bolivia)	克丘亚语（玻利维亚）	克丘亞語（玻利維亞）
+046C	Sepedi	北索托语	北索托語
+046D	Bashkir	巴什基尔语	巴什基爾語
+046E	Luxembourgish	卢森堡语	盧森堡語
+046F	Greenlandic	格陵兰语	格陵蘭語
+0470	Igbo	伊博语	伊博語
+0473	Tigrinya	提格利尼亚语	提格利尼亞語
+0475	Hawaiian	夏威夷语	夏威夷語
+0478	Yi	彝语	彝語
+047A	Mapudungun	马普切语	馬普切語
+047C	Mohawk	莫霍克语	莫霍克語
+047E	Breton	布列塔尼语	布列塔尼語
+0480	Uyghur	维吾尔语	維吾爾語
+0481	Maori	毛利语	毛利語
+0482	Occitan	奥克西坦语	奧克西坦語
+0483	Corsican	科西嘉语	科西嘉語
+0484	Alsatian	阿尔萨斯语	阿爾薩斯語
+0485	Sakha	雅库特语	雅庫特語
+0486	K'iche'	基切语	基切語
+0487	Kinyarwanda	卢旺达语	盧旺達語
+0488	Wolof	沃洛夫语	沃洛夫語
+048C	Dari	达里语	達里語
+048F	Low German	低地德语	低地德語
+0491	Scottish Gaelic	苏格兰盖尔语	蘇格蘭蓋爾語
+0493	Turkmen (Cyrillic)	土库曼语（西里尔文）	土庫曼語（西里爾文）
+0801	Arabic (Iraq)	阿拉伯语（伊拉克）	阿拉伯語（伊拉克）
+0804	Chinese (Simplified)	中文（简体）	中文（簡體）
+0807	German (Switzerland)	德语（瑞士）	德語（瑞士）
+0809	English (United Kingdom)	英语（英国）	英語（英國）
+080A	Spanish (Mexico)	西班牙语（墨西哥）	西班牙語（墨西哥）
+080C	French (Belgian)	法语（比利时）	法語（比利時）
+0810	Italian (Switzerland)	意大利语（瑞士）	意大利語（瑞士）
+0813	Dutch (Belgium)	荷兰语（比利时）	荷蘭語（比利時）
+0814	Norwegian (Nynorsk)	挪威语（尼诺斯克）	挪威語（尼諾斯克）
+0816	Portuguese (Standard)	葡萄牙语（标准）	葡萄牙語（標準）
+0818	Romanian (Moldova)	罗马尼亚语（摩尔多瓦）	羅馬尼亞語（摩爾多瓦）
+0819	Russian (Moldova)	俄语（摩尔多瓦）	俄語（摩爾多瓦）
+081A	Serbian (Latin)	塞尔维亚语（拉丁文）	塞爾維亞語（拉丁文）
+081D	Swedish (Finland)	瑞典语（芬兰）	瑞典語（芬蘭）
+0820	Urdu (India)	乌尔都语（印度）	烏爾都語（印度）
+0827	Lithuanian (Classic)	立陶宛语（经典）	立陶宛語（經典）
+082C	Azerbaijani (Cyrillic)	阿塞拜疆语（西里尔文）	阿塞拜疆語（西里爾文）
+082E	Lower Sorbian	下索布语	下索布語
+083B	Sami (Northern, Sweden)	萨米语（北部，瑞典）	薩米語（北部，瑞典）
+083E	Malay (Brunei Darussalam)	马来语（文莱达鲁萨兰国）	馬來語（汶萊達魯薩蘭國）
+0843	Uzbek (Cyrillic)	乌兹别克语（西里尔文）	烏茲別克語（西里爾文）
+0845	Bengali (Bangladesh)	孟加拉语（孟加拉国）	孟加拉語（孟加拉國）
+0846	Punjabi (Pakistan)	旁遮普语（巴基斯坦）	旁遮普語（巴基斯坦）
+0849	Tamil (Sri Lanka)	泰米尔语（斯里兰卡）	泰米爾語（斯里蘭卡）
+0850	Mongolian (Traditional)	蒙古语（传统）	蒙古語（傳統）
+0851	Tibetan (PRC)	藏语（中国）	藏語（中國）
+085D	Inuktitut (Latin)	因纽特语（拉丁文）	因紐特語（拉丁文）
+0860	Kashmiri (Devanagari)	克什米尔语（天城文）	克什米爾語（天城文）
+0861	Nepali (India)	尼泊尔语（印度）	尼泊爾語（印度）
+086B	Quechua (Ecuador)	克丘亚语（厄瓜多尔）	克丘亞語（厄瓜多爾）
+0873	Tigrinya (Eritrea)	提格利尼亚语（厄立特里亚）	提格利尼亞語（厄立特裡亞）
+0C04	Chinese (Hong Kong S.A.R.)	中文（香港特别行政区）	中文（香港特別行政區）
+0C09	English (Australia)	英语（澳大利亚）	英語（澳大利亞）
+0C0A	Spanish (Modern Sort)	西班牙语（现代排序）	西班牙語（現代排序）
+0C0C	French (Canada)	法语（加拿大）	法語（加拿大）
+0C1A	Serbian (Cyrillic)	塞尔维亚语（西里尔文）	塞爾維亞語（西里爾文）
+0C6B	Quechua (Peru)	克丘亚语（秘鲁）	克丘亞語（秘魯）
+1004	Chinese (Singapore)	中文（新加坡）	中文（新加坡）
+1009	English (Canada)	英语（加拿大）	英語（加拿大）
+100A	Spanish (Guatemala)	西班牙语（危地马拉）	西班牙語（危地馬拉）
+100C	French (Switzerland)	法语（瑞士）	法語（瑞士）
+101A	Croatian (Latin)	克罗地亚语（拉丁文）	克羅地亞語（拉丁文）
+106B	Quechua (Bolivia)	克丘亚语（玻利维亚）	克丘亞語（玻利維亞）
+1401	Arabic (Algeria)	阿拉伯语（阿尔及利亚）	阿拉伯語（阿爾及利亞）
+1404	Chinese (Macao S.A.R.)	中文（澳门特别行政区）	中文（澳門特別行政區）
+1409	English (New Zealand)	英语（新西兰）	英語（新西蘭）
+140A	Spanish (Costa Rica)	西班牙语（哥斯达黎加）	西班牙語（哥斯達黎加）
+140C	French (Luxembourg)	法语（卢森堡）	法語（盧森堡）
+141A	Bosnian (Latin)	波斯尼亚语（拉丁文）	波斯尼亞語（拉丁文）
+1801	Arabic (Morocco)	阿拉伯语（摩洛哥）	阿拉伯語（摩洛哥）
+1809	English (Ireland)	英语（爱尔兰）	英語（愛爾蘭）
+180A	Spanish (Panama)	西班牙语（巴拿马）	西班牙語（巴拿馬）
+180C	French (Monaco)	法语（摩纳哥）	法語（摩納哥）
+1C01	Arabic (Tunisia)	阿拉伯语（突尼斯）	阿拉伯語（突尼斯）
+1C09	English (South Africa)	英语（南非）	英語（南非）
+1C0A	Spanish (Dominican Republic)	西班牙语（多米尼加共和国）	西班牙語（多米尼加共和國）
+1C0C	French (West Indies)	法语（西印度群岛）	法語（西印度群島）
+2001	Arabic (Oman)	阿拉伯语（阿曼）	阿拉伯語（阿曼）
+2009	English (Jamaica)	英语（牙买加）	英語（牙買加）
+200A	Spanish (Venezuela)	西班牙语（委内瑞拉）	西班牙語（委內瑞拉）
+200C	French (Reunion)	法语（留尼汪）	法語（留尼汪）
+2401	Arabic (Yemen)	阿拉伯语（也门）	阿拉伯語（也門）
+2409	English (Caribbean)	英语（加勒比海地区）	英語（加勒比海地區）
+240A	Spanish (Colombia)	西班牙语（哥伦比亚）	西班牙語（哥倫比亞）
+240C	French (Congo, DRC)	法语（刚果民主共和国）	法語（剛果民主共和國）
+2801	Arabic (Syria)	阿拉伯语（叙利亚）	阿拉伯語（敘利亞）
+2809	English (Belize)	英语（伯利兹）	英語（伯利茲）
+280A	Spanish (Peru)	西班牙语（秘鲁）	西班牙語（秘魯）
+280C	French (Senegal)	法语（塞内加尔）	法語（塞內加爾）
+2C01	Arabic (Jordan)	阿拉伯语（约旦）	阿拉伯語（約旦）
+2C09	English (Trinidad)	英语（特立尼达和多巴哥）	英語（特立尼達和多巴哥）
+2C0A	Spanish (Argentina)	西班牙语（阿根廷）	西班牙語（阿根廷）
+2C0C	French (Cameroon)	法语（喀麦隆）	法語（喀麥隆）
+3001	Arabic (Lebanon)	阿拉伯语（黎巴嫩）	阿拉伯語（黎巴嫩）
+3009	English (Zimbabwe)	英语（津巴布韦）	英語（津巴布韋）
+300A	Spanish (Ecuador)	西班牙语（厄瓜多尔）	西班牙語（厄瓜多爾）
+300C	French (Cote d'Ivoire)	法语（科特迪瓦）	法語（科特迪瓦）
+3401	Arabic (Kuwait)	阿拉伯语（科威特）	阿拉伯語（科威特）
+3409	English (Philippines)	英语（菲律宾）	英語（菲律賓）
+340A	Spanish (Chile)	西班牙语（智利）	西班牙語（智利）
+340C	French (Mali)	法语（马里）	法語（馬里）
+3801	Arabic (U.A.E.)	阿拉伯语（阿联酋）	阿拉伯語（阿聯酋）
+380A	Spanish (Uruguay)	西班牙语（乌拉圭）	西班牙語（烏拉圭）
+380C	French (Morocco)	法语（摩洛哥）	法語（摩洛哥）
+3C01	Arabic (Bahrain)	阿拉伯语（巴林）	阿拉伯語（巴林）
+3C09	English (Hong Kong)	英语（香港）	英語（香港）
+3C0A	Spanish (Paraguay)	西班牙语（巴拉圭）	西班牙語（巴拉圭）
+3C0C	French (Haiti)	法语（海地）	法語（海地）
+4001	Arabic (Qatar)	阿拉伯语（卡塔尔）	阿拉伯語（卡塔爾）
+4009	English (India)	英语（印度）	英語（印度）
+400A	Spanish (Bolivia)	西班牙语（玻利维亚）	西班牙語（玻利維亞）
+4401	Arabic (Syria)	阿拉伯语（叙利亚）	阿拉伯語（敘利亞）
+4409	English (Malaysia)	英语（马来西亚）	英語（馬來西亞）
+440A	Spanish (El Salvador)	西班牙语（萨尔瓦多）	西班牙語（薩爾瓦多）
+4809	English (Singapore)	英语（新加坡）	英語（新加坡）
+480A	Spanish (Honduras)	西班牙语（洪都拉斯）	西班牙語（洪都拉斯）
+4C0A	Spanish (Nicaragua)	西班牙语（尼加拉瓜）	西班牙語（尼加拉瓜）
+500A	Spanish (Puerto Rico)	西班牙语（波多黎各）	西班牙語（波多黎各）
+540A	Spanish (United States)	西班牙语（美国）	西班牙語（美國）
+580A	Spanish (Latin America)	西班牙语（拉丁美洲）	西班牙語（拉丁美洲）
+5C0A	Spanish (Cuba)	西班牙语（古巴）	西班牙語（古巴）

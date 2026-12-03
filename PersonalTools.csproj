@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="ConstString/Data/*.tsv" LogicalName="PersonalTools.ConstString.Data.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="PEAnalyzer/Resources/Data/*.tsv" LogicalName="PersonalTools.PEAnalyzer.Data.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

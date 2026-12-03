@@ -6,8 +6,12 @@ namespace PersonalTools.PEAnalyzer.Parsers
     /// <summary>为依赖树查找本机候选文件，不模拟 Windows 加载器，也不加载 DLL。</summary>
     internal static class DependencyResolver
     {
-        private static readonly string[] PathDirectories = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+        private static readonly string[] PathDirectories = ReadPathDirectories();
+
+        private static string[] ReadPathDirectories() => ReadPathVariable()
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        private static string ReadPathVariable() => Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
 
         public static string? Resolve(string dllName, string? baseDir, bool? targetIs64Bit)
             => PathSafety.IsBareFileName(dllName) ? FindCandidate(dllName, SearchDirectories(baseDir, targetIs64Bit)) : null;

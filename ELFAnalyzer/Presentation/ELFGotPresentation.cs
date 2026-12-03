@@ -5,28 +5,23 @@ namespace PersonalTools.ELFAnalyzer.Presentation
 {
     internal static class ELFGotPresentation
     {
-        internal static List<ELFGotInfo> GetGotInfoList(ELFParser parser, string name)
+        internal static List<ELFGotInfo> GetGotInfoList(ELFParser parser, string name) => FormatEntries(parser, name, ELFGotReader.ReadSection(parser, name));
+
+        private static List<ELFGotInfo> FormatEntries(ELFParser parser, string name, List<ELFGotEntryData> entries) =>
+            entries.ConvertAll(new GotFormatter(parser, name).Format);
+
+        private sealed record GotFormatter(ELFParser Parser, string Section)
         {
-            return ELFGotReader.ReadSection(parser, name).Select(entry => CreateInfo(parser, name, entry)).ToList();
+            internal ELFGotInfo Format(ELFGotEntryData entry) => CreateInfo(Parser, Section, entry);
         }
 
-        private static ELFGotInfo CreateInfo(ELFParser parser, string name, ELFGotEntryData entry)
-        {
-            return CreateInfo(parser, name, entry, ResolveRelocation(parser, entry));
-        }
+        private static ELFGotInfo CreateInfo(ELFParser parser, string name, ELFGotEntryData entry) =>
+            CreateInfo(parser.Is64Bit, name, entry, ResolveRelocation(parser, entry));
 
-        private static ELFGotInfo CreateInfo(ELFParser parser, string name, ELFGotEntryData entry, (string Type, string Symbol) relocation)
-        {
-            return new ELFGotInfo
-            {
-                Number = ELFValueFormatting.Number((ulong)entry.Index),
-                Offset = ELFValueFormatting.Address(entry.Address, parser.Is64Bit),
-                Value = FormatValue(entry.Value, parser.Is64Bit),
-                Type = relocation.Type,
-                Symbol = relocation.Symbol,
-                SectionName = name
-            };
-        }
+        private static ELFGotInfo CreateInfo(bool wide, string name, ELFGotEntryData entry, (string Type, string Symbol) relocation) =>
+            new(FormatIndex(entry), ELFValueFormatting.Address(entry.Address, wide), FormatValue(entry.Value, wide), relocation.Type, relocation.Symbol, name);
+
+        private static string FormatIndex(ELFGotEntryData entry) => ELFValueFormatting.Number((ulong)entry.Index);
 
         private static string FormatValue(ulong? value, bool is64Bit)
         {

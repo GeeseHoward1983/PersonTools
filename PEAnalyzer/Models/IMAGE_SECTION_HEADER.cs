@@ -6,8 +6,8 @@ namespace PersonalTools.PEAnalyzer.Models
     [StructLayout(LayoutKind.Sequential)]
     internal struct IMAGE_SECTION_HEADER
     {
-        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 8)]
-        public byte[] Name;
+        // The COFF inline name is exactly eight bytes, not a pointer.
+        public ulong NameBytes;
         public uint VirtualSize;
         public uint VirtualAddress;
         public uint SizeOfRawData;

@@ -1,0 +1,73 @@
+ID	English	Simplified Chinese	Traditional Chinese
+*	Unknown Code Page ({0})	未知代码页 ({0})	未知代碼頁 ({0})
+0	Default Code Page	默认代码页	默認代碼頁
+37	IBM EBCDIC US-Canada	IBM EBCDIC 美国/加拿大	IBM EBCDIC 美國/加拿大
+437	OEM United States	OEM 美国	OEM 美國
+500	IBM EBCDIC International	IBM EBCDIC 国际	IBM EBCDIC 國際
+708	Arabic (ASMO 708)	阿拉伯语 (ASMO 708)	阿拉伯語 (ASMO 708)
+720	Arabic (DOS)	阿拉伯语 (DOS)	阿拉伯語 (DOS)
+737	Greek (DOS)	希腊语 (DOS)	希臘語 (DOS)
+775	Baltic (DOS)	波罗的海语 (DOS)	波羅的海語 (DOS)
+850	Western European (DOS)	西欧 (DOS)	西歐 (DOS)
+852	Central European (DOS)	中欧 (DOS)	中歐 (DOS)
+855	OEM Cyrillic	OEM 西里尔文	OEM 西里爾文
+857	Turkish (DOS)	土耳其语 (DOS)	土耳其語 (DOS)
+858	OEM Multilingual Latin I	OEM 多语言拉丁语 I	OEM 多語言拉丁語 I
+860	Portuguese (DOS)	葡萄牙语 (DOS)	葡萄牙語 (DOS)
+861	Icelandic (DOS)	冰岛语 (DOS)	冰島語 (DOS)
+862	Hebrew (DOS)	希伯来语 (DOS)	希伯來語 (DOS)
+863	French Canadian (DOS)	法语加拿大 (DOS)	法語加拿大 (DOS)
+864	Arabic (864)	阿拉伯语 (864)	阿拉伯語 (864)
+865	Nordic (DOS)	北欧 (DOS)	北歐 (DOS)
+866	Cyrillic (DOS)	西里尔文 (DOS)	西里爾文 (DOS)
+869	Greek, Modern (DOS)	希腊语，现代 (DOS)	希臘語，現代 (DOS)
+874	Thai (Windows)	泰语 (Windows)	泰語 (Windows)
+932	Japanese (Shift-JIS)	日语 (Shift-JIS)	日語 (Shift-JIS)
+936	Chinese Simplified (GB2312)	中文简体 (GB2312)	中文簡體 (GB2312)
+949	Korean	韩语	韓語
+950	Chinese Traditional (Big5)	中文繁体 (Big5)	中文繁體 (Big5)
+1200	UTF-16 (Little endian)	UTF-16 (小端序)	UTF-16 (小端序)
+1201	UTF-16 (Big endian)	UTF-16 (大端序)	UTF-16 (大端序)
+1250	Central European (Windows)	中欧 (Windows)	中歐 (Windows)
+1251	Cyrillic (Windows)	西里尔文 (Windows)	西里爾文 (Windows)
+1252	Western European (Windows)	西欧 (Windows)	西歐 (Windows)
+1253	Greek (Windows)	希腊语 (Windows)	希臘語 (Windows)
+1254	Turkish (Windows)	土耳其语 (Windows)	土耳其語 (Windows)
+1255	Hebrew (Windows)	希伯来语 (Windows)	希伯來語 (Windows)
+1256	Arabic (Windows)	阿拉伯语 (Windows)	阿拉伯語 (Windows)
+1257	Baltic (Windows)	波罗的海语 (Windows)	波羅的海語 (Windows)
+1258	Vietnamese (Windows)	越南语 (Windows)	越南語 (Windows)
+10000	Western European (Mac)	西欧 (Mac)	西歐 (Mac)
+10001	Japanese (Mac)	日语 (Mac)	日語 (Mac)
+10002	Chinese Traditional (Mac)	中文繁体 (Mac)	中文繁體 (Mac)
+10003	Korean (Mac)	韩语 (Mac)	韓語 (Mac)
+10004	Arabic (Mac)	阿拉伯语 (Mac)	阿拉伯語 (Mac)
+10005	Hebrew (Mac)	希伯来语 (Mac)	希伯來語 (Mac)
+10006	Greek (Mac)	希腊语 (Mac)	希臘語 (Mac)
+10007	Cyrillic (Mac)	西里尔文 (Mac)	西里爾文 (Mac)
+10008	Chinese Simplified (Mac)	中文简体 (Mac)	中文簡體 (Mac)
+10021	Thai (Mac)	泰语 (Mac)	泰語 (Mac)
+10029	Central European (Mac)	中欧 (Mac)	中歐 (Mac)
+10079	Icelandic (Mac)	冰岛语 (Mac)	冰島語 (Mac)
+10081	Turkish (Mac)	土耳其语 (Mac)	土耳其語 (Mac)
+10082	Croatian (Mac)	克罗地亚语 (Mac)	克羅地亞語 (Mac)
+12000	UTF-32 (Little endian)	UTF-32 (小端序)	UTF-32 (小端序)
+12001	UTF-32 (Big endian)	UTF-32 (大端序)	UTF-32 (大端序)
+20936	Chinese Simplified (GB2312-80)	中文简体 (GB2312-80)	中文簡體 (GB2312-80)
+28591	ISO 8859-1 Latin 1	ISO 8859-1 拉丁语 1	ISO 8859-1 拉丁語 1
+28592	ISO 8859-2 Central European	ISO 8859-2 中欧	ISO 8859-2 中歐
+28593	ISO 8859-3 Latin 3	ISO 8859-3 拉丁语 3	ISO 8859-3 拉丁語 3
+28594	ISO 8859-4 Baltic	ISO 8859-4 波罗的海语	ISO 8859-4 波羅的海語
+28595	ISO 8859-5 Cyrillic	ISO 8859-5 西里尔文	ISO 8859-5 西里爾文
+28596	ISO 8859-6 Arabic	ISO 8859-6 阿拉伯语	ISO 8859-6 阿拉伯語
+28597	ISO 8859-7 Greek	ISO 8859-7 希腊语	ISO 8859-7 希臘語
+28598	ISO 8859-8 Hebrew	ISO 8859-8 希伯来语	ISO 8859-8 希伯來語
+28599	ISO 8859-9 Turkish	ISO 8859-9 土耳其语	ISO 8859-9 土耳其語
+28603	ISO 8859-13 Estonian	ISO 8859-13 爱沙尼亚语	ISO 8859-13 愛沙尼亞語
+28605	ISO 8859-15 Latin 9	ISO 8859-15 拉丁语 9	ISO 8859-15 拉丁語 9
+51936	EUC Simplified Chinese	EUC 中文简体	EUC 中文簡體
+51949	EUC Korean	EUC 韩语	EUC 韓語
+52936	HZ-GB2312 Simplified Chinese	HZ-GB2312 中文简体	HZ-GB2312 中文簡體
+54936	GB18030 Simplified Chinese (4 byte)	GB18030 中文简体 (4 字节)	GB18030 中文簡體 (4 字節)
+65000	UTF-7	UTF-7	UTF-7
+65001	UTF-8	UTF-8	UTF-8
