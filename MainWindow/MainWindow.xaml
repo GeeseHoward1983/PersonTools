@@ -17,12 +17,16 @@
         <TabControl Grid.Row="1" Margin="5,5,5,10">
             <!-- PE文件分析器标签页 -->
             <TabItem Header="PE文件分析器">
-                <uc:FileTabHostControl x:Name="PEHost"/>
+                <uc:FileTabHostControl x:Name="PEHost"
+                                              FileFilter="PE Files (*.exe;*.dll;*.sys)|*.exe;*.dll;*.sys|All files (*.*)|*.*"
+                                              EmptyHintText="拖入或打开 PE 文件 (*.exe / *.dll / *.sys)" />
             </TabItem>
 
             <!-- ELF文件分析器标签页 -->
             <TabItem Header="ELF文件分析器">
-                <uc:FileTabHostControl x:Name="ELFHost"/>
+                <uc:FileTabHostControl x:Name="ELFHost"
+                                              FileFilter="ELF files (*.elf;*.so)|*.elf;*.so|All files (*.*)|*.*"
+                                              EmptyHintText="拖入或打开 ELF 文件 (*.elf / *.so / 可执行文件)" />
             </TabItem>
 
             <!-- Mach-O文件分析器标签页 -->

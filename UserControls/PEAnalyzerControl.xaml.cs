@@ -2,271 +2,203 @@ using PersonalTools.PEAnalyzer;
 using PersonalTools.PEAnalyzer.Models;
 using PersonalTools.PEAnalyzer.Parsers;
 using PersonalTools.Utils;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Section = (string Title, System.Collections.Generic.Dictionary<string, string> Info);
 
-namespace PersonalTools.UserControls
+namespace PersonalTools.UserControls;
+
+#pragma warning disable CA1515 // WPF
+public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
+#pragma warning restore CA1515
 {
-    /// <summary>
-    /// PEAnalyzerControl.xaml 的交互逻辑
-    /// </summary>
-    #pragma warning disable CA1515 // 符合WPF框架要求，需要保持public访问修饰符
-    public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
+    private readonly LatestOperation loads = new();
+    private DependencyNode? selectedDependency;
+
+    public PEAnalyzerControl() => InitializeComponent();
+
+    public Action<IReadOnlyList<string>>? FilesDropped { get; set; }
+
+    private void Grid_PreviewDragOver(object sender, DragEventArgs e) => UiOperation.PreviewFileDrag(sender, e);
+    private void PEAnalyzer_Drop(object sender, DragEventArgs e) => UiOperation.ForwardFileDrop(e, FilesDropped);
+
+    void IFileAnalyzerView.InvalidatePendingLoad()
     {
-        #pragma warning restore CA1515
-        public PEAnalyzerControl()
-        {
-            InitializeComponent();
-        }
+        loads.Invalidate();
+        ClearSelectedDependency();
+    }
 
-        private void Grid_PreviewDragOver(object sender, System.Windows.DragEventArgs e)
-        {
-            // 拖入文件时显示“复制”光标反馈，非文件拖放则禁止；与 FileTabHostControl/MarkdownToWordControl 行为一致
-            e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)
-                ? System.Windows.DragDropEffects.Copy
-                : System.Windows.DragDropEffects.None;
-            e.Handled = true;
-        }
+    private void ClearSelectedDependency() => selectedDependency = null;
 
-        private PEInfo? currentPEInfo;
+    public void LoadFile(string filePath) => LoadPEFile(filePath);
 
-        // I6 重入保护：currentPEInfo 为共享字段，LoadPEFile 又是 async void，快速连续切换文件时
-        // 多次加载会交错，await 之后的 Display* 步骤可能把旧文件的数据写到已切换的新视图（新旧混合）。
-        // 每次加载自增取令牌，await 之后比对：令牌已变说明本次加载已过期，立即丢弃后续 UI 更新步骤。
-        private int loadToken;
+    public async void LoadPEFile(string filePath) => await LoadDisplayAsync(filePath).ConfigureAwait(true);
 
-        /// <summary>拖入文件时回调宿主，由宿主按完整路径决定新建/覆盖 tab。</summary>
-        public Action<IReadOnlyList<string>>? FilesDropped { get; set; }
+    private Task LoadDisplayAsync(string filePath) =>
+        loads.RunPathAsync(filePath, ReadDisplay, ShowFile, DependencyNode.IsParseError, "加载文件时出错");
 
-        private void PEAnalyzer_Drop(object sender, DragEventArgs e)
-        {
-            // 某些拖放源声明了 FileDrop 格式但 GetData 返回 null 或非 string[]，直接强转会抛 NRE/InvalidCastException
-            if (e.Data.GetDataPresent(DataFormats.FileDrop)
-                && e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
-            {
-                e.Handled = true; // 阻止冒泡到宿主，避免重复处理
-                FilesDropped?.Invoke(files);
-            }
-        }
+    private static PeDisplay ReadDisplay(string path) => new(path, PEParser.ParsePEFile(path));
 
-        // IFileAnalyzerView：供宿主统一调用
-        public void LoadFile(string filePath) => LoadPEFile(filePath);
+    private void ShowFile(PeDisplay file)
+    {
+        if (file.Info is null) ShowInvalidFile(file.Path);
+        else ApplyDisplay(file);
+    }
 
-        // async void：UI 事件式入口。PE 解析与依赖解析移到后台线程，UI 线程只做控件赋值，避免大文件/深依赖树卡界面
-        public async void LoadPEFile(string filePath)
-        {
-            int token = ++loadToken; // I6：取本次加载令牌，await 后据此判断是否已被更新的加载取代
-            try
-            {
-                PEInfo? loaded = await Task.Run(() => PEParser.ParsePEFile(filePath)).ConfigureAwait(true);
-                if (token != loadToken)
-                {
-                    return; // 已有更新的加载在进行，丢弃本次过期结果，避免新旧文件视图混合
-                }
-                currentPEInfo = loaded;
-                if (currentPEInfo == null)
-                {
-                    // 解析返回 null（非抛异常）时也要反馈，否则宿主已建好的 tab 会残留为空白、无任何提示
-                    MessageHelper.ShowWarning($"无法将文件解析为有效的 PE 文件：{filePath}");
-                    return;
-                }
-                // 文件自身的解析结果先显示，避免依赖路径解析延迟或失败时其余面板仍为空白。
-                DisplayHeaderInfo();
-                DisplayImportExportFunctions();
-                DisplayAdditionalInfo();
-                DisplayIcons();
-                await DisplayDependenciesAsync(token).ConfigureAwait(true);
-            }
-            catch (Exception ex) when (ex is FileNotFoundException or UnauthorizedAccessException or IOException
-                or ArgumentException or InvalidDataException or OverflowException or ArgumentOutOfRangeException)
-            {
-                // I4：PEParser.ParsePEFile 对畸形/非 PE 文件抛 InvalidDataException；越界字段还可能抛
-                // OverflowException/ArgumentOutOfRangeException。一并捕获并给出精准提示，符合“畸形输入即提示不冒泡”契约。
-                if (token != loadToken)
-                {
-                    return; // 被更新的加载取代的旧加载抛异常：勿对已切换的当前文件弹误导性错误框（与成功路径 I6 同款丢弃）
-                }
+    private static void ShowInvalidFile(string path) => MessageHelper.ShowWarning($"无法将文件解析为有效的 PE 文件：{path}");
 
-                MessageHelper.ShowError($"加载文件时出错: {ex.Message}");
-            }
-        }
+    private void ApplyDisplay(PeDisplay file)
+    {
+        ShowDetails(file);
+        ShowDependencies(file.Info!);
+    }
 
-        private void DisplayHeaderInfo()
-        {
-            HeaderInfoPanel.Children.Clear();
-            if (currentPEInfo == null)
-            {
-                return;
-            }
+    private void ShowDetails(PeDisplay file)
+    {
+        ShowSections(file);
+        ShowFunctionsAndIcons(file);
+    }
 
-            foreach ((string title, Dictionary<string, string> info) in PEHeaderPresenter.BuildHeaderSections(currentPEInfo))
-            {
-                AddHeaderInfo(title, info);
-            }
-        }
+    private void ShowSections(PeDisplay file)
+    {
+        ShowHeader(file.Header);
+        ShowAdditional(file.Additional);
+    }
 
-        private void DisplayAdditionalInfo()
-        {
-            AdditionalInfoPanel.Children.Clear();
-            if (currentPEInfo == null)
-            {
-                return;
-            }
+    private void ShowHeader(List<Section> sections) => DisplaySections(HeaderInfoPanel, sections, false);
+    private void ShowAdditional(List<Section> sections) => DisplaySections(AdditionalInfoPanel, sections, true);
 
-            foreach ((string title, Dictionary<string, string> info) in PEHeaderPresenter.BuildAdditionalSections(currentPEInfo))
-            {
-                AddAdditionalInfo(title, info);
-            }
-        }
+    private void ShowFunctionsAndIcons(PeDisplay file)
+    {
+        ShowFunctions(file.Info);
+        ShowIcons(file.Icons);
+    }
 
-        private void DisplayIcons()
-        {
-            List<IconViewModel> iconViewModels = [];
-            if (currentPEInfo?.Icons != null)
-            {
-                foreach (IconInfo icon in currentPEInfo.Icons)
-                {
-                    IconViewModel? viewModel = IconImageFactory.TryCreate(icon);
-                    if (viewModel != null)
-                    {
-                        iconViewModels.Add(viewModel);
-                    }
-                }
-            }
+    private void ShowIcons(IEnumerable<IconViewModel> icons) => IconsDataGrid.ItemsSource = icons;
 
-            IconsDataGrid.ItemsSource = iconViewModels;
-        }
+    private void ShowDependencies(PEInfo info) => ShowDependencies(DependencyNode.CreateRoot(info));
 
-        private async Task DisplayDependenciesAsync(int token)
-        {
-            if (currentPEInfo == null)
-            {
-                DependencyTree.ItemsSource = null;
-                return;
-            }
+    private void ShowDependencies(DependencyNode root)
+    {
+        ClearSelectedDependency();
+        BindDependencyRoot(root);
+    }
 
-            // 根节点为已打开文件；预解析直接依赖并默认展开（根 PE 已解析，故仅做依赖路径解析）
-            DependencyNode root = DependencyNode.CreateRoot(currentPEInfo);
-            await root.EnsureLoadedAsync().ConfigureAwait(true);
-            if (token != loadToken)
-            {
-                return; // 依赖解析（含 await）期间被更新的加载取代，勿把过期依赖树写回 ItemsSource（否则依赖树与其余面板显示不同文件）
-            }
+    private void BindDependencyRoot(DependencyNode root) => DependencyTree.ItemsSource = ExpandedRoot(root);
 
-            root.IsExpanded = true;
-            DependencyTree.ItemsSource = new[] { root };
-        }
+    private static DependencyNode[] ExpandedRoot(DependencyNode root)
+    {
+        root.IsExpanded = true;
+        return [root];
+    }
 
-        // 惰性展开：首次展开某依赖节点时解析它，得到其下层依赖
-        private async void DependencyNode_Expanded(object sender, RoutedEventArgs e)
-        {
-            if (sender is TreeViewItem item && item.DataContext is DependencyNode node)
-            {
-                try
-                {
-                    await node.EnsureLoadedAsync().ConfigureAwait(true);
-                }
-                catch (InvalidDataException)
-                {
-                    // M7：async void 无返回值，异常会逃到全局兜底。畸形依赖 PE 解析抛 InvalidDataException 时
-                    // 静默降级（该节点 EnsureLoadedAsync 内已按 Info==null 处理为无子节点），不打断展开交互。
-                }
-            }
-        }
+    private void DependencyNode_Expanded(object sender, RoutedEventArgs e) =>
+        UiOperation.Use(GetDependency(e.OriginalSource), LoadDependency);
 
-        private void DisplayImportExportFunctions()
-        {
-            // 默认显示已打开文件的导入/导出
-            ShowFunctions(currentPEInfo);
-        }
+    private static DependencyNode? GetDependency(object source) => (source as TreeViewItem)?.DataContext as DependencyNode;
 
-        // 将指定 PEInfo 的导入/导出函数填入右侧两个表格
-        private void ShowFunctions(PEInfo? info)
-        {
-            ImportFunctionsGrid.ItemsSource = info?.ImportFunctions;
-            ExportFunctionsGrid.ItemsSource = info?.ExportFunctions;
-        }
+    private static async void LoadDependency(DependencyNode node) => await node.EnsureLoadedAsync().ConfigureAwait(true);
 
-        private async void DependencyTree_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
-        {
-            if (DependencyTree.SelectedItem is DependencyNode node)
-            {
-                int token = loadToken; // I6：记下当前加载令牌，await 期间加载了新文件则丢弃过期显示
-                try
-                {
-                    // 确保该依赖已解析（后台线程解析），然后把导入/导出列表切换为它自身的数据
-                    await node.EnsureLoadedAsync().ConfigureAwait(true);
-                    if (token != loadToken)
-                    {
-                        return; // 已切换到新文件：勿把旧文件依赖节点的导入/导出写入表格（新旧混合）
-                    }
+    private void DependencyTree_MouseDoubleClick(object sender, MouseButtonEventArgs e) =>
+        UiOperation.Use(DependencyTree.SelectedItem as DependencyNode, SelectDependency);
 
-                    ShowFunctions(node.Info);
-                }
-                catch (InvalidDataException ex)
-                {
-                    // M7：async void 入口，畸形依赖 PE 解析抛 InvalidDataException 时给精准提示而非冒泡到全局兜底
-                    MessageHelper.ShowError($"解析依赖文件时出错: {ex.Message}");
-                }
-            }
-        }
+    private async void SelectDependency(DependencyNode node) => await LoadSelectedDependencyAsync(node).ConfigureAwait(true);
 
-        private void AddHeaderInfo(string title, System.Collections.Generic.Dictionary<string, string> info)
-        {
-            GroupBox groupBox = new() { Header = title, Margin = new Thickness(0, 5, 0, 5) };
-            StackPanel panel = new() { Margin = new Thickness(5) };
+    private Task LoadSelectedDependencyAsync(DependencyNode node)
+    {
+        selectedDependency = node;
+        return ShowDependencyAsync(node);
+    }
 
-            foreach (KeyValuePair<string, string> item in info)
-            {
-                TextBlock textBlock = new()
-                {
-                    Text = $"{item.Key}: {item.Value}",
-                    Margin = new Thickness(0, 2, 0, 2),
-                    TextWrapping = System.Windows.TextWrapping.Wrap
-                };
-                panel.Children.Add(textBlock);
-            }
+    private async Task ShowDependencyAsync(DependencyNode node)
+    {
+        await node.EnsureLoadedAsync().ConfigureAwait(true);
+        ShowSelectedDependency(node);
+    }
 
-            groupBox.Content = panel;
-            HeaderInfoPanel.Children.Add(groupBox);
-        }
+    private void ShowSelectedDependency(DependencyNode node)
+    {
+        if (ReferenceEquals(selectedDependency, node)) ShowFunctions(node.Info);
+    }
 
-        private void AddAdditionalInfo(string title, System.Collections.Generic.Dictionary<string, string> info)
-        {
-            GroupBox groupBox = new() { Header = title, Margin = new Thickness(0, 5, 0, 5) };
-            StackPanel panel = new() { Margin = new Thickness(5) };
+    private void ShowFunctions(PEInfo? info)
+    {
+        ShowImports(info);
+        ShowExports(info);
+    }
 
-            int itemsAdded = 0;
-            foreach (KeyValuePair<string, string> item in info)
-            {
-                // 添加所有信息，即使是空的也显示出来，这样用户可以看到哪些信息不存在
-                TextBlock textBlock = new()
-                {
-                    Text = $"{item.Key}: {item.Value ?? "无"}",
-                    Margin = new Thickness(0, 2, 0, 2),
-                    TextWrapping = System.Windows.TextWrapping.Wrap
-                };
-                panel.Children.Add(textBlock);
-                itemsAdded++;
-            }
+    private void ShowImports(PEInfo? info) => ImportFunctionsGrid.ItemsSource = info?.ImportFunctions;
+    private void ShowExports(PEInfo? info) => ExportFunctionsGrid.ItemsSource = info?.ExportFunctions;
 
-            // 如果没有任何信息，添加提示文本
-            if (itemsAdded == 0)
-            {
-                TextBlock textBlock = new()
-                {
-                    Text = "未找到相关信息",
-                    Margin = new Thickness(0, 2, 0, 2),
-                    FontStyle = FontStyles.Italic,
-                    Foreground = System.Windows.Media.Brushes.Gray
-                };
-                panel.Children.Add(textBlock);
-            }
+    private static void DisplaySections(Panel target, List<Section> sections, bool showEmpty)
+    {
+        target.Children.Clear();
+        AddSections(target, sections, showEmpty);
+    }
 
-            groupBox.Content = panel;
-            AdditionalInfoPanel.Children.Add(groupBox);
-        }
+    private static void AddSections(Panel target, List<Section> sections, bool showEmpty)
+    {
+        foreach (Section section in sections) target.Children.Add(CreateSection(section, showEmpty));
+    }
 
+    private static GroupBox CreateSection(Section section, bool showEmpty) => new()
+    {
+        Header = section.Title,
+        Margin = new Thickness(0, 5, 0, 5),
+        Content = CreateSectionBody(section.Info, showEmpty),
+    };
+
+    private static StackPanel CreateSectionBody(Dictionary<string, string> lines, bool showEmpty) =>
+        PopulateSection(new StackPanel { Margin = new Thickness(5) }, lines, showEmpty);
+
+    private static StackPanel PopulateSection(StackPanel panel, Dictionary<string, string> lines, bool showEmpty)
+    {
+        AddSectionLines(panel, lines, showEmpty);
+        return panel;
+    }
+
+    private static void AddSectionLines(StackPanel panel, Dictionary<string, string> lines, bool showEmpty)
+    {
+        if (lines.Count == 0) AddEmptyLine(panel, showEmpty);
+        else AddSectionLines(panel, lines);
+    }
+
+    private static void AddSectionLines(StackPanel panel, Dictionary<string, string> lines)
+    {
+        foreach (var line in lines) panel.Children.Add(SectionLine(line));
+    }
+
+    private static TextBlock SectionLine(KeyValuePair<string, string> line) => new()
+    {
+        Text = $"{line.Key}: {line.Value ?? "无"}",
+        Margin = new Thickness(0, 2, 0, 2),
+        TextWrapping = TextWrapping.Wrap,
+    };
+
+    private static void AddEmptyLine(Panel panel, bool showEmpty)
+    {
+        if (showEmpty) panel.Children.Add(EmptyLine());
+    }
+
+    private static TextBlock EmptyLine() => new()
+    {
+        Text = "未找到相关信息",
+        Margin = new Thickness(0, 2, 0, 2),
+        FontStyle = FontStyles.Italic,
+        Foreground = Brushes.Gray,
+    };
+
+    private sealed class PeDisplay(string path, PEInfo? info)
+    {
+        public string Path { get; } = path;
+        public PEInfo? Info { get; } = info;
+        public List<Section> Header { get; } = info is null ? [] : PEHeaderPresenter.BuildHeaderSections(info);
+        public List<Section> Additional { get; } = info is null ? [] : PEHeaderPresenter.BuildAdditionalSections(info);
+        public IEnumerable<IconViewModel> Icons { get; } = ReadIcons(info);
+
+        private static IconViewModel[] ReadIcons(PEInfo? info) => info?.Icons is { } icons ? ReadIcons(icons) : [];
+        private static IconViewModel[] ReadIcons(List<IconInfo> icons) => icons.Select(IconImageFactory.TryCreate).OfType<IconViewModel>().ToArray();
     }
 }

@@ -7,6 +7,17 @@
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="800"
              AllowDrop="True" Drop="Host_Drop" PreviewDragOver="Host_PreviewDragOver">
+    <UserControl.Resources>
+        <DataTemplate x:Key="FileTabHeader">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                <Button Content="✕" Margin="8,0,0,0" Padding="2,0" FontSize="10"
+                        Background="Transparent" BorderThickness="0" Cursor="Hand" ToolTip="关闭"
+                        Tag="{Binding RelativeSource={RelativeSource AncestorType={x:Type TabItem}}}"
+                        Click="CloseTab_Click" />
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>

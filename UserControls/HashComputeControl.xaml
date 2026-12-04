@@ -55,7 +55,7 @@
             </ItemsControl>
 
             <!-- SHA3计算 - 独占一行 -->
-            <GroupBox Header="SHA3计算" Margin="0,0,0,10" MinWidth="600">
+            <GroupBox x:Name="Sha3Inputs" Header="SHA3计算" Margin="0,0,0,10" MinWidth="600">
                 <Grid Margin="10">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -71,7 +71,7 @@
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
                         <RadioButton Name="SHA3StringInputRadio" Content="普通字符串" GroupName="SHA3InputType" IsChecked="True" Margin="0,0,10,0" VerticalAlignment="Center"/>
                         <RadioButton Name="SHA3HexInputRadio" Content="Hex字符串" GroupName="SHA3InputType" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                        <ComboBox Name="SHA3AlgorithmComboBox" Width="200" Margin="0,0,10,0" VerticalAlignment="Center" DisplayMemberPath="Name"/>
+                        <ComboBox Name="SHA3AlgorithmComboBox" Width="200" Margin="0,0,10,0" VerticalAlignment="Center" ItemStringFormat="SHA3-{0}"/>
                         <Button Name="CalculateSHA3Button" Content="计算SHA3" Click="CalculateSHA3_Click" Padding="10,3" Margin="0,0,5,0" VerticalAlignment="Center"/>
                         <Button Name="ClearSHA3Button" Content="清空" Click="ClearSHA3_Click" Padding="10,3" Margin="0,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>

@@ -29,6 +29,27 @@ namespace PersonalTools.Utils
 
         private static bool IsOversize(FileInfo file) => file.Exists && file.Length > HexDisplayWarnBytes;
 
+        // Open before checking length; read at most that length even if the file grows concurrently.
+        public static byte[] ReadDisplayBytes(string path)
+        {
+            using FileStream stream = File.OpenRead(path);
+            return ReadDisplayBytes(stream);
+        }
+
+        internal static byte[] ReadDisplayBytes(Stream stream) => ReadDisplayBytes(stream, stream.Length);
+
+        private static byte[] ReadDisplayBytes(Stream stream, long length) => length <= HexDisplayWarnBytes
+            ? ReadExactly(stream, (int)length)
+            : throw new IOException("文件超过 50 MB，已取消转换显示。");
+
+        private static byte[] ReadExactly(Stream stream, int length) => ReadExactly(stream, new byte[length]);
+
+        private static byte[] ReadExactly(Stream stream, byte[] bytes)
+        {
+            stream.ReadExactly(bytes);
+            return bytes;
+        }
+
         /// <summary>读取整个文件的字节。</summary>
         public static byte[] ReadAllBytes(string filePath)
         {

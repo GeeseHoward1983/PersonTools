@@ -29,7 +29,12 @@ namespace PersonalTools.MarkdownToWord.Docx
 
         private sealed class DocumentRenderer(MainDocumentPart part, DocxStyleSettings settings, string? baseDir, MarkdownDocument ast)
         {
-            private readonly DocxRenderContext ctx = new(part, settings, baseDir) { HasCover = ast.FirstOrDefault() is HeadingBlock { Level: 1 } };
+            private readonly DocxRenderContext ctx = CreateContext(part, settings, baseDir, ast);
+
+            private static DocxRenderContext CreateContext(MainDocumentPart part, DocxStyleSettings settings, string? baseDir, MarkdownDocument ast) =>
+                new(part, settings, baseDir) { HasCover = StartsWithCover(ast) };
+
+            private static bool StartsWithCover(MarkdownDocument ast) => ast.FirstOrDefault() is HeadingBlock { Level: 1 };
             private readonly Body body = new();
 
             internal void Write()

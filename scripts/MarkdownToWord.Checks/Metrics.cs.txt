@@ -16,7 +16,7 @@ bool InScope(string path) => path.StartsWith(root, StringComparison.OrdinalIgnor
 IEnumerable<string> Files(string group) => data.GetProperty("Items").GetProperty(group).EnumerateArray()
     .Select(item => item.GetProperty("FullPath").GetString()!).Distinct(StringComparer.OrdinalIgnoreCase);
 
-var trees = Files("Compile").Where(p => InScope(p) || p.EndsWith("GlobalUsings.g.cs") || Path.GetFileName(p) == "AppLogger.cs")
+var trees = Files("Compile").Where(p => InScope(p) || p.EndsWith("GlobalUsings.g.cs") || Path.GetFileName(p) is "AppLogger.cs" or "OperationGuard.cs")
     .Select(p => CSharpSyntaxTree.ParseText(File.ReadAllText(p), options, p)).ToArray();
 var references = Files("ReferencePath").Select(p => MetadataReference.CreateFromFile(p));
 var original = CSharpCompilation.Create("MarkdownMetrics", trees, references,

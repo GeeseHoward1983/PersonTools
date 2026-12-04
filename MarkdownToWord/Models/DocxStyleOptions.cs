@@ -18,24 +18,26 @@ namespace PersonalTools.MarkdownToWord.Models
         public static IReadOnlyList<string> FontSizeNames { get; } =
             ["二号", "三号", "四号", "小四", "五号", "小五"];
 
-        // 中文字号 → 半磅值：初号=42pt(封面专用)、二号=22pt、三号=16pt、四号=14pt、小四=12pt、五号=10.5pt、小五=9pt。
-        private static readonly Dictionary<string, int> NameToHalfPoint = new(StringComparer.Ordinal)
-        {
-            ["初号"] = 84,
-            ["二号"] = 44,
-            ["三号"] = 32,
-            ["四号"] = 28,
-            ["小四"] = 24,
-            ["五号"] = 21,
-            ["小五"] = 18,
-        };
-
-        private const int DefaultHalfPoint = 21; // 五号
-
         /// <summary>把中文字号名解析为 OOXML 半磅值；未知名回退五号(21)。</summary>
-        public static int HalfPoint(string? fontSizeName)
+        public static int HalfPoint(string? name) => FontSizes.HalfPoint(name);
+
+        private static class FontSizes
         {
-            return fontSizeName != null && NameToHalfPoint.TryGetValue(fontSizeName, out int v) ? v : DefaultHalfPoint;
+            public static int HalfPoint(string? name) => name switch
+            {
+                "初号" => 84,
+                "二号" => 44,
+                "三号" => 32,
+                _ => BodySize(name),
+            };
+
+            private static int BodySize(string? name) => name switch
+            {
+                "四号" => 28,
+                "小四" => 24,
+                "小五" => 18,
+                _ => 21,
+            };
         }
     }
 }

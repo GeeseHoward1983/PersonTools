@@ -18,9 +18,10 @@ namespace PersonalTools.UserControls
             ELFGotDataGrid.ItemsSource = gotTable;
         }
 
-        internal void SetGotDataName(string header)
+        public string TableTitle
         {
-            GotGroupBox.Header = header;
+            get => (string)GotGroupBox.Header;
+            set => GotGroupBox.Header = value;
         }
     }
 }

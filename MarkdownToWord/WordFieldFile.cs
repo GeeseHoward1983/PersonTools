@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Security.Cryptography;
@@ -23,7 +23,8 @@ internal static class WordFieldFile
     // 跳过已用名称；如果并发创建又抢先一步，CreateNew 安全失败，不会清理别人的文件。
     private sealed class OutputNames(string source)
     {
-        private readonly int stemLength = Math.Clamp(Path.GetFileNameWithoutExtension(source).Length, 1, 8);
+        private readonly int stemLength = GetStemLength(source);
+        private static int GetStemLength(string path) => Math.Clamp(Path.GetFileNameWithoutExtension(path).Length, 1, 8);
         public string Reserve() => CreateEmpty(Candidates().First(Available));
         private IEnumerable<string> Candidates() => Enumerable.Range(0, 64).Select(Next);
         private string Next(int _) => Path.Combine(Path.GetDirectoryName(source)!, Path.GetRandomFileName()[..stemLength] + ".docx");

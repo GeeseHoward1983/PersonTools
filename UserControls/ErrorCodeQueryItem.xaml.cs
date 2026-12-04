@@ -58,48 +58,29 @@ namespace PersonalTools.UserControls
         }
 
         // 执行查询
-        private void PerformQuery()
-        {
-            string input = ErrorCodeInput.Text.Trim();
+        private void PerformQuery() => ResultTextBox.Text = Query(ErrorCodeInput.Text.Trim());
 
-            // 首先尝试使用数字类型的错误码字典
-            ResultTextBox.Text = string.IsNullOrWhiteSpace(input) switch
-            {
-                true => "请输入错误码",
-                _ => ErrorCodeMap switch
-                {
-                    null => ErrorCodeMapString switch
-                    {
-                        null => "错误码字典未设置",
-                        _ => ErrorCodeMapString.TryGetValue(input, out string? errorMessage) switch
-                        {
-                            true => $"错误码: {input}\n错误信息: {errorMessage}",
-                            false => $"未找到错误码 {input} 的相关信息"
-                        }
-                    },
-                    _ => TryParseNumericInput(input, out long errorCode) switch
-                    {
-                        true => ErrorCodeMap.TryGetValue(NormalizeNumericCode?.Invoke(errorCode) ?? errorCode, out string? errorMessage) switch
-                        {
-                            true => $"错误码: {errorCode}\n错误信息: {errorMessage}",
-                            false => $"未找到错误码 {errorCode} 的相关信息"
-                        },
-                        false => "输入的不是有效的数字"
-                    }
-                }
-            };
-        }
+        private string Query(string input) => input.Length == 0 ? "请输入错误码" : QueryNonEmpty(input);
 
-        private bool TryParseNumericInput(string input, out long code)
-        {
-            if (ParseNumericAlias?.Invoke(input) is long alias)
-            {
-                code = alias;
-                return true;
-            }
+        private string QueryNonEmpty(string input) => ErrorCodeMap is { } map
+            ? QueryNumber(map, input) : QueryString(ErrorCodeMapString, input);
 
-            return TryParseErrorCode(input, out code);
-        }
+        private string QueryNumber(IReadOnlyDictionary<long, string> map, string input) => ParseNumericInput(input) is long code
+            ? QueryNumber(map, code) : "输入的不是有效的数字";
+
+        private string QueryNumber(IReadOnlyDictionary<long, string> map, long code) =>
+            FormatResult(code, map.GetValueOrDefault(Normalize(code)));
+
+        private long Normalize(long code) => NormalizeNumericCode?.Invoke(code) ?? code;
+
+        private static string QueryString(IReadOnlyDictionary<string, string>? map, string input) => map is null
+            ? "错误码字典未设置" : FormatResult(input, map.GetValueOrDefault(input));
+
+        private static string FormatResult<T>(T code, string? message) => message is null
+            ? $"未找到错误码 {code} 的相关信息" : $"错误码: {code}\n错误信息: {message}";
+
+        private long? ParseNumericInput(string input) => ParseNumericAlias?.Invoke(input) ?? ParseNumber(input);
+        private static long? ParseNumber(string input) => TryParseErrorCode(input, out long code) ? code : null;
 
         // 十进制支持符号；十六进制使用 0x/0X 前缀，只接受 long 的非负范围。
         // 目录若有别名，在解析之后转换查表键。

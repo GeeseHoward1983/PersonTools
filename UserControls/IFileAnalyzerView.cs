@@ -9,6 +9,9 @@ namespace PersonalTools.UserControls
         /// <summary>加载并展示指定文件的分析结果。</summary>
         void LoadFile(string filePath);
 
+        /// <summary>关闭页签时忽略尚未完成的分析。</summary>
+        void InvalidatePendingLoad();
+
         /// <summary>拖入文件时回调宿主，由宿主按完整路径决定新建/覆盖 tab。</summary>
         Action<IReadOnlyList<string>>? FilesDropped { get; set; }
     }

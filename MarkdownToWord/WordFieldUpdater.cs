@@ -1,4 +1,4 @@
-﻿using PersonalTools.Utils;
+using PersonalTools.Utils;
 using System.Collections;
 using System.Globalization;
 using System.IO;
@@ -136,9 +136,11 @@ namespace PersonalTools.MarkdownToWord
 
             private void RefreshAndSave(dynamic doc)
             {
-                UpdateDocument(doc, token);
+                UpdateFields(doc);
                 SaveResult(doc);
             }
+
+            private void UpdateFields(dynamic doc) => new DocumentFields((object)doc, token).Update();
 
             // 域按原文件名和目录计算；SaveAs2 只写同目录的结果，不保存原文档。
             private void SaveResult(dynamic doc)
@@ -207,126 +209,132 @@ namespace PersonalTools.MarkdownToWord
             app.DisplayAlerts = WdAlertsNone;
         }
 
-        private static void UpdateDocument(dynamic doc, CancellationToken token)
+        private sealed class DocumentFields(object document, CancellationToken token)
         {
-            UpdateAllStories(doc, token);
-            UpdateContentsAndPagination(doc, token);
-        }
+            private dynamic Doc => document;
 
-        private static void UpdateContentsAndPagination(dynamic doc, CancellationToken token)
-        {
-            UpdateTablesOfContents(doc, false, token);
-            RefreshPagination(doc, token);
-        }
-
-        // 目录生成后页数可能改变：再次更新域、重新分页，最后仅更新目录页码。
-        private static void RefreshPagination(dynamic doc, CancellationToken token)
-        {
-            RepaginateAndRefreshFields(doc, token);
-            RepaginateAndRefreshContents(doc, token);
-        }
-
-        private static void RepaginateAndRefreshFields(dynamic doc, CancellationToken token)
-        {
-            doc.Repaginate();
-            UpdateAllStories(doc, token);
-        }
-
-        private static void RepaginateAndRefreshContents(dynamic doc, CancellationToken token)
-        {
-            doc.Repaginate();
-            UpdateTablesOfContents(doc, true, token);
-        }
-
-        private static void UpdateAllStories(dynamic doc, CancellationToken token) =>
-            UseComObject((object)doc.StoryRanges, stories => EnumerateStories((IEnumerable)stories, token));
-
-        private static void EnumerateStories(IEnumerable stories, CancellationToken token) =>
-            UseComObject(stories.GetEnumerator(), enumerator => UpdateStories((IEnumerator)enumerator, token));
-
-        private static void UpdateStories(IEnumerator enumerator, CancellationToken token)
-        {
-            while (enumerator.MoveNext())
+            internal void Update()
             {
-                UpdateStoryChain(enumerator.Current, token);
+                RefreshStories();
+                UpdateContentsAndPagination();
             }
-        }
 
-        // NextStoryRange 覆盖后续分节的页眉页脚及链接文本框；当前范围在读取 next 后释放。
-        private static void UpdateStoryChain(object? range, CancellationToken token)
-        {
-            for (; range != null; range = UpdateStoryRange(range, token))
+            private void UpdateContentsAndPagination()
             {
-                // 每一步由 UpdateStoryRange 更新并释放当前范围。
+                RefreshContents(false);
+                RefreshPagination();
             }
-        }
 
-        private static object? UpdateStoryRange(object range, CancellationToken token) =>
-            UseComResult(range, story => UpdateAndGetNextStory(story, token));
-
-        private static object? UpdateAndGetNextStory(dynamic range, CancellationToken token)
-        {
-            UpdateRangeFields(range, token);
-            return range.NextStoryRange;
-        }
-
-        private static void UpdateRangeFields(dynamic range, CancellationToken token)
-        {
-            token.ThrowIfCancellationRequested();
-            UpdateFieldsCollection(range);
-        }
-
-        private static void UpdateFieldsCollection(dynamic range) => UseComObject((object)range.Fields, UpdateFields);
-
-        private static void UpdateFields(dynamic fields) => CheckFieldUpdate((int)fields.Update());
-
-        private static void CheckFieldUpdate(int firstError)
-        {
-            if (firstError != 0)
+            // 目录生成后页数可能改变：再次更新域、重新分页，最后仅更新目录页码。
+            private void RefreshPagination()
             {
-                throw CreateFieldUpdateException(firstError);
+                RepaginateAndRefreshStories();
+                RepaginateAndRefreshContents();
             }
-        }
 
-        private static InvalidOperationException CreateFieldUpdateException(int firstError) =>
-            new(string.Create(CultureInfo.InvariantCulture, $"Word 域更新失败，首个错误域的位置为 {firstError}。"));
-
-        private static void UpdateTablesOfContents(dynamic doc, bool pagesOnly, CancellationToken token) =>
-            UseComObject((object)doc.TablesOfContents, tables => UpdateContentsMode(tables, pagesOnly, token));
-
-        private static void UpdateContentsMode(dynamic tables, bool pagesOnly, CancellationToken token) =>
-            UpdateContentsCollection(tables, GetContentsUpdate(pagesOnly), token);
-
-        private static Action<dynamic> GetContentsUpdate(bool pagesOnly) =>
-            pagesOnly ? UpdateContentsPageNumbers : UpdateContents;
-
-        private static void UpdateContentsPageNumbers(dynamic toc) => toc.UpdatePageNumbers();
-
-        private static void UpdateContents(dynamic toc) => toc.Update();
-
-        private static void UpdateContentsCollection(dynamic tables, Action<dynamic> update, CancellationToken token) =>
-            UpdateContentsItems(tables, (int)tables.Count, update, token);
-
-        private sealed record ContentsRequest(object Tables, Action<dynamic> Update, CancellationToken Token)
-        {
-            public void Run(int count)
+            private void RepaginateAndRefreshStories()
             {
-                foreach (int index in Enumerable.Range(1, count))
+                Repaginate();
+                RefreshStories();
+            }
+
+            private void RepaginateAndRefreshContents()
+            {
+                Repaginate();
+                RefreshContents(true);
+            }
+
+            private void Repaginate() => Doc.Repaginate();
+            private void RefreshStories() => new StoryFields(token).Update((object)Doc.StoryRanges);
+            private void RefreshContents(bool pagesOnly) => ContentsFields.Update(Doc, pagesOnly, token);
+
+            private sealed class StoryFields(CancellationToken token)
+            {
+                internal void Update(object ranges) => UseComObject(ranges, EnumerateStories);
+
+                private void EnumerateStories(dynamic stories) => EnumerateStories((IEnumerable)stories);
+
+                private void EnumerateStories(IEnumerable stories) => UseComObject(stories.GetEnumerator(), UpdateStories);
+
+                private void UpdateStories(dynamic enumerator) => UpdateStories((IEnumerator)enumerator);
+
+                private void UpdateStories(IEnumerator enumerator)
                 {
-                    UpdateIndex(index);
+                    while (enumerator.MoveNext()) UpdateStoryChain(enumerator.Current);
+                }
+
+                // NextStoryRange 覆盖后续分节的页眉页脚及链接文本框；当前范围在读取 next 后释放。
+                private void UpdateStoryChain(object? range)
+                {
+                    for (; range != null; range = UseComResult(range, UpdateAndGetNextStory)) { }
+                }
+
+                private object? UpdateAndGetNextStory(dynamic range)
+                {
+                    UpdateRangeFields(range);
+                    return range.NextStoryRange;
+                }
+
+                private void UpdateRangeFields(dynamic range)
+                {
+                    token.ThrowIfCancellationRequested();
+                    UpdateFieldsCollection(range);
+                }
+
+                private static void UpdateFieldsCollection(dynamic range) => UseComObject((object)range.Fields, UpdateFields);
+
+                private static void UpdateFields(dynamic fields) => CheckFieldUpdate((int)fields.Update());
+
+                private static void CheckFieldUpdate(int firstError)
+                {
+                    if (firstError != 0) throw CreateFieldUpdateException(firstError);
+                }
+
+                private static InvalidOperationException CreateFieldUpdateException(int firstError) =>
+                    new(string.Create(CultureInfo.InvariantCulture, $"Word 域更新失败，首个错误域的位置为 {firstError}。"));
+            }
+
+            private static class ContentsFields
+            {
+                internal static void Update(dynamic doc, bool pagesOnly, CancellationToken token) =>
+                    UseComObject((object)doc.TablesOfContents, tables => UpdateContentsMode(tables, pagesOnly, token));
+
+                private static void UpdateContentsMode(dynamic tables, bool pagesOnly, CancellationToken token) =>
+                    UpdateContentsCollection(tables, GetContentsUpdate(pagesOnly), token);
+
+                private static Action<dynamic> GetContentsUpdate(bool pagesOnly) =>
+                    pagesOnly ? UpdateContentsPageNumbers : UpdateContents;
+
+                private static void UpdateContentsPageNumbers(dynamic toc) => toc.UpdatePageNumbers();
+
+                private static void UpdateContents(dynamic toc) => toc.Update();
+
+                private static void UpdateContentsCollection(dynamic tables, Action<dynamic> update, CancellationToken token) =>
+                    UpdateContentsItems(tables, (int)tables.Count, update, token);
+
+                private sealed record ContentsRequest(object Tables, Action<dynamic> Update, CancellationToken Token)
+                {
+                    public void Run(int count)
+                    {
+                        foreach (int index in Enumerable.Range(1, count))
+                        {
+                            UpdateIndex(index);
+                        }
+                    }
+
+                    private void UpdateIndex(int index) => UpdateContentsItem(Tables, index, Update, Token);
+                }
+
+                private static void UpdateContentsItems(object tables, int count, Action<dynamic> update, CancellationToken token) =>
+                    new ContentsRequest(tables, update, token).Run(count);
+
+                private static void UpdateContentsItem(dynamic tables, int index, Action<dynamic> update, CancellationToken token)
+                {
+                    token.ThrowIfCancellationRequested();
+                    UseComObject((object)tables.Item(index), update);
                 }
             }
 
-            private void UpdateIndex(int index) => UpdateContentsItem(Tables, index, Update, Token);
-        }
-
-        private static void UpdateContentsItems(object tables, int count, Action<dynamic> update, CancellationToken token) =>
-            new ContentsRequest(tables, update, token).Run(count);
-
-        private static void UpdateContentsItem(dynamic tables, int index, Action<dynamic> update, CancellationToken token)
-        {
-            token.ThrowIfCancellationRequested();
-            UseComObject((object)tables.Item(index), update);
         }
 
         private static void UseComObject(object resource, Action<dynamic> action)

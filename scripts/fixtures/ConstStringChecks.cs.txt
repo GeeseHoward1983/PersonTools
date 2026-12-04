@@ -141,9 +141,10 @@ internal static class Program
 
     private static void CheckWpfQueries()
     {
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("zh-TW");
-        var view = new ErrorCodeQueryControl();
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-TW");
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+        var view = new ErrorCodeQueryControl();
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
         ExpectQuery(view, "HttpStatusCodeQueryItem", "404", "未找到");
         ExpectQuery(view, "HttpStatusCodeQueryItem", "306", "未使用");
         ExpectQuery(view, "HttpStatusCodeQueryItem", "599", "非標準");

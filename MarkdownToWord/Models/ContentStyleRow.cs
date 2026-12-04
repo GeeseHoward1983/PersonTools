@@ -62,6 +62,13 @@ namespace PersonalTools.MarkdownToWord.Models
             set => SetField(ref firstLineIndentChars, value, nameof(FirstLineIndentChars));
         }
 
+        internal static ContentStyleRow CreateFixedTitle(string size) => new(ContentCategory.Heading1)
+        {
+            ChineseFont = "黑体",
+            FontSizeName = size,
+            Bold = true,
+        };
+
         /// <summary>当前字号名对应的 OOXML 半磅值。</summary>
         public int HalfPoint => DocxStyleOptions.HalfPoint(FontSizeName);
 
@@ -69,15 +76,13 @@ namespace PersonalTools.MarkdownToWord.Models
         /// 复制出一份独立的样式行（同类别、同字段值）。用于导出前在 UI 线程冻结快照，
         /// 让后台 OOXML 生成读到的是不可变副本，避免与 DataGrid 的并发编辑发生数据竞争。
         /// </summary>
-        public ContentStyleRow Clone() => new(Category)
+        public ContentStyleRow Clone() => ClearListeners((ContentStyleRow)MemberwiseClone());
+
+        private static ContentStyleRow ClearListeners(ContentStyleRow clone)
         {
-            ChineseFont = ChineseFont,
-            WesternFont = WesternFont,
-            FontSizeName = FontSizeName,
-            Bold = Bold,
-            Underline = Underline,
-            FirstLineIndentChars = FirstLineIndentChars,
-        };
+            clone.PropertyChanged = null;
+            return clone;
+        }
 
         private static string GetDisplayName(ContentCategory category) => category switch
         {

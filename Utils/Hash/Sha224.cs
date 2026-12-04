@@ -1,3 +1,4 @@
+using System.IO;
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -23,6 +24,72 @@ namespace PersonalTools.Utils.Hash
         {
             ArgumentNullException.ThrowIfNull(data);
             return Hash(data);
+        }
+
+        public static byte[] HashData(Stream stream) => HashStream(stream, stackalloc uint[8]);
+
+        private static byte[] HashStream(Stream stream, Span<uint> state)
+        {
+            CompressStreamWithState(stream, InitializeState(state));
+            return WriteDigest(state);
+        }
+
+        private static void CompressStreamWithState(Stream stream, Span<uint> state) =>
+            CompressStream(stream, new BlockCompressor(state, stackalloc uint[64]));
+
+        private static void CompressStream(Stream stream, BlockCompressor blocks) =>
+            CompressStream(stream, blocks, stackalloc byte[4096]);
+
+        private static void CompressStream(Stream stream, BlockCompressor blocks, Span<byte> buffer)
+        {
+            CompressStream(new StreamBlocks(stream), blocks, buffer);
+        }
+
+        private static void CompressStream(StreamBlocks input, BlockCompressor blocks, Span<byte> buffer)
+        {
+            CompressFullBuffers(ref input, blocks, buffer);
+            input.CompressFinalBuffer(blocks, buffer);
+        }
+
+        private static void CompressFullBuffers(ref StreamBlocks input, BlockCompressor blocks, Span<byte> buffer)
+        {
+            while (input.ReadFullBuffer(buffer)) CompressBlocks(buffer, blocks);
+        }
+
+        private struct StreamBlocks(Stream stream)
+        {
+            private ulong total;
+            private int count;
+
+            public bool ReadFullBuffer(Span<byte> buffer)
+            {
+                CountBytes(ReadBuffer(buffer));
+                return IsFull(buffer);
+            }
+
+            private readonly bool IsFull(Span<byte> buffer) => count == buffer.Length;
+
+            private readonly int ReadBuffer(Span<byte> buffer) => stream.ReadAtLeast(buffer, buffer.Length, false);
+
+            private void CountBytes(int read)
+            {
+                count = read;
+                total += (uint)read;
+            }
+
+            public readonly void CompressFinalBuffer(BlockCompressor blocks, Span<byte> buffer) => CompressFinalBuffer(blocks, (ReadOnlySpan<byte>)buffer[..count]);
+
+            private readonly void CompressFinalBuffer(BlockCompressor blocks, ReadOnlySpan<byte> final)
+            {
+                CompressFullBlocks(final, blocks);
+                WriteFinalPadding(blocks, final);
+            }
+
+            private readonly void WriteFinalPadding(BlockCompressor blocks, ReadOnlySpan<byte> final) =>
+                WriteFinalPadding(blocks, final, stackalloc byte[2 * BlockSize]);
+
+            private readonly void WriteFinalPadding(BlockCompressor blocks, ReadOnlySpan<byte> final, Span<byte> tail) =>
+                CompressBlocks(WriteTail(final, tail, total), blocks);
         }
 
         private static ReadOnlySpan<uint> InitialState =>
@@ -83,7 +150,10 @@ namespace PersonalTools.Utils.Hash
             CompressBlocks(WriteTail(data, tail), blocks);
 
         private static Span<byte> WriteTail(ReadOnlySpan<byte> data, Span<byte> tail) =>
-            Padding.WriteBitLength(data.Length, Padding.Write(data[FullBlockLength(data)..], tail));
+            WriteTail(data, tail, (ulong)data.Length);
+
+        private static Span<byte> WriteTail(ReadOnlySpan<byte> data, Span<byte> tail, ulong total) =>
+            Padding.WriteBitLength(total, Padding.Write(data[FullBlockLength(data)..], tail));
 
         private static class Padding
         {
@@ -111,14 +181,14 @@ namespace PersonalTools.Utils.Hash
 
             private static int PaddedLength(int remainder) => remainder < BlockSize - LengthFieldSize ? BlockSize : 2 * BlockSize;
 
-            public static Span<byte> WriteBitLength(int dataLength, Span<byte> tail)
+            public static Span<byte> WriteBitLength(ulong dataLength, Span<byte> tail)
             {
                 WriteBitLengthField(dataLength, tail[^LengthFieldSize..]);
                 return tail;
             }
 
-            private static void WriteBitLengthField(int dataLength, Span<byte> field) =>
-                BinaryPrimitives.WriteUInt64BigEndian(field, (ulong)dataLength * 8);
+            private static void WriteBitLengthField(ulong dataLength, Span<byte> field) =>
+                BinaryPrimitives.WriteUInt64BigEndian(field, dataLength * 8);
         }
 
         private static byte[] WriteDigest(ReadOnlySpan<uint> state) => WriteDigest(state[..DigestWords], new byte[DigestWords * WordSize]);

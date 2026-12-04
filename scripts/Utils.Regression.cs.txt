@@ -17,6 +17,7 @@ internal static class Regression
         RsaOperations();
         CrcKnownAnswers();
         ShaKnownAnswers();
+        Sha224Stream();
         WindowsFileNames();
         Localization();
         FileReadingAndLogging();
@@ -91,6 +92,10 @@ internal static class Regression
         {
             Equal(true, RsaCryptoService.IsValidPem(pair.PublicKey), "RSA public PEM");
             Equal(true, RsaCryptoService.IsValidPem(pair.PrivateKey), "RSA private PEM");
+            Equal(true, RsaCryptoService.IsValidPem(pair.PublicKey, privateKey: false), "public import accepts public PEM");
+            Equal(true, RsaCryptoService.IsValidPem(pair.PrivateKey, privateKey: true), "private import accepts private PEM");
+            Equal(false, RsaCryptoService.IsValidPem(pair.PrivateKey, privateKey: false), "public import rejects private material");
+            Equal(false, RsaCryptoService.IsValidPem(pair.PublicKey, privateKey: true), "private import rejects public PEM");
         }
         Equal(false, RsaCryptoService.IsValidPem("not a PEM"), "RSA malformed PEM");
         Throws<ArgumentException>(() => RsaCryptoService.CheckKeySize(511));
@@ -162,6 +167,21 @@ internal static class Regression
         Throws<ArgumentException>(() => Sha3.ComputeHash("abc", 224));
     }
 
+    private static void Sha224Stream()
+    {
+        foreach (int length in new[] { 0, 1, 55, 56, 63, 64, 65, 4095, 4096, 4097, 8192, 8192 + 56 })
+        {
+            byte[] bytes = Enumerable.Range(0, length).Select(i => (byte)i).ToArray();
+            using var stream = new ShortReads(bytes);
+            Equal(Convert.ToHexString(Sha224.HashData(bytes)), Convert.ToHexString(Sha224.HashData(stream)), $"SHA-224 streamed {length} bytes");
+        }
+    }
+
+    private sealed class ShortReads(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 13)]);
+    }
+
     private static void WindowsFileNames()
     {
         foreach (string name in new[] { "module.dll", "lib.so.6", "concurrent.dll", "COM10.dll", "测试.dll", ".config", "a b.dll" })
@@ -194,10 +214,12 @@ internal static class Regression
             Equal(true, FileDropHelper.IsWithinHexDisplayLimit(path), "missing file size precheck");
             File.WriteAllBytes(path, [0, 1, 255]);
             Equal("0001FF", Convert.ToHexString(FileDropHelper.ReadAllBytes(path)), "file read");
+            Equal("0001FF", Convert.ToHexString(FileDropHelper.ReadDisplayBytes(path)), "bounded display read");
             using (var stream = File.OpenWrite(path)) stream.SetLength(FileDropHelper.HexDisplayWarnBytes);
             Equal(true, FileDropHelper.IsWithinHexDisplayLimit(path), "file at limit");
             using (var stream = File.OpenWrite(path)) stream.SetLength(FileDropHelper.HexDisplayWarnBytes + 1);
             Equal(false, FileDropHelper.IsWithinHexDisplayLimit(path), "file exceeds limit");
+            Throws<IOException>(() => FileDropHelper.ReadDisplayBytes(path));
             Type logLine = LogType("LogLine");
             Equal("A      B", InvokeStatic(logLine, "SanitizeForLog", "A\r\n\t\u0085\u2028\u2029B"), "single-line log");
             Type logTarget = LogType("LogTarget");

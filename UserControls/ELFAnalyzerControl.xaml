@@ -70,12 +70,12 @@
 
             <!-- GOT.PLT信息标签页 -->
             <TabItem Name="ELFGotPltTabItem" Header="GOT.PLT信息"  Visibility="Collapsed">
-                <local:ELFGotControl x:Name="ELFGotPltControl" />
+                <local:ELFGotControl x:Name="ELFGotPltControl" TableTitle="GOT.PLT 表 (.got.plt)" />
             </TabItem>
 
             <!-- GOT信息标签页 -->
             <TabItem Name="ELFGotTabItem" Header="GOT信息"  Visibility="Collapsed">
-                <local:ELFGotControl x:Name="ELFGotControl" />
+                <local:ELFGotControl x:Name="ELFGotControl" TableTitle="GOT 表 (.got)" />
             </TabItem>
             
             <!-- Note信息标签页 -->

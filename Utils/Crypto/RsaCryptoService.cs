@@ -146,6 +146,19 @@ namespace PersonalTools.Utils.Crypto
         /// <summary>校验 PEM 是否能作为有效的 RSA 密钥导入。</summary>
         public static bool IsValidPem(string pem) => ValidatePem(new KeyOperation<bool>(pem, default, static (_, _) => true));
 
+        /// <summary>校验导入对话框期望的 PEM 类型；公钥框不接受私钥。</summary>
+        public static bool IsValidPem(string pem, bool privateKey) =>
+            PemEncoding.TryFind(pem, out PemFields fields) && IsValidPem(pem, fields, privateKey);
+
+        private static bool IsValidPem(string pem, PemFields fields, bool privateKey) =>
+            MatchesPemKind(pem.AsSpan()[fields.Label], privateKey) && IsValidPem(pem);
+
+        private static bool MatchesPemKind(ReadOnlySpan<char> label, bool privateKey) =>
+            privateKey ? IsPrivateLabel(label) : IsPublicLabel(label);
+
+        private static bool IsPrivateLabel(ReadOnlySpan<char> label) => label is "PRIVATE KEY" or "RSA PRIVATE KEY";
+        private static bool IsPublicLabel(ReadOnlySpan<char> label) => label is "PUBLIC KEY" or "RSA PUBLIC KEY";
+
         private static bool ValidatePem(KeyOperation<bool> operation) => new Attempt<bool>(operation.Invoke).Execute().Succeeded;
 
         private readonly record struct Request(string Text, bool IsString, string? Signature)

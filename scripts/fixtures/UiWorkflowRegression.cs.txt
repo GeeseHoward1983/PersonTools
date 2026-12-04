@@ -1,0 +1,147 @@
+using System.IO;
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Text;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using PersonalTools.UserControls;
+
+internal static class Program
+{
+    private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    private static readonly Assembly MainAssembly = typeof(FileTabHostControl).Assembly;
+
+    [STAThread]
+    private static void Main()
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        CheckLatestOperation();
+        CheckExclusiveOperation();
+        CheckFileTabs();
+        CheckBase64Display();
+        CheckPreviewFile();
+        Console.WriteLine("UI workflow checks passed.");
+    }
+
+    private static void CheckLatestOperation()
+    {
+        object operation = New("UserControls.LatestOperation");
+        MethodInfo run = operation.GetType().GetMethod("RunAsync")!.MakeGenericMethod(typeof(string));
+        List<string> results = [];
+        using var release = new ManualResetEventSlim();
+        Task obsolete = Run(() => { Wait(release); return "obsolete"; });
+        try
+        {
+            Pump(Run(() => "current"));
+            Require(results.SequenceEqual(["current"]), "A newer result must publish before an older blocked request.");
+            Task dropped = Run(() => { Wait(release); throw new FormatException("obsolete error"); });
+            Call(operation, "Invalidate");
+            release.Set();
+            Pump(Task.WhenAll(obsolete, dropped));
+            Require(results.SequenceEqual(["current"]), "Invalidated operations must not publish a result or display an error.");
+        }
+        finally { release.Set(); }
+
+        Task Run(Func<string> read) => (Task)run.Invoke(operation, [read, (Action<string>)results.Add,
+            (Func<Exception, bool>)(error => error is FormatException), "Test operation"])!;
+    }
+
+    private static void CheckExclusiveOperation()
+    {
+        object operation = New("UserControls.ExclusiveOperation");
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task active = Run(() => completion.Task, _ => throw new InvalidOperationException("Unexpected failure."));
+        Task duplicate = Run(() => throw new InvalidOperationException("Duplicate operation was started."), _ =>
+            throw new InvalidOperationException("Duplicate operation was started."));
+        Require(duplicate.IsCompletedSuccessfully, "A concurrent request must be ignored, not queued.");
+        completion.SetResult();
+        Pump(active);
+        Exception? caught = null;
+        var marker = new IOException("expected");
+        Pump(Run(() => throw marker, error => caught = error));
+        Require(ReferenceEquals(caught, marker), "Synchronous startup failure should preserve the exception.");
+        Require(!(bool)operation.GetType().GetProperty("IsRunning")!.GetValue(operation)!, "The busy flag must reset on failure.");
+
+        Task Run(Func<Task> action, Action<Exception> error) => (Task)Call(operation, "RunAsync", action, error)!;
+    }
+
+    private static void CheckFileTabs()
+    {
+        var host = new FileTabHostControl();
+        var factory = typeof(FileTabHostControl).GetProperty("AnalyzerFactory", Instance)!;
+        factory.SetValue(host, Expression.Lambda(factory.PropertyType, Expression.New(typeof(PEAnalyzerControl))).Compile());
+        var tabs = (TabControl)host.FindName("FileTabs");
+        string path = MainAssembly.Location;
+        string alias = Path.Combine(Path.GetDirectoryName(path)!, ".", Path.GetFileName(path));
+        Call(host, "OpenOrUpdate", path);
+        Require(tabs.Items.Count == 1, "The first file must create a tab.");
+        var first = (TabItem)tabs.SelectedItem;
+        Call(host, "OpenOrUpdate", alias);
+        Require(tabs.Items.Count == 1 && ReferenceEquals(first, tabs.SelectedItem), "Normalized paths must reuse the tab.");
+        Call(host, "CloseTab", path);
+        Require(tabs.Items.Count == 0 && ((PEAnalyzerControl)first.Content).FilesDropped is null, "Closing must remove the tab and detach the analyzer callback.");
+        Call(host, "OpenOrUpdate", path);
+        Require(tabs.Items.Count == 1 && !ReferenceEquals(first, tabs.SelectedItem), "A closed path must be reopenable.");
+        Call(host, "CloseTab", path);
+    }
+
+    private static void CheckBase64Display()
+    {
+        var requiresHex = typeof(Base64EncoderDecoderControl).GetMethod("RequiresHex", BindingFlags.Static | BindingFlags.NonPublic)!;
+        bool Decide(byte[] bytes) => (bool)requiresHex.Invoke(null, [bytes])!;
+        Require(!Decide(Encoding.UTF8.GetBytes("中文\t\r\n")), "Valid UTF-8 should remain text.");
+        Require(Decide([0xC0, 0xAF]) && Decide([0, 1]) && Decide([127]), "Invalid UTF-8 or hidden control bytes must be shown as hex.");
+    }
+
+    private static void CheckPreviewFile()
+    {
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("PersonTools preview-");
+        string page = Path.Combine(folder.FullName, "预览 page.html");
+        string sibling = Path.Combine(folder.FullName, "another.html");
+        try
+        {
+            object preview = New("MarkdownToWord.MarkdownPreviewFile", page);
+            File.WriteAllText(sibling, "untouched");
+            string address = (string)Call(preview, "WriteHtml", "# preview test", null)!;
+            Require((bool)Call(preview, "CanNavigate", address)!, "The generated preview must be allowed to navigate.");
+            Require(!(bool)Call(preview, "CanNavigate", new Uri(sibling).AbsoluteUri)!, "A different local file must not be accepted.");
+            Require(!(bool)Call(preview, "CanNavigate", "https://example.invalid")!, "A remote page must not be accepted.");
+            Require(File.ReadAllText(page).Contains("preview test", StringComparison.Ordinal), "Preview HTML was not generated.");
+            Call(preview, "Delete");
+            Require(!File.Exists(page) && File.ReadAllText(sibling) == "untouched", "Disposal must clean up only the owned preview file.");
+        }
+        finally
+        {
+            File.Delete(page);
+            File.Delete(sibling);
+            folder.Delete();
+        }
+    }
+
+    private static object New(string name, params object?[] args) =>
+        Activator.CreateInstance(MainAssembly.GetType("PersonalTools." + name, throwOnError: true)!, Instance, null, args, null)!;
+
+    private static object? Call(object target, string method, params object?[] args) =>
+        target.GetType().GetMethods(Instance).Single(info => info.Name == method && info.GetParameters().Length == args.Length).Invoke(target, args);
+
+    private static void Wait(ManualResetEventSlim signal) => Require(signal.Wait(TimeSpan.FromSeconds(10)), "Worker timed out.");
+
+    private static void Pump(Task task)
+    {
+        var frame = new DispatcherFrame();
+        var deadline = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        deadline.Tick += (_, _) => frame.Continue = false;
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        _ = task.ContinueWith(_ => dispatcher.BeginInvoke(() => frame.Continue = false), TaskScheduler.Default);
+        deadline.Start();
+        try { Dispatcher.PushFrame(frame); }
+        finally { deadline.Stop(); }
+        Require(task.IsCompleted, "Dispatcher operation timed out.");
+        task.GetAwaiter().GetResult();
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+}

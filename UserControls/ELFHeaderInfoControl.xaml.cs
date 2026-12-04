@@ -17,12 +17,8 @@ namespace PersonalTools.UserControls
             ELFHeaderInfoTextBox.Text = headerInfo;
         }
 
-        public void SetInterpreterInfo(string interpreter)
-        {
-            if (!string.IsNullOrEmpty(interpreter))
-            {
-                ELFHeaderInfoTextBox.Text += $"\n\nInterpreter:\n{interpreter}\n";
-            }
-        }
+        public void SetInterpreterInfo(string interpreter) => UiOperation.WhenText(interpreter, AppendInterpreter);
+
+        private void AppendInterpreter(string interpreter) => ELFHeaderInfoTextBox.Text += $"\n\nInterpreter:\n{interpreter}\n";
     }
 }

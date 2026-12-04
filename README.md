@@ -1,5 +1,21 @@
 # PersonalTools
 
+## 全工程可维护性与逻辑回归
+
+在 Windows 上使用 .NET 10 SDK，从仓库根目录运行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-ProjectMetrics.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-ProjectMetrics.ps1 -Configuration Debug
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-UiWorkflows.ps1
+```
+
+全工程脚本构建 `PersonalTools.csproj`，用项目引用的 Roslyn/.NET Code Metrics 检查源代码中的接口、类型及成员，包括所有访问级别的字段、构造函数、方法、属性、索引器、事件和显式访问器。指标缺失或低于 85 均会使脚本失败。JSON 报告记录文件、行号、访问级别、可维护性、圈复杂度和有效行数；可用 `-ReportPath` 指定写入位置。
+
+统计以应用源码中的显式声明为准，不将测试夹具、编译器合成成员和纯生成代码当作手写成员。WPF 自动生成的分部代码仍参与语义编译；含自动生成成员的类型聚合原分保留在报告中（`Enforced: false`），其手写成员仍逐项执行 85 分门槛。该聚合分不能与仅含手写成员的类型分数直接比较。
+
+UI 回归覆盖异步结果过期、重复请求、文件页签复用与关闭、Base64 文本/二进制判断及预览文件隔离。`scripts/` 另有错误码、PE/ELF、Markdown 转 Word 和 Word 域更新检查。Word 自动化默认为替身测试；安装桌面版 Word 后可运行 `scripts/Test-WordFieldUpdater.ps1 -WithWord` 补充实机验证。WebView2 的完整交互仍需启动应用验证；Mach-O 页签当前是占位功能。可维护性达标不等于逻辑正确性的证明。
+
 ## Utils 可维护性与回归检查
 
 在 Windows 上使用 .NET 10 SDK，从仓库根目录运行：

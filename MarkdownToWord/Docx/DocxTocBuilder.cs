@@ -11,13 +11,7 @@ namespace PersonalTools.MarkdownToWord.Docx
     internal static class DocxTocBuilder
     {
         // 固定「目录」标题样式：三号、黑体、加粗、居中（不可配置）
-        private static readonly ContentStyleRow TocTitleStyle = new(ContentCategory.Heading1)
-        {
-            ChineseFont = "黑体",
-            WesternFont = "Times New Roman",
-            FontSizeName = "三号",
-            Bold = true,
-        };
+        private static readonly ContentStyleRow TocTitleStyle = ContentStyleRow.CreateFixedTitle("三号");
 
         /// <summary>构造目录 SDT；<paramref name="pageBreakBeforeTitle"/> 为真时目录另起一页（封面之后）。</summary>
         public static SdtBlock BuildToc(DocxStyleSettings settings, bool pageBreakBeforeTitle)

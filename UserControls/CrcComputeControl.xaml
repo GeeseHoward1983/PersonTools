@@ -20,7 +20,7 @@
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,5">
             <RadioButton Name="CRCStringInputRadio" Content="普通字符串" GroupName="CRCInputType" IsChecked="True" Margin="0,0,10,0" VerticalAlignment="Center"/>
             <RadioButton Name="CRCHexInputRadio" Content="Hex字符串" GroupName="CRCInputType" Margin="0,0,10,0" VerticalAlignment="Center"/>
-            <ComboBox Name="CRCAlgorithmComboBox" Width="200" Margin="0,0,10,0" VerticalAlignment="Center"/>
+            <ComboBox Name="CRCAlgorithmComboBox" DisplayMemberPath="Name" Width="200" Margin="0,0,10,0" VerticalAlignment="Center"/>
             <Button Content="计算CRC" Click="CalculateCRC_Click" Padding="10,3" Margin="0,0,5,0" VerticalAlignment="Center"/>
             <Button Content="清空" Click="ClearCRC_Click" Padding="10,3" Margin="0,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>

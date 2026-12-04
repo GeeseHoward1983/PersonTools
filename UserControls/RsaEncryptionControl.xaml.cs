@@ -1,306 +1,188 @@
 using Microsoft.Win32;
 using System.IO;
-using System.Security.Cryptography;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using PersonalTools.Utils;
 using PersonalTools.Utils.Crypto;
 
-namespace PersonalTools.UserControls
+namespace PersonalTools.UserControls;
+
+#pragma warning disable CA1515 // WPF
+public partial class RsaEncryptionControl : UserControl
+#pragma warning restore CA1515
 {
-    /// <summary>
-    /// RsaEncryptionControl.xaml 的交互逻辑
-    /// </summary>
-    #pragma warning disable CA1515 // 符合WPF框架要求，需要保持public访问修饰符
-    public partial class RsaEncryptionControl : UserControl
+    private readonly LatestOperation drops = new();
+    private readonly LatestOperation keyGeneration = new();
+
+    public RsaEncryptionControl()
     {
-        #pragma warning restore CA1515
-        private int rsaDropToken; // 拖放重入令牌：快速连续拖入多个文件时，仅最后一次结果回填，丢弃过期
-        public RsaEncryptionControl()
+        InitializeComponent();
+        UiOperation.SetSelection(RsaKeySizeComboBox, KeySizes(), 2);
+    }
+
+    private static KeySizeOption[] KeySizes() => [Legacy512, Legacy1024, Recommended, Stronger, Largest];
+    private static KeySizeOption Legacy512 => new("512 (仅签名，不支持 OAEP-SHA256 加密)", 512);
+    private static KeySizeOption Legacy1024 => new("1024 (不推荐)", 1024);
+    private static KeySizeOption Recommended => new("2048 (推荐)", 2048);
+    private static KeySizeOption Stronger => new("3072", 3072);
+    private static KeySizeOption Largest => new("4096", 4096);
+
+    private bool TextMode => RsaInputStringRadio.IsChecked == true;
+
+    private void Grid_PreviewDragOver(object sender, DragEventArgs e) => UiOperation.PreviewFileDrag(sender, e);
+
+    private void RsaEncrypt_Click(object sender, RoutedEventArgs e) =>
+        UiOperation.WithText(RsaInput, "请输入要加密的文本", Encrypt);
+
+    private void Encrypt(string input) => WithPublicKey(key => Encrypt(input, key));
+
+    private void Encrypt(string input, string key) =>
+        UiOperation.RunInput(() => ShowResult(EncryptText(input, key)), "RSA加密失败");
+
+    private string EncryptText(string input, string key) => RsaCryptoService.Encrypt(input, key, TextMode);
+
+    private void RsaDecrypt_Click(object sender, RoutedEventArgs e) =>
+        UiOperation.WithText(RsaResult, "请输入要解密的文本", Decrypt);
+
+    private void Decrypt(string input) => WithPrivateKey(key => Decrypt(input, key));
+
+    private void Decrypt(string input, string key) =>
+        UiOperation.RunInput(() => ShowInput(DecryptText(input, key)), "RSA解密失败");
+
+    private string DecryptText(string input, string key) => RsaCryptoService.Decrypt(input, key, TextMode);
+
+    private void RsaSign_Click(object sender, RoutedEventArgs e) =>
+        UiOperation.WithText(RsaInput, "请输入要签名的数据", Sign);
+
+    private void Sign(string input) => WithPrivateKey(key => Sign(input, key));
+
+    private void Sign(string input, string key) =>
+        UiOperation.RunInput(() => ShowResult(SignText(input, key)), "RSA签名失败");
+
+    private string SignText(string input, string key) => RsaCryptoService.Sign(input, key, TextMode);
+
+    private void RsaVerify_Click(object sender, RoutedEventArgs e) => UiOperation.WithText(RsaInput, "请输入原始数据", Verify);
+
+    private void Verify(string input) => UiOperation.WithText(RsaResult, "请输入签名值", signature => Verify(input, signature));
+
+    private void Verify(string input, string signature) => WithPublicKey(key => Verify(input, signature, key));
+
+    private void Verify(string input, string signature, string key) =>
+        UiOperation.RunInput(() => VerifyText(input, signature, key), "RSA验签失败");
+
+    private void VerifyText(string input, string signature, string key) => ShowVerification(VerifySignature(input, signature, key));
+    private bool VerifySignature(string input, string signature, string key) => RsaCryptoService.Verify(input, signature, key, TextMode);
+
+    private static void ShowVerification(bool valid)
+    {
+        if (valid) MessageHelper.ShowInfo("验签成功！", "结果");
+        else MessageHelper.ShowWarning("验签失败！", "结果");
+    }
+
+    private void WithPublicKey(Action<string> action) => UiOperation.WithText(RsaPublicKey, "请输入公钥", action);
+    private void WithPrivateKey(Action<string> action) => UiOperation.WithText(RsaPrivateKey, "请输入私钥", action);
+    private void ShowResult(string value) => RsaResult.Text = value;
+    private void ShowInput(string value) => RsaInput.Text = value;
+
+    private void RsaGenerateKeyPair_Click(object sender, RoutedEventArgs e)
+    {
+        if (RsaKeySizeComboBox.SelectedItem is KeySizeOption option) Generate(option);
+        else MessageHelper.ShowInfo("请选择密钥长度");
+    }
+
+    private async void Generate(KeySizeOption option) =>
+        await keyGeneration.RunAsync(option.Generate, ShowKeyPair, UiOperation.IsInputError, "生成密钥对时发生错误").ConfigureAwait(true);
+
+    private void ShowKeyPair((string PublicKey, string PrivateKey) keys)
+    {
+        SetKeyPair(keys);
+        MessageHelper.ShowInfo("密钥对生成成功！");
+    }
+
+    private void SetKeyPair((string PublicKey, string PrivateKey) keys)
+    {
+        SetPublicKey(keys.PublicKey);
+        SetPrivateKey(keys.PrivateKey);
+    }
+
+    private void SetPublicKey(string key) => RsaPublicKey.Text = key;
+    private void SetPrivateKey(string key) => RsaPrivateKey.Text = key;
+
+    private void RsaImportPublicKey_Click(object sender, RoutedEventArgs e) => ImportKey(new(RsaPublicKey, "公钥", false));
+    private void RsaImportPrivateKey_Click(object sender, RoutedEventArgs e) => ImportKey(new(RsaPrivateKey, "私钥", true));
+
+    private void ImportKey(KeyTarget target) => UiOperation.Run(() => SelectKeyFile(target), UiOperation.IsFileError, target.ErrorContext);
+
+    private void SelectKeyFile(KeyTarget target) => UiOperation.Use(SelectPath(target.DialogTitle), path => ReadKey(path, target));
+
+    private static string? SelectPath(string title) => SelectedPath(CreateKeyPicker(title));
+    private static string? SelectedPath(OpenFileDialog dialog) => dialog.ShowDialog() == true ? dialog.FileName : null;
+
+    private static OpenFileDialog CreateKeyPicker(string title) => new()
+    {
+        Filter = "PEM文件 (*.pem)|*.pem|文本文件 (*.txt)|*.txt|所有文件 (*.*)|*.*",
+        Title = title,
+    };
+
+    private void ReadKey(string path, KeyTarget target) => UseKey(File.ReadAllText(path), target);
+
+    private void UseKey(string pem, KeyTarget target)
+    {
+        if (target.IsValid(pem)) AcceptKey(target, pem);
+        else MessageHelper.ShowError(target.InvalidMessage);
+    }
+
+    private void AcceptKey(KeyTarget target, string pem)
+    {
+        keyGeneration.Invalidate();
+        target.ShowImported(pem);
+    }
+
+    private void RsaClear_Click(object sender, RoutedEventArgs e)
+    {
+        InvalidateWork();
+        ClearFields();
+    }
+
+    private void InvalidateWork()
+    {
+        drops.Invalidate();
+        keyGeneration.Invalidate();
+    }
+
+    private void ClearFields()
+    {
+        ClearMessage();
+        SetKeyPair((string.Empty, string.Empty));
+    }
+
+    private void ClearMessage()
+    {
+        RsaInput.Clear();
+        RsaResult.Clear();
+    }
+
+    private void RsaTab_Drop(object sender, DragEventArgs e) => UiOperation.WithDroppedFile(e, LoadFile);
+    private async void LoadFile(string path) => await drops.LoadHexAsync(path, ShowFileHex).ConfigureAwait(true);
+    private void ShowFileHex(string hex) => UiOperation.ShowHex(RsaInput, RsaInputHexRadio, hex);
+
+    private sealed record KeySizeOption(string Name, int KeySize)
+    {
+        public (string PublicKey, string PrivateKey) Generate() => RsaCryptoService.GenerateKeyPair(KeySize);
+    }
+
+    private sealed record KeyTarget(TextBox Field, string Kind, bool PrivateKey)
+    {
+        public string DialogTitle => $"选择{Kind}文件";
+        public string ErrorContext => $"导入{Kind}时发生错误";
+        public string InvalidMessage => $"选择的文件不是有效的{Kind}文件！";
+        public bool IsValid(string pem) => RsaCryptoService.IsValidPem(pem, PrivateKey);
+        public void ShowImported(string pem)
         {
-            InitializeComponent();
-            InitializeRsaComboBoxes();
+            Field.Text = pem;
+            NotifyImported();
         }
 
-        private void Grid_PreviewDragOver(object sender, System.Windows.DragEventArgs e)
-        {
-            // 拖入文件时显示“复制”光标反馈，非文件拖放则禁止；与 FileTabHostControl/MarkdownToWordControl 行为一致
-            e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)
-                ? System.Windows.DragDropEffects.Copy
-                : System.Windows.DragDropEffects.None;
-            e.Handled = true;
-        }
-
-        // RSA密钥长度选项类
-        private sealed class RsaKeySizeOption
-        {
-            public required string Name { get; set; }
-            public int KeySize { get; set; }
-        }
-
-        // RSA加密
-        private void RsaEncrypt_Click(object sender, RoutedEventArgs e)
-        {
-            string input = RsaInput.Text;
-            string publicKey = RsaPublicKey.Text;
-
-            if (string.IsNullOrEmpty(input))
-            {
-                MessageHelper.ShowInfo("请输入要加密的文本");
-                return;
-            }
-
-            if (string.IsNullOrEmpty(publicKey))
-            {
-                MessageHelper.ShowInfo("请输入公钥");
-                return;
-            }
-
-            try
-            {
-                string result = RsaCryptoService.Encrypt(input, publicKey, RsaInputStringRadio.IsChecked == true);
-                RsaResult.Text = result;
-            }
-            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
-            {
-                MessageHelper.ShowError($"RSA加密失败: {ex.Message}");
-            }
-        }
-
-        // RSA解密
-        private void RsaDecrypt_Click(object sender, RoutedEventArgs e)
-        {
-            string input = RsaResult.Text;
-            string privateKey = RsaPrivateKey.Text;
-
-            if (string.IsNullOrEmpty(input))
-            {
-                MessageHelper.ShowInfo("请输入要解密的文本");
-                return;
-            }
-
-            if (string.IsNullOrEmpty(privateKey))
-            {
-                MessageHelper.ShowInfo("请输入私钥");
-                return;
-            }
-
-            try
-            {
-                string result = RsaCryptoService.Decrypt(input, privateKey, RsaInputStringRadio.IsChecked == true);
-                RsaInput.Text = result;
-            }
-            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
-            {
-                MessageHelper.ShowError($"RSA解密失败: {ex.Message}");
-            }
-        }
-
-        // RSA签名
-        private void RsaSign_Click(object sender, RoutedEventArgs e)
-        {
-            string input = RsaInput.Text;
-            string privateKey = RsaPrivateKey.Text;
-
-            if (string.IsNullOrEmpty(input))
-            {
-                MessageHelper.ShowInfo("请输入要签名的数据");
-                return;
-            }
-
-            if (string.IsNullOrEmpty(privateKey))
-            {
-                MessageHelper.ShowInfo("请输入私钥");
-                return;
-            }
-
-            try
-            {
-                string result = RsaCryptoService.Sign(input, privateKey, RsaInputStringRadio.IsChecked == true);
-                RsaResult.Text = result;
-            }
-            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
-            {
-                MessageHelper.ShowError($"RSA签名失败: {ex.Message}");
-            }
-        }
-
-        // RSA验签
-        private void RsaVerify_Click(object sender, RoutedEventArgs e)
-        {
-            string input = RsaInput.Text;      // 原始数据
-            string signature = RsaResult.Text; // 签名值
-            string publicKey = RsaPublicKey.Text;
-
-            if (string.IsNullOrEmpty(input))
-            {
-                MessageHelper.ShowInfo("请输入原始数据");
-                return;
-            }
-
-            if (string.IsNullOrEmpty(signature))
-            {
-                MessageHelper.ShowInfo("请输入签名值");
-                return;
-            }
-
-            if (string.IsNullOrEmpty(publicKey))
-            {
-                MessageHelper.ShowInfo("请输入公钥");
-                return;
-            }
-
-            try
-            {
-                bool isValid = RsaCryptoService.Verify(input, signature, publicKey, RsaInputStringRadio.IsChecked == true);
-                if (isValid)
-                {
-                    MessageHelper.ShowInfo("验签成功！", "结果");
-                }
-                else
-                {
-                    MessageHelper.ShowWarning("验签失败！", "结果");
-                }
-            }
-            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
-            {
-                MessageHelper.ShowError($"RSA验签失败: {ex.Message}");
-            }
-        }
-
-        // RSA生成密钥对：keygen（尤其 4096 位）耗时移后台，UI 线程仅回填，避免界面无响应
-        private async void RsaGenerateKeyPair_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                RsaKeySizeOption? selectedOption = (RsaKeySizeOption?)RsaKeySizeComboBox.SelectedItem;
-                if (selectedOption == null)
-                {
-                    MessageHelper.ShowInfo("请选择密钥长度");
-                    return;
-                }
-
-                int keySize = selectedOption.KeySize;
-                (string publicKey, string privateKey) = await Task.Run(() => RsaCryptoService.GenerateKeyPair(keySize)).ConfigureAwait(true);
-                RsaPublicKey.Text = publicKey;
-                RsaPrivateKey.Text = privateKey;
-
-                MessageHelper.ShowInfo("密钥对生成成功！");
-            }
-            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
-            {
-                MessageHelper.ShowError($"生成密钥对时发生错误: {ex.Message}");
-            }
-        }
-
-        // RSA导入公钥/私钥
-        private void RsaImportPublicKey_Click(object sender, RoutedEventArgs e) => ImportKey("选择公钥文件", isPublic: true);
-
-        private void RsaImportPrivateKey_Click(object sender, RoutedEventArgs e) => ImportKey("选择私钥文件", isPublic: false);
-
-        private void ImportKey(string dialogTitle, bool isPublic)
-        {
-            string kind = isPublic ? "公钥" : "私钥";
-            try
-            {
-                OpenFileDialog openFileDialog = new()
-                {
-                    Filter = "PEM文件 (*.pem)|*.pem|文本文件 (*.txt)|*.txt|所有文件 (*.*)|*.*",
-                    Title = dialogTitle
-                };
-
-                if (openFileDialog.ShowDialog() != true)
-                {
-                    return;
-                }
-
-                string pem = File.ReadAllText(openFileDialog.FileName);
-                if (!RsaCryptoService.IsValidPem(pem))
-                {
-                    MessageHelper.ShowError($"选择的文件不是有效的{kind}文件！");
-                    return;
-                }
-
-                if (isPublic)
-                {
-                    RsaPublicKey.Text = pem;
-                }
-                else
-                {
-                    RsaPrivateKey.Text = pem;
-                }
-                MessageHelper.ShowInfo($"{kind}导入成功！");
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                MessageHelper.ShowError($"导入{kind}时发生错误: {ex.Message}");
-            }
-        }
-
-        // RSA清空
-        private void RsaClear_Click(object sender, RoutedEventArgs e)
-        {
-            RsaInput.Clear();
-            RsaResult.Clear();
-            RsaPublicKey.Clear();
-            RsaPrivateKey.Clear();
-        }
-
-        // 处理RSA标签页的文件拖放事件
-        private void RsaTab_Drop(object sender, DragEventArgs e)
-        {
-            string? filePath = FileDropHelper.GetFirstDroppedFile(e);
-            if (filePath != null)
-            {
-                ProcessFileForRsaEncryption(filePath);
-            }
-        }
-
-        // 处理文件RSA加密：读盘 + hex 编码移后台线程，UI 线程仅回填，避免近 50MB 文件生成 ~100MB 十六进制串卡界面
-        private async void ProcessFileForRsaEncryption(string filePath)
-        {
-            if (!FileDropHelper.IsWithinHexDisplayLimit(filePath))
-            {
-                MessageHelper.ShowWarning($"文件较大（超过 {FileDropHelper.HexDisplayWarnBytes / (1024 * 1024)} MB），转为十六进制显示会导致界面长时间无响应，已取消。");
-                return;
-            }
-
-            int token = ++rsaDropToken;
-            try
-            {
-                string hex = await Task.Run(() => ConvertUtils.ToHexString(FileDropHelper.ReadAllBytes(filePath))).ConfigureAwait(true);
-                if (token != rsaDropToken)
-                {
-                    return; // 已有更晚的拖放在进行，丢弃本次过期结果
-                }
-
-                // 将文件内容显示在输入框中
-                RsaInput.Text = hex;
-                // 同时切换到Hex字符串模式
-                RsaInputHexRadio.IsChecked = true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException)
-            {
-                MessageHelper.ShowError($"处理文件时发生错误: {ex.Message}");
-            }
-            catch (OutOfMemoryException ex)
-            {
-                // 本方法为 Drop 处理器 fire-and-forget 调用的 async void：近 100MB 十六进制串在受限机器上可能 OOM，
-                // 就地提示而非让异常冒泡到全局兜底弹通用错误框。
-                MessageHelper.ShowError($"文件过大，转十六进制时内存不足: {ex.Message}");
-            }
-        }
-
-        private void InitializeRsaComboBoxes()
-        {
-            RsaKeySizeComboBox.Items.Add(new RsaKeySizeOption { Name = "512 (不推荐)", KeySize = 512 });
-            RsaKeySizeComboBox.Items.Add(new RsaKeySizeOption { Name = "1024 (不推荐) ", KeySize = 1024 });
-            RsaKeySizeComboBox.Items.Add(new RsaKeySizeOption { Name = "2048 (推荐)", KeySize = 2048 });
-            RsaKeySizeComboBox.Items.Add(new RsaKeySizeOption { Name = "3072", KeySize = 3072 });
-            RsaKeySizeComboBox.Items.Add(new RsaKeySizeOption { Name = "4096", KeySize = 4096 });
-            RsaKeySizeComboBox.SelectedIndex = 2; // 默认选择2048
-        }
-
+        private void NotifyImported() => MessageHelper.ShowInfo($"{Kind}导入成功！");
     }
 }

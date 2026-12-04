@@ -14,13 +14,7 @@ namespace PersonalTools.MarkdownToWord.Docx
         private const int BlankLinesBeforeTitle = 8;
 
         // 固定封面样式：初号(42pt)、黑体、加粗、居中
-        private static readonly ContentStyleRow CoverStyle = new(ContentCategory.Heading1)
-        {
-            ChineseFont = "黑体",
-            WesternFont = "Times New Roman",
-            FontSizeName = "初号",
-            Bold = true,
-        };
+        private static readonly ContentStyleRow CoverStyle = ContentStyleRow.CreateFixedTitle("初号");
 
         private static IEnumerable<Paragraph> BlankLines()
         {

@@ -63,7 +63,13 @@ internal static class IconImageFactory
 
     // Each extracted ICO has one frame and dimensions already validated from its PNG/DIB header.
     private static BitmapFrame DecodeFrame(Stream stream)
-        => BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        => Freeze(BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad));
+
+    private static BitmapFrame Freeze(BitmapFrame frame)
+    {
+        frame.Freeze();
+        return frame;
+    }
 
     private static IconViewModel CreateViewModel(IconInfo icon, BitmapSource bitmap) => new()
     {

@@ -1,0 +1,97 @@
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Input;
+using System.IO;
+using DocumentFormat.OpenXml.Packaging;
+using Microsoft.Win32;
+using PersonalTools.MarkdownToWord;
+using PersonalTools.MarkdownToWord.Docx;
+using PersonalTools.MarkdownToWord.Models;
+using PersonalTools.Utils;
+
+namespace PersonalTools.UserControls;
+
+#pragma warning disable CA1515 // WPF
+public partial class MarkdownToWordControl
+#pragma warning restore CA1515
+{
+    private readonly ExclusiveOperation exports = new();
+
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (!exports.IsRunning) UiOperation.PickFile(CreateExportDialog(), Export);
+    }
+
+    private SaveFileDialog CreateExportDialog() => new()
+    {
+        Filter = "Word 文档 (*.docx)|*.docx",
+        DefaultExt = ".docx",
+        AddExtension = true,
+        InitialDirectory = BaseDirectory ?? string.Empty,
+        FileName = ExportFileName,
+    };
+
+    private string ExportFileName => currentMdPath is null ? "导出文档.docx" : WordName(currentMdPath);
+    private static string WordName(string path) => Path.GetFileNameWithoutExtension(path) + ".docx";
+
+    private async void Export(string path) => await RunExportAsync(path).ConfigureAwait(true);
+
+    private Task RunExportAsync(string path) => exports.RunAsync(CreateExportOperation(path), ReportExportError);
+    private Func<Task> CreateExportOperation(string path) => () => ExportAndReportAsync(path);
+
+    private static void ReportExportError(Exception error)
+    {
+        if (IsExportError(error)) UiOperation.Report("导出失败", error);
+        else OperationGuard.Rethrow(error);
+    }
+
+    private async Task ExportAndReportAsync(string path) =>
+        ReportExport(path, await ExportWithWaitCursorAsync(CaptureExport(path)).ConfigureAwait(true));
+
+    private ExportRequest CaptureExport(string path) => new(path, Editor.Text, BaseDirectory, settings.Snapshot());
+
+    private static Task<bool> ExportWithWaitCursorAsync(ExportRequest request) => ExportWithWaitCursorAsync(request, new ExportCursor());
+
+    private static async Task<bool> ExportWithWaitCursorAsync(ExportRequest request, ExportCursor cursor)
+    {
+        using (cursor) return await WriteInBackground(request);
+    }
+
+    private static ConfiguredTaskAwaitable<bool> WriteInBackground(ExportRequest request) => Task.Run(request.Write).ConfigureAwait(true);
+
+    private static bool IsExportError(Exception error) => UiOperation.IsFileError(error) || IsDocumentError(error);
+    private static bool IsDocumentError(Exception error) => error is InvalidOperationException or OpenXmlPackageException;
+
+    private void ReportExport(string path, bool fieldsUpdated)
+    {
+        SaveSettings();
+        MessageHelper.ShowInfo(ExportMessage(path, fieldsUpdated));
+    }
+
+    private static string ExportMessage(string path, bool fieldsUpdated) => fieldsUpdated
+        ? $"导出成功（目录与图表编号已自动更新）：{path}"
+        : ManualUpdateMessage(path);
+
+    private static string ManualUpdateMessage(string path) =>
+        $"导出成功：{path}\n未能自动更新域（可能未安装 Word，或目标文件已变更、不可写）。请确认文件内容后，在 Word 中按 Ctrl+A 全选，再按 F9 手动更新。";
+
+    private sealed record ExportRequest(string Path, string Markdown, string? BaseDirectory, DocxStyleSettings Styles)
+    {
+        public bool Write()
+        {
+            WriteDocument();
+            return WordFieldUpdater.TryUpdateFields(Path);
+        }
+
+        private void WriteDocument() => DocxWriter.Write(MarkdownService.Parse(Markdown), Styles, Path, BaseDirectory);
+    }
+
+    private sealed class ExportCursor : IDisposable
+    {
+#pragma warning disable CA2213 // This cursor is borrowed from WPF, not owned by the scope.
+        private readonly Cursor? previous = Mouse.OverrideCursor;
+#pragma warning restore CA2213
+        public ExportCursor() => Mouse.OverrideCursor = Cursors.Wait;
+        public void Dispose() => Mouse.OverrideCursor = previous;
+    }
+}

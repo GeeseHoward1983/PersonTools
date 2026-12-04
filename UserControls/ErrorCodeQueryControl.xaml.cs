@@ -20,35 +20,76 @@ namespace PersonalTools.UserControls
 
         private void InitializeErrorCodeItems()
         {
-            // Windows errno
-            WindowsErrnoQueryItem.ErrorCodeMap = WindowsStandardErrno.WindowsStandardErrnoMap;
-
-            // Linux errno
-            LinuxErrnoQueryItem.ErrorCodeMap = LinuxErrno.LinuxErrnoMap;
-
-            // Mac errno
-            MacErrnoQueryItem.ErrorCodeMap = MacErrno.MacErrnoMap;
-
-            // HTTP 状态码
-            HttpStatusCodeQueryItem.ErrorCodeMap = HttpStatus.HttpStatusMap;
-
-            // SQL Server 错误码
-            SqlServerQueryItem.ErrorCodeMap = SqlServerErrors.SqlServerErrorsMap;
-
-            // MySQL 错误码
-            MySqlQueryItem.ErrorCodeMap = MySqlErrors.MySqlErrorsMap;
-
-            // Oracle SQLCODE
-            OracleQueryItem.ErrorCodeMap = OracleSqlCode.OracleSqlCodeMap;
-            OracleQueryItem.NormalizeNumericCode = OracleSqlCode.NormalizeSqlCode;
-            OracleQueryItem.ParseNumericAlias = OracleSqlCode.ParseOraNumber;
-
-            // ODBC 错误码
-            OdbcQueryItem.ErrorCodeMapString = OdbcErrors.OdbcErrorsMap;
-
-            // Windows 系统错误码
-            WindowsSystemErrorQueryItem.ErrorCodeMap = WindowsSystemErrors.WindowsSystemErrorsMap;
-            WindowsSystemErrorQueryItem.NormalizeNumericCode = WindowsSystemErrors.NormalizeSystemCode;
+            ConfigureSystemCodes();
+            ConfigureApplicationCodes();
         }
+
+        private void ConfigureSystemCodes()
+        {
+            ConfigureErrno();
+            ConfigureWindowsSystemErrors();
+        }
+
+        private void ConfigureErrno()
+        {
+            WindowsErrnoQueryItem.ErrorCodeMap = WindowsStandardErrno.WindowsStandardErrnoMap;
+            ConfigureUnixErrno();
+        }
+
+        private void ConfigureUnixErrno()
+        {
+            LinuxErrnoQueryItem.ErrorCodeMap = LinuxErrno.LinuxErrnoMap;
+            ConfigureMacErrno();
+        }
+
+        private void ConfigureMacErrno() => MacErrnoQueryItem.ErrorCodeMap = MacErrno.MacErrnoMap;
+
+        private void ConfigureWindowsSystemErrors()
+        {
+            WindowsSystemErrorQueryItem.ErrorCodeMap = WindowsSystemErrors.WindowsSystemErrorsMap;
+            ConfigureWindowsAliases();
+        }
+
+        private void ConfigureWindowsAliases() => WindowsSystemErrorQueryItem.NormalizeNumericCode = WindowsSystemErrors.NormalizeSystemCode;
+
+        private void ConfigureApplicationCodes()
+        {
+            HttpStatusCodeQueryItem.ErrorCodeMap = HttpStatus.HttpStatusMap;
+            ConfigureDatabases();
+        }
+
+        private void ConfigureDatabases()
+        {
+            ConfigureCommonDatabases();
+            ConfigureOracle();
+        }
+
+        private void ConfigureCommonDatabases()
+        {
+            ConfigureSqlDatabases();
+            OdbcQueryItem.ErrorCodeMapString = OdbcErrors.OdbcErrorsMap;
+        }
+
+        private void ConfigureSqlDatabases()
+        {
+            SqlServerQueryItem.ErrorCodeMap = SqlServerErrors.SqlServerErrorsMap;
+            ConfigureMySql();
+        }
+
+        private void ConfigureMySql() => MySqlQueryItem.ErrorCodeMap = MySqlErrors.MySqlErrorsMap;
+
+        private void ConfigureOracle()
+        {
+            OracleQueryItem.ErrorCodeMap = OracleSqlCode.OracleSqlCodeMap;
+            ConfigureOracleAliases();
+        }
+
+        private void ConfigureOracleAliases()
+        {
+            OracleQueryItem.NormalizeNumericCode = OracleSqlCode.NormalizeSqlCode;
+            SetOracleAliasParser();
+        }
+
+        private void SetOracleAliasParser() => OracleQueryItem.ParseNumericAlias = OracleSqlCode.ParseOraNumber;
     }
 }

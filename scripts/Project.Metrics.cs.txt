@@ -1,0 +1,120 @@
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CodeMetrics;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+using var json = JsonDocument.Parse(File.ReadAllText(args[0]));
+var items = json.RootElement.GetProperty("Items");
+var properties = json.RootElement.GetProperty("Properties");
+var root = Path.GetFullPath(args[1]);
+var minimum = int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture);
+var defines = Property("DefineConstants").Split(';', StringSplitOptions.RemoveEmptyEntries);
+var version = LanguageVersionFacts.TryParse(Property("LangVersion"), out var parsedVersion) ? parsedVersion : LanguageVersion.Default;
+var parseOptions = new CSharpParseOptions(version, preprocessorSymbols: defines);
+var trees = Paths("Compile").Select(p => CSharpSyntaxTree.ParseText(File.ReadAllText(p), parseOptions, p)).ToArray();
+var sourceTrees = trees.Where(t => IsHandwritten(t.FilePath)).ToHashSet();
+var references = Paths("ReferencePath").Select(p => MetadataReference.CreateFromFile(p));
+var output = Property("OutputType") == "WinExe" ? OutputKind.WindowsApplication : OutputKind.DynamicallyLinkedLibrary;
+Enum.TryParse(Property("Nullable"), ignoreCase: true, out NullableContextOptions nullable);
+var compilationOptions = new CSharpCompilationOptions(output, nullableContextOptions: nullable,
+    allowUnsafe: string.Equals(Property("AllowUnsafeBlocks"), "true", StringComparison.OrdinalIgnoreCase));
+var compilation = CSharpCompilation.Create("PersonalTools", trees, references, compilationOptions);
+var loader = new GeneratorLoader();
+var generators = Paths("Analyzer").Select(path => new AnalyzerFileReference(path, loader))
+    .SelectMany(reference => reference.GetGenerators(LanguageNames.CSharp));
+CSharpGeneratorDriver.Create(generators, parseOptions: parseOptions).RunGeneratorsAndUpdateCompilation(
+    compilation, out var completeCompilation, out var generatorDiagnostics);
+var errors = generatorDiagnostics.Concat(completeCompilation.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+if (errors.Length > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, errors.AsEnumerable()));
+
+var types = sourceTrees.SelectMany(tree => GetTypes(tree, completeCompilation)).Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default).ToArray();
+var context = new CodeMetricsAnalysisContext(completeCompilation, CancellationToken.None);
+var measured = new Dictionary<ISymbol, CodeAnalysisMetricData>(SymbolEqualityComparer.Default);
+foreach (var type in types)
+    foreach (var metric in Flatten(await CodeAnalysisMetricData.ComputeAsync(type, context)))
+        measured.TryAdd(metric.Symbol, metric);
+var expected = types.Cast<ISymbol>().Concat(types.SelectMany(type => type.GetMembers()))
+    .Where(IsSourceSymbol).Distinct(SymbolEqualityComparer.Default).ToArray();
+var missing = expected.Where(symbol => !measured.ContainsKey(symbol)).ToArray();
+var rows = expected.Where(measured.ContainsKey).Select(symbol => CreateRow(measured[symbol]))
+    .OrderBy(row => row.MaintainabilityIndex).ThenBy(row => row.Name, StringComparer.Ordinal).ToArray();
+File.WriteAllText(args[3], JsonSerializer.Serialize(rows, new JsonSerializerOptions { WriteIndented = true }));
+
+var failed = rows.Where(row => row.Enforced && row.MaintainabilityIndex < minimum).ToArray();
+foreach (var symbol in missing) Console.WriteLine($"Missing metrics: {symbol.ToDisplayString()}");
+foreach (var row in failed) Console.WriteLine($"MI={row.MaintainabilityIndex} [{row.Kind}] {row.File}:{row.Line} {row.Name}");
+foreach (var group in rows.Where(row => row.Enforced).GroupBy(row => row.Kind).OrderBy(group => group.Key, StringComparer.Ordinal))
+    Console.WriteLine($"{group.Key}: {group.Count(row => row.MaintainabilityIndex >= minimum)}/{group.Count()} reach MI >= {minimum}; minimum {group.Min(row => row.MaintainabilityIndex)}.");
+Console.WriteLine($"Mixed source/generated type aggregates (reported, not gated): {rows.Count(row => !row.Enforced)}.");
+return expected.Length == 0 || missing.Length != 0 || failed.Length != 0 ? 1 : 0;
+
+bool IsHandwritten(string path)
+{
+    var relative = Path.GetRelativePath(root, path);
+    var name = Path.GetFileName(path);
+    return !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+        && !Path.IsPathRooted(relative)
+        && !name.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)
+        && !name.EndsWith(".g.i.cs", StringComparison.OrdinalIgnoreCase)
+        && !name.EndsWith(".Designer.cs", StringComparison.OrdinalIgnoreCase)
+        && !relative.Split(Path.DirectorySeparatorChar).Any(part => part is "obj" or "bin");
+}
+
+bool IsSourceLocation(Location location) => location.SourceTree is { } tree && sourceTrees.Contains(tree);
+bool IsSourceSymbol(ISymbol symbol) => !symbol.IsImplicitlyDeclared && symbol.Locations.Any(IsSourceLocation);
+
+bool IsMixedType(CodeAnalysisMetricData metric) => metric.Symbol is INamedTypeSymbol &&
+    (metric.Symbol.Locations.Any(location => location.IsInSource && !IsSourceLocation(location)) ||
+     metric.Children.Any(child => !IsSourceSymbol(child.Symbol) && !child.Symbol.IsImplicitlyDeclared));
+
+Row CreateRow(CodeAnalysisMetricData metric)
+{
+    var symbol = metric.Symbol;
+    var location = symbol.Locations.First(IsSourceLocation);
+    return new Row(symbol.ToDisplayString(), Gate(symbol), symbol.DeclaredAccessibility.ToString(),
+        Path.GetRelativePath(root, location.SourceTree!.FilePath), location.GetLineSpan().StartLinePosition.Line + 1,
+        metric.MaintainabilityIndex, metric.CyclomaticComplexity, metric.ExecutableLines, !IsMixedType(metric));
+}
+
+string Property(string name) => properties.GetProperty(name).GetString()!;
+IEnumerable<string> Paths(string item) => items.GetProperty(item).EnumerateArray()
+    .Select(i => i.GetProperty("FullPath").GetString()!).Distinct(StringComparer.OrdinalIgnoreCase);
+
+static IEnumerable<INamedTypeSymbol> GetTypes(SyntaxTree tree, Compilation compilation)
+{
+    var model = compilation.GetSemanticModel(tree);
+    return tree.GetRoot().DescendantNodes().Where(node => node is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax)
+        .Select(node => (INamedTypeSymbol)model.GetDeclaredSymbol(node)!);
+}
+
+static string Gate(ISymbol symbol) => symbol switch
+{
+    INamedTypeSymbol { TypeKind: TypeKind.Interface } => "Interfaces",
+    INamedTypeSymbol => "Types",
+    IFieldSymbol => "Fields",
+    IPropertySymbol => "Properties",
+    IEventSymbol => "Events",
+    IMethodSymbol { AssociatedSymbol: IEventSymbol } => "Event accessors",
+    IMethodSymbol { AssociatedSymbol: IPropertySymbol } => "Property accessors",
+    IMethodSymbol => "Methods",
+    _ => throw new InvalidOperationException($"Unexpected source symbol {symbol.Kind}: {symbol}"),
+};
+
+static IEnumerable<CodeAnalysisMetricData> Flatten(CodeAnalysisMetricData metric)
+{
+    yield return metric;
+    foreach (var child in metric.Children)
+        foreach (var item in Flatten(child)) yield return item;
+}
+
+sealed class GeneratorLoader : IAnalyzerAssemblyLoader
+{
+    public void AddDependencyLocation(string fullPath) { }
+    public Assembly LoadFromPath(string fullPath) => Assembly.LoadFrom(fullPath);
+}
+
+sealed record Row(string Name, string Kind, string Accessibility, string File, int Line, int MaintainabilityIndex,
+    int CyclomaticComplexity, long ExecutableLines, bool Enforced);

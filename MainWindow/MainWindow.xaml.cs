@@ -10,16 +10,19 @@ namespace PersonalTools
         public MainWindow()
         {
             InitializeComponent();
-            WindowStartupLocation = WindowStartupLocation.CenterScreen;
-
-            // 配置 PE / ELF 两个文件 tab 宿主（共享同一个 FileTabHostControl）
-            PEHost.FileFilter = "PE Files (*.exe;*.dll;*.sys)|*.exe;*.dll;*.sys|All files (*.*)|*.*";
-            PEHost.EmptyHintText = "拖入或打开 PE 文件 (*.exe / *.dll / *.sys)";
-            PEHost.AnalyzerFactory = () => new PEAnalyzerControl();
-
-            ELFHost.FileFilter = "ELF files (*.elf;*.so)|*.elf;*.so|All files (*.*)|*.*";
-            ELFHost.EmptyHintText = "拖入或打开 ELF 文件 (*.elf / *.so / 可执行文件)";
-            ELFHost.AnalyzerFactory = () => new ELFAnalyzerControl();
+            ConfigureAnalyzers();
         }
+
+        private void ConfigureAnalyzers()
+        {
+            ConfigurePeHost();
+            ConfigureElfHost();
+        }
+
+        private void ConfigurePeHost() => PEHost.AnalyzerFactory = CreatePeAnalyzer;
+        private void ConfigureElfHost() => ELFHost.AnalyzerFactory = CreateElfAnalyzer;
+
+        private static PEAnalyzerControl CreatePeAnalyzer() => new PEAnalyzerControl();
+        private static ELFAnalyzerControl CreateElfAnalyzer() => new ELFAnalyzerControl();
     }
 }
