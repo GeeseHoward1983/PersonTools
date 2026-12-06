@@ -17,7 +17,8 @@ namespace PersonalTools.MarkdownToWord.Docx
         public bool Subscript { get; init; }   // EmphasisExtras: ~下标~
         public bool Superscript { get; init; } // EmphasisExtras: ^上标^
         public bool Inserted { get; init; }    // EmphasisExtras: ++插入++（以下划线表示）
-        public bool Highlight { get; init; }   // EmphasisExtras: ==高亮==
+        public string? Foreground { get; init; }
+        public string? Background { get; init; }
 
         internal bool IsBold => Bold || Base.Bold;
         internal bool IsUnderlined => Base.Underline || Hyperlink || Inserted;
@@ -28,10 +29,13 @@ namespace PersonalTools.MarkdownToWord.Docx
         public DocxRunStyle AsItalic() => this with { Italic = true };
         public DocxRunStyle AsStrike() => this with { Strike = true };
         public DocxRunStyle AsCode() => this with { Code = true };
-        public DocxRunStyle AsHyperlink() => this with { Hyperlink = true };
+        public DocxRunStyle AsHyperlink() => this with { Hyperlink = true, Foreground = MarkdownPalette.Link };
         public DocxRunStyle AsSubscript() => this with { Subscript = true };
         public DocxRunStyle AsSuperscript() => this with { Superscript = true };
         public DocxRunStyle AsInserted() => this with { Inserted = true };
-        public DocxRunStyle AsHighlight() => this with { Highlight = true };
+        public DocxRunStyle WithForeground(string? color) => this with { Foreground = color ?? Foreground };
+        public DocxRunStyle WithBackground(string? color) => this with { Background = color ?? Background };
+        public DocxRunStyle AsInlineCode() => AsCode().WithBackground(MarkdownPalette.InlineCode);
+        public DocxRunStyle AsHighlight() => WithForeground(MarkdownPalette.Black).WithBackground(MarkdownPalette.MarkBackground);
     }
 }

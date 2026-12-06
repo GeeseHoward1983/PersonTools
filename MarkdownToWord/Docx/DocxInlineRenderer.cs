@@ -15,7 +15,6 @@ namespace PersonalTools.MarkdownToWord.Docx
     /// </summary>
     internal sealed partial class DocxInlineRenderer(OpenXmlElement parent, DocxRunStyle style, DocxRenderContext ctx, int depth)
     {
-        private const string HyperlinkColor = "0563C1";
         private const string CodeFont = "Consolas";
 
         internal static void RenderInlines(ContainerInline? container, OpenXmlElement parent, DocxRunStyle style, DocxRenderContext ctx) =>
@@ -26,10 +25,20 @@ namespace PersonalTools.MarkdownToWord.Docx
             if (nodes != null && depth <= DocxBlockRenderer.MaxNestingDepth) RenderChildren(nodes);
         }
 
-        private void RenderChildren(IEnumerable<Inline> nodes)
+        private void RenderChildren(IEnumerable<Inline> nodes) => RenderChildren(nodes, new DocxColorScope(style));
+
+        private void RenderChildren(IEnumerable<Inline> nodes, DocxColorScope colors)
         {
-            foreach (var inline in nodes) RenderNode(inline);
+            foreach (var inline in nodes) RenderChild(inline, colors);
         }
+
+        private void RenderChild(Inline inline, DocxColorScope colors)
+        {
+            if (MarkdownColorTag.For(inline) is { } tag) colors.Apply(tag);
+            else WithColors(colors).RenderNode(inline);
+        }
+
+        private DocxInlineRenderer WithColors(DocxColorScope colors) => colors.IsBase ? this : new(parent, colors.Style, ctx, depth);
 
         private void RenderNode(Inline inline)
         {
@@ -51,12 +60,14 @@ namespace PersonalTools.MarkdownToWord.Docx
             switch (inline)
             {
                 case MathInline math: RenderCode($"${math.Content}$"); break;
-                case CodeInline code: RenderCode(code.Content); break;
+                case CodeInline code: RenderInlineCode(code); break;
                 case FootnoteLink note: RenderFootnote(note); break;
                 case LineBreakInline { IsHard: true }: parent.Append(WordElements.LineBreak()); break;
                 default: AppendText(parent, PlainText(inline), style); break;
             }
         }
+
+        private void RenderInlineCode(CodeInline code) => AppendText(parent, code.Content, style.AsInlineCode());
 
         private void RenderCode(string code) => AppendText(parent, code, style.AsCode());
 
@@ -165,12 +176,14 @@ namespace PersonalTools.MarkdownToWord.Docx
              On<ItalicComplexScript>(style.Italic), On<Strike>(style.Strike)];
 
         private static OpenXmlElement?[] TextProperties(DocxRunStyle style) =>
-            [LinkColor(style), OoxmlStyleHelper.Size(style.Base), OoxmlStyleHelper.ComplexSize(style.Base),
-             Highlight(style), style.IsUnderlined ? OoxmlStyleHelper.Underline() : null, VerticalAlignment(style)];
+            [RunColor(style), OoxmlStyleHelper.Size(style.Base), OoxmlStyleHelper.ComplexSize(style.Base),
+             style.IsUnderlined ? OoxmlStyleHelper.Underline() : null, RunShading(style), VerticalAlignment(style)];
 
-        private static Highlight? Highlight(DocxRunStyle style) => style.Highlight ? new() { Val = HighlightColorValues.Yellow } : null;
+        private static Shading? RunShading(DocxRunStyle style) => style.Background is { } fill ? new() { Val = ShadingPatternValues.Clear, Fill = fill } : null;
 
-        private static Color? LinkColor(DocxRunStyle style) => style.Hyperlink ? new() { Val = HyperlinkColor } : null;
+        private static Color RunColor(DocxRunStyle style) => new() { Val = EffectiveColor(style) };
+
+        private static string EffectiveColor(DocxRunStyle style) => style.Foreground ?? MarkdownPalette.Text;
 
         private static T? On<T>(bool enabled) where T : OpenXmlElement, new() => enabled ? new T() : null;
 

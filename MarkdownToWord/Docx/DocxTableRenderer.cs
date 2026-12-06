@@ -127,7 +127,7 @@ namespace PersonalTools.MarkdownToWord.Docx
 
         private static GridSpan? Span(int width) => width > 1 ? new() { Val = width } : null;
         private static VerticalMerge? VerticalMerge(MergedCellValues? value) => value.HasValue ? new() { Val = value.Value } : null;
-        private static Shading? HeaderShading(bool header) => header ? new() { Val = ShadingPatternValues.Clear, Color = "auto", Fill = "F0F0F0" } : null;
+        private static Shading? HeaderShading(bool header) => header ? new() { Val = ShadingPatternValues.Clear, Color = "auto", Fill = MarkdownPalette.TableHeader } : null;
 
         private static TableProperties BuildTableProperties() => new(new TableWidth { Width = "0", Type = TableWidthUnitValues.Auto },
             new TableBorders(Border<TopBorder>(), Border<LeftBorder>(), Border<BottomBorder>(), Border<RightBorder>(),

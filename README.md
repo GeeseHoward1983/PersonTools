@@ -1,5 +1,24 @@
 # PersonalTools
 
+## Markdown 预览与导出
+
+在「Markdown 转 Word / PDF」页打开或拖入 `.md`，也可直接编辑左侧内容。右侧实时预览；点击「导出 PDF」将当前内容保存为 A4 PDF，无需安装 Word。预览与 PDF 共用渲染样式，文字、背景和高亮颜色均保留。相对图片路径以已打开或已保存的 Markdown 文件所在目录为准。Word 的样式与目录选项只影响 Word 导出。
+
+围栏代码块可在开头标注语言（例如 `python`、`c`、`asm`、`csharp`、`js`、`bash`、`json`）。预览、PDF 和 DOCX 使用相同的离线语法规则和配色；Python 的 `add(...)` 等函数调用也会着色。未标注或无法识别的语言按纯代码显示，不猜测语言。
+
+Markdown 没有标准颜色语法，本页支持以下行内写法；普通 HTML 和自定义脚本不会执行。DOCX 也保留这些标记的常用文字色和背景色（如命名色、十六进制、RGB 和 HSL）。Word 的颜色字段使用 RGB；透明色按背景进行近似合成，不支持的 CSS 颜色不会写入 Word。
+
+```markdown
+<span style="color: #2153a5; background-color: rgb(255, 238, 170)">带颜色的 **Markdown**</span>
+<font color="red">红色文字</font>，<mark>高亮文字</mark>
+```
+
+在已安装 WebView2 运行时的 Windows 桌面上，可运行实机回归，检查预览颜色和 PDF 渲染结果：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-MarkdownToPdf.ps1
+```
+
 ## 全工程可维护性与逻辑回归
 
 在 Windows 上使用 .NET 10 SDK，从仓库根目录运行：
@@ -14,7 +33,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-UiWorkflows.ps1
 
 统计以应用源码中的显式声明为准，不将测试夹具、编译器合成成员和纯生成代码当作手写成员。WPF 自动生成的分部代码仍参与语义编译；含自动生成成员的类型聚合原分保留在报告中（`Enforced: false`），其手写成员仍逐项执行 85 分门槛。该聚合分不能与仅含手写成员的类型分数直接比较。
 
-UI 回归覆盖异步结果过期、重复请求、文件页签复用与关闭、Base64 文本/二进制判断及预览文件隔离。`scripts/` 另有错误码、PE/ELF、Markdown 转 Word 和 Word 域更新检查。Word 自动化默认为替身测试；安装桌面版 Word 后可运行 `scripts/Test-WordFieldUpdater.ps1 -WithWord` 补充实机验证。WebView2 的完整交互仍需启动应用验证；Mach-O 页签当前是占位功能。可维护性达标不等于逻辑正确性的证明。
+UI 回归覆盖异步结果过期、重复请求、文件页签复用与关闭、Base64 文本/二进制判断及预览文件隔离。`scripts/` 另有错误码、PE/ELF、Markdown 转 Word 和 Word 域更新检查。Word 自动化默认为替身测试；安装桌面版 Word 后可运行 `scripts/Test-WordFieldUpdater.ps1 -WithWord` 补充实机验证。Markdown 的预览和 PDF 颜色有单独实机回归；Mach-O 页签当前是占位功能。可维护性达标不等于逻辑正确性的证明。
 
 ## Utils 可维护性与回归检查
 

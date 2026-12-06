@@ -70,8 +70,8 @@
                 <uc:RsaEncryptionControl/>
             </TabItem>
 
-            <!-- Markdown转Word标签页 -->
-            <TabItem Header="Markdown转Word">
+            <!-- Markdown 导出标签页 -->
+            <TabItem Header="Markdown 转 Word / PDF">
                 <uc:MarkdownToWordControl/>
             </TabItem>
 

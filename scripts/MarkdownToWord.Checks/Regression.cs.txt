@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.RegularExpressions;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using DocumentFormat.OpenXml.Wordprocessing;
@@ -16,6 +17,9 @@ internal static class Regression
         try
         {
             CheckPreview(root.FullName);
+            CheckPreviewColors();
+            CheckSyntaxColors(root.FullName);
+            CheckDocxColors(root.FullName);
             Convert(root.FullName);
             EmptyAndAtomic(root.FullName);
             GridAndInlines(root.FullName);
@@ -23,7 +27,7 @@ internal static class Regression
             CheckSettings(root.FullName);
         }
         finally { root.Delete(true); }
-        Console.WriteLine("PASS: preview; DOCX content and schema (tabs, section boundaries, image fallback, table merges); reusable AST; settings; atomic publication.");
+        Console.WriteLine("PASS: HTML/DOCX syntax and inline colors; DOCX content and schema (tabs, section boundaries, image fallback, table merges); reusable AST; settings; atomic publication.");
     }
 
     private static void Require(bool ok, string message) { if (!ok) throw new InvalidOperationException(message); }
@@ -33,6 +37,97 @@ internal static class Regression
         var html = MarkdownService.BuildPreviewHtml("`<sample>`\n\n<custom>text</custom>\n\n**bold**", dir);
         Require(html.Contains("<code>&lt;sample&gt;</code>") && !html.Contains("<custom>"), "Preview reinterpreted escaped source as markup.");
         Require(html.Contains("<strong>bold</strong>") && html.Contains("<base href=\"file:"), "Expected formatting/base URL.");
+    }
+
+    private static void CheckPreviewColors()
+    {
+        const string markdown = """
+            # <span style="COLOR: hsl(220 70% 45%); background: #ffdd99">**title**</span>
+
+            <font color='red'>legacy</font> and <mark>highlighted</mark>.
+
+            ` <span style="color:red">code</span> `
+
+            \<font color="red">escaped\</font>
+
+            <script>no script</script><img src="external" onerror="no-handler">
+
+            <span style="background: url(https://example.org/no-fetch); color: blue">only color</span>
+            <span style="color:red" onclick="no-handler">no events</span>
+            """;
+        string html = MarkdownService.BuildPreviewHtml(markdown, null);
+        Require(html.Contains("<span style=\"color:hsl(220 70% 45%);background-color:#ffdd99;\"><strong>title</strong></span>"), "Inline foreground/background color or nested Markdown was lost.");
+        Require(html.Contains("<font style=\"color:red;\">legacy</font>") && html.Contains("<mark>highlighted</mark>"), "Legacy or default highlight markup was lost.");
+        Require(html.Contains("<code>&lt;span") && html.Contains("&lt;font"), "Code or escaped tags became markup.");
+        Require(!html.Contains("<script>") && !html.Contains("<img") && !html.Contains("<span style=\"color:red;\""), "Unsafe HTML survived color parsing.");
+        Require(!html.Contains("url(https://example.org/no-fetch)") && html.Contains("<span style=\"color:blue;\">only color</span>"), "Non-color CSS survived color filtering.");
+    }
+
+    private static void CheckSyntaxColors(string directory)
+    {
+        const string sample = """"
+            ```Py
+            add(1, "<&>")  # example
+            """docstring
+            second line"""
+            ```
+
+            ```c
+            return 32;
+            ```
+
+            ```asm
+            mov rax, 10
+            ```
+
+            ```js
+            const count = 3;
+            ```
+
+            ```unknown-lang
+            add(5) <tag>
+            ```
+            """";
+        string preview = MarkdownService.BuildPreviewHtml(sample, null);
+        using var doc = ExportFixture(directory, "syntax-colors", sample);
+        Validate(doc);
+        var body = doc.MainDocumentPart!.Document!.Body!;
+        foreach (var (token, rgb) in new[] { ("add", "CF222E"), ("return", "CF222E"), ("mov", "CF222E"), ("const", "CF222E"),
+            ("rax", "0550AE"), ("example", "57606A"), ("second line", "0A3069") })
+        {
+            string coloredToken = $"<span style=\"color:#{rgb}\">[^<]*{Regex.Escape(token)}[^<]*</span>";
+            Require(Regex.IsMatch(preview, coloredToken), $"Wrong preview syntax color for {token}.");
+            Require(body.Descendants<Run>().Any(run => run.InnerText.Contains(token) && run.RunProperties?.Color?.Val?.Value == rgb),
+                $"Wrong DOCX syntax color for {token}.");
+        }
+        Require(preview.Contains(">add</span>") && preview.Contains("&lt;&amp;&gt;") && !preview.Contains("<tag>"), "Code is not highlighted or was not HTML escaped.");
+        Require(preview.Contains("<code class=\"language-unknown-lang\">add(5) &lt;tag&gt;"), "Unknown language did not fall back to plain code.");
+        var blocks = body.Elements<Paragraph>().Where(p => p.ParagraphProperties?.Shading?.Fill?.Value == "F6F8FA").ToArray();
+        Require(blocks.Length == 5 && blocks[0].InnerText.Contains("add(1, \"<&>\")") && blocks[^1].InnerText == "add(5) <tag>", "Code content or background was lost.");
+    }
+
+    private static void CheckDocxColors(string directory)
+    {
+        const string sample = """
+            Before <span style="color:#2153a5;background-color:rgb(220,80,115)">**blue** <font color='red'>red</font> blue-again</span> then normal.
+
+            A <mark>marker</mark>, ==same highlight==, and `code`.
+            """;
+        using var doc = ExportFixture(directory, "inline-colors", sample);
+        Validate(doc);
+        var body = doc.MainDocumentPart!.Document!.Body!;
+        CheckRun("blue", "2153A5", "DC5073");
+        CheckRun("red", "FF0000", "DC5073");
+        CheckRun("blue-again", "2153A5", "DC5073");
+        CheckRun("then normal", "222222", null);
+        CheckRun("marker", "000000", "FFFF00");
+        CheckRun("same highlight", "000000", "FFFF00");
+        CheckRun("code", "222222", "F3F3F3");
+        void CheckRun(string text, string rgb, string? background)
+        {
+            Require(body.Descendants<Run>().Any(run => run.InnerText.Contains(text) && run.RunProperties?.Color?.Val?.Value == rgb
+                && run.RunProperties?.Shading?.Fill?.Value == background), $"Wrong DOCX inline colors for {text}.");
+        }
     }
 
     private static void Convert(string dir)

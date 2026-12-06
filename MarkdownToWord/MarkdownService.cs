@@ -1,24 +1,39 @@
 using System.IO;
 using Markdig;
 using Markdig.Syntax;
+using PersonalTools.MarkdownToWord.SyntaxHighlighting;
 
 namespace PersonalTools.MarkdownToWord
 {
     /// <summary>
-    /// Markdown 解析与预览的统一入口：共用一个启用 GFM 扩展（含管道表格）的 Markdig 管道，
-    /// 供导出 docx（取 AST）与右侧 WebView2 预览（取 HTML）复用。
+    /// Markdown 解析与预览的统一入口：使用启用 GFM 扩展（含管道表格）的 Markdig 管道，
+    /// 供导出 DOCX（取 AST）及 WebView2 预览和 PDF（取 HTML）。
     /// </summary>
     internal static class MarkdownService
     {
         // 共享管道：UseAdvancedExtensions 启用管道/网格表格、自动链接、任务列表等常见扩展
         // 仅供导出取 AST（DocxBlockRenderer 已跳过 HtmlBlock，导出侧不输出原始 HTML）
         private static readonly MarkdownPipeline Pipeline =
-            new MarkdownPipelineBuilder().UseAdvancedExtensions().Build();
+            AddColorParser(new MarkdownPipelineBuilder().UseAdvancedExtensions()).Build();
 
-        // 预览专用管道：额外 DisableHtml() 禁用原始 HTML 解析，防止不受信 Markdown 中的
-        // <script>/<img onerror> 等在 WebView2(file:// 源) 下执行导致 XSS / 本地文件外泄
-        private static readonly MarkdownPipeline PreviewPipeline =
-            new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
+        // 预览与 PDF 共用：禁用任意原始 HTML，仅允许行内颜色标签。
+        private static readonly MarkdownPipeline PreviewPipeline = CreatePreviewPipeline();
+
+        private static MarkdownPipeline CreatePreviewPipeline() => AddHighlighting(PreviewBuilder()).Build();
+
+        private static MarkdownPipelineBuilder PreviewBuilder() => AddColorParser(new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml());
+
+        private static MarkdownPipelineBuilder AddHighlighting(MarkdownPipelineBuilder builder)
+        {
+            builder.Extensions.Add(new HtmlSyntaxExtension());
+            return builder;
+        }
+
+        private static MarkdownPipelineBuilder AddColorParser(MarkdownPipelineBuilder builder)
+        {
+            builder.InlineParsers.Insert(0, new MarkdownColorTagParser());
+            return builder;
+        }
 
         /// <summary>把 Markdown 文本解析为 Markdig AST，供 OOXML 生成层遍历。</summary>
         public static MarkdownDocument Parse(string markdown)
@@ -46,17 +61,26 @@ namespace PersonalTools.MarkdownToWord
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self' file: data: http: https:; font-src 'self' file:; object-src 'none'; form-action 'none';">
             {{baseTag}}
             <style>
-              body { font-family: "宋体", SimSun, serif; font-size: 16px; line-height: 1.7; margin: 24px; color: #222; }
+              :root { color-scheme: light; forced-color-adjust: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+              body { font-family: "宋体", SimSun, serif; font-size: 16px; line-height: 1.7; margin: 24px; color: #{{MarkdownPalette.Text}}; }
               h1,h2,h3,h4,h5,h6 { font-family: "黑体", SimHei, sans-serif; line-height: 1.4; margin: 1.2em 0 .6em; }
               h1 { font-size: 2em; } h2 { font-size: 1.6em; } h3 { font-size: 1.3em; } h4 { font-size: 1.1em; }
-              code { font-family: Consolas, "Courier New", monospace; background: #f3f3f3; padding: .1em .3em; border-radius: 3px; }
-              pre { background: #f6f8fa; padding: 12px; border-radius: 6px; overflow: auto; }
+              code { font-family: Consolas, "Courier New", monospace; background: #{{MarkdownPalette.InlineCode}}; padding: .1em .3em; border-radius: 3px; }
+              pre { color: #{{MarkdownPalette.Text}}; background: #{{MarkdownPalette.CodeBlock}}; padding: 12px; border-radius: 6px; overflow: auto; }
               pre code { background: none; padding: 0; }
               table { border-collapse: collapse; margin: 1em 0; }
               th, td { border: 1px solid #bbb; padding: 6px 10px; }
-              th { background: #f0f0f0; }
-              blockquote { border-left: 4px solid #ddd; margin: 1em 0; padding: .2em 1em; color: #555; }
+              th { background: #{{MarkdownPalette.TableHeader}}; }
+              blockquote { border-left: 4px solid #ddd; margin: 1em 0; padding: .2em 1em; color: #{{MarkdownPalette.Quote}}; }
+              mark { color: #{{MarkdownPalette.Black}}; background-color: #{{MarkdownPalette.MarkBackground}}; }
+              a { color: #{{MarkdownPalette.Link}}; }
               img { max-width: 100%; }
+              @media print {
+                body { margin: 0; overflow-wrap: anywhere; }
+                pre { white-space: pre-wrap; overflow: visible; }
+                h1,h2,h3,h4,h5,h6 { break-after: avoid; }
+                tr, img { break-inside: avoid; }
+              }
             </style>
             </head>
             <body>

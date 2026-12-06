@@ -198,5 +198,5 @@ public partial class MarkdownToWordControl : UserControl
     private const string DefaultSample =
         "# 示例标题\n\n这是正文，支持 **加粗**、*斜体* 与 `行内代码`。\n\n" +
         "## 二级标题\n\n| 列1 | 列2 |\n| --- | --- |\n| A | B |\n\n" +
-        "拖入或打开一个 .md 文件，在左侧编辑、右侧预览，点击「导出 Word」生成 docx。\n";
+        "拖入或打开一个 .md 文件，在左侧编辑、右侧预览，点击「导出 Word」或「导出 PDF」生成文件。\n";
 }

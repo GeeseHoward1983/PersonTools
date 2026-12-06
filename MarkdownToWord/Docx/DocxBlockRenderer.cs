@@ -5,7 +5,6 @@ using DocumentFormat.OpenXml.Wordprocessing;
 using Markdig.Extensions.DefinitionLists;
 using Markdig.Extensions.Figures;
 using Markdig.Extensions.Footnotes;
-using Markdig.Helpers;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using MTable = Markdig.Extensions.Tables.Table;
@@ -229,26 +228,7 @@ namespace PersonalTools.MarkdownToWord.Docx
             else children.Render(child);
         }
 
-        private void RenderCode(CodeBlock code)
-        {
-            AppendCodeLines(code.Lines, container.AppendChild(new Paragraph(CodeProperties())), ctx.BodyStyle.AsCode());
-        }
-
-        private static ParagraphProperties CodeProperties() => new(new Shading { Val = ShadingPatternValues.Clear, Color = "auto", Fill = "F6F8FA" },
-            new SpacingBetweenLines { Before = "60", After = "60" }, WordElements.NoFirstLine());
-
-        private static void AppendCodeLines(StringLineGroup lines, Paragraph p, DocxRunStyle style)
-        {
-            for (int i = 0; i < lines.Count; i++) AppendCodeLine(p, lines.Lines[i].Slice.ToString(), i != 0, style);
-        }
-
-        private static void AppendCodeLine(Paragraph p, string line, bool afterFirst, DocxRunStyle style)
-        {
-            p.Append(CodeRuns(line, afterFirst, style));
-        }
-
-        private static Run[] CodeRuns(string line, bool afterFirst, DocxRunStyle style) => afterFirst
-            ? [WordElements.LineBreak(), DocxInlineRenderer.TextRun(line, style)] : [DocxInlineRenderer.TextRun(line, style)];
+        private void RenderCode(CodeBlock code) => DocxCodeRenderer.Render(code, container, ctx.BodyStyle);
 
         private void RenderBreak() => container.Append(new Paragraph(new ParagraphProperties(new ParagraphBorders(
             new BottomBorder { Val = BorderValues.Single, Size = 6, Space = 1, Color = "AAAAAA" }))));

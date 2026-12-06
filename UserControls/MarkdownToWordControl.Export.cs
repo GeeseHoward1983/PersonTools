@@ -19,20 +19,20 @@ public partial class MarkdownToWordControl
 
     private void Export_Click(object sender, RoutedEventArgs e)
     {
-        if (!exports.IsRunning) UiOperation.PickFile(CreateExportDialog(), Export);
+        if (!exports.IsRunning) UiOperation.PickFile(CreateExportDialog(".docx", "Word 文档 (*.docx)|*.docx"), Export);
     }
 
-    private SaveFileDialog CreateExportDialog() => new()
+    private SaveFileDialog CreateExportDialog(string extension, string filter) => new()
     {
-        Filter = "Word 文档 (*.docx)|*.docx",
-        DefaultExt = ".docx",
+        Filter = filter,
+        DefaultExt = extension,
         AddExtension = true,
         InitialDirectory = BaseDirectory ?? string.Empty,
-        FileName = ExportFileName,
+        FileName = ExportFileName(extension),
     };
 
-    private string ExportFileName => currentMdPath is null ? "导出文档.docx" : WordName(currentMdPath);
-    private static string WordName(string path) => Path.GetFileNameWithoutExtension(path) + ".docx";
+    private string ExportFileName(string extension) => ExportStem(currentMdPath) + extension;
+    private static string ExportStem(string? path) => Path.GetFileNameWithoutExtension(path) ?? "导出文档";
 
     private async void Export(string path) => await RunExportAsync(path).ConfigureAwait(true);
 

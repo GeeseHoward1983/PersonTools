@@ -5,7 +5,7 @@ using PersonalTools.Utils;
 namespace PersonalTools.MarkdownToWord;
 
 /// <summary>A single preview page owned by one editor instance.</summary>
-internal sealed class MarkdownPreviewFile(string path)
+internal sealed class MarkdownPreviewFile(string path) : IDisposable
 {
     private readonly Uri uri = new(path);
 
@@ -27,6 +27,8 @@ internal sealed class MarkdownPreviewFile(string path)
     private void SaveHtml(string html) => File.WriteAllText(path, html, Encoding.UTF8);
 
     public void Delete() => OperationGuard.Run(DeleteFile, HandleDeletionFailure);
+
+    public void Dispose() => Delete();
 
     private void DeleteFile() => File.Delete(path);
 

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.CompilerServices;
 
 namespace PersonalTools.MarkdownToWord;
 
@@ -6,6 +7,13 @@ namespace PersonalTools.MarkdownToWord;
 internal static class AtomicOutput
 {
     internal static void Write(string path, Action<string> write) => WriteFullPath(Path.GetFullPath(path), write);
+
+    internal static Task WriteAsync(string path, Func<string, Task> write) => WriteAsync(new TempFile(Path.GetFullPath(path)), write);
+
+    private static async Task WriteAsync(TempFile temp, Func<string, Task> write)
+    {
+        using (temp) await temp.PublishAsync(write).ConfigureAwait(false);
+    }
 
     private static void WriteFullPath(string target, Action<string> write)
     {
@@ -21,14 +29,19 @@ internal static class AtomicOutput
             File.Open(candidate, FileMode.CreateNew).Dispose();
             return candidate;
         }
-        internal void Publish(Action<string> write) => AtomicOutput.Publish(Path, target, write);
+        internal void Publish(Action<string> write)
+        {
+            write(Path);
+            Publish();
+        }
+        internal async Task PublishAsync(Func<string, Task> write)
+        {
+            await CompleteWrite(write);
+            Publish();
+        }
+        private ConfiguredTaskAwaitable CompleteWrite(Func<string, Task> write) => write(Path).ConfigureAwait(false);
+        private void Publish() => File.Move(Path, target, overwrite: true);
         public void Dispose() => DeleteTemp(Path);
-    }
-
-    private static void Publish(string temp, string target, Action<string> write)
-    {
-        write(temp);
-        File.Move(temp, target, overwrite: true);
     }
 
     private static void DeleteTemp(string temp)
