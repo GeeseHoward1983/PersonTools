@@ -2,7 +2,15 @@ namespace PersonalTools.ELFAnalyzer.Core
 {
     internal static class ELFSequence
     {
-        internal static IEnumerable<T> Select<T>(int count, Func<int, T> read) => Enumerable.Range(0, count).Select(read);
+        internal static IEnumerable<T> Select<T>(int count, Func<int, T> read) => Enumerable.Range(0, Utils.AnalysisBudget.Rows(count)).Select(new Reader<T>(read).Read);
+        private sealed record Reader<T>(Func<int, T> ReadValue)
+        {
+            public T Read(int index)
+            {
+                Utils.BackgroundWork.CheckCancellation();
+                return ReadValue(index);
+            }
+        }
         internal static List<T> Read<T>(int count, Func<int, T> read) => Select(count, read).ToList();
         internal static void Visit(int count, Action<int> visit)
         {

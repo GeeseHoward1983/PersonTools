@@ -41,7 +41,8 @@ namespace PersonalTools.MarkdownToWord.Docx
         private DocxBlockRenderer Nested => new(container, ctx, level + 1);
         private void Render(Block block)
         {
-            if (level <= MaxNestingDepth) Dispatch(block);
+            CheckDepth(block);
+            Dispatch(block);
         }
 
         private void Dispatch(Block block)
@@ -188,9 +189,16 @@ namespace PersonalTools.MarkdownToWord.Docx
 
         private void RenderList(ListBlock list)
         {
-            if (level < MaxNestingDepth) Nested.RenderItems(list, ListStart(list));
+            Nested.RenderItems(list);
         }
 
+        private void RenderItems(ListBlock list)
+        {
+            CheckDepth(list);
+            RenderItems(list, ListStart(list));
+        }
+
+        private void CheckDepth(Block block) => DocxLimits.VerifyDepth(level, block);
         private static long ListStart(ListBlock list) => long.TryParse(list.OrderedStart, out long start) ? start : 1;
         private static string Number(long n) => n.ToString(CultureInfo.InvariantCulture) + ". ";
         private void RenderItems(ListBlock list, long next)

@@ -6,7 +6,12 @@ namespace PersonalTools.ELFAnalyzer.Models
     internal readonly record struct ELFRelocationEntryData(ulong Offset, ulong Info, uint SymbolIndex, uint Type, long? Addend);
 
     internal sealed record ELFRelocationSectionData(string Name, bool Is64Bit, ushort Machine,
-        SectionType SymbolType, List<ELFSymbol> Symbols, List<ELFRelocationEntryData> Entries);
+        SectionType SymbolType, List<ELFSymbol> Symbols, List<ELFRelocationEntryData> Entries)
+    {
+        internal int Index { get; init; }
+        internal uint Target { get; init; }
+        internal uint SymbolTable { get; init; }
+    }
 
     internal readonly record struct ELFRelocationReference(ELFRelocationEntryData Entry, ELFRelocationSectionData Section);
 }

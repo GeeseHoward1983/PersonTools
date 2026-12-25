@@ -19,7 +19,7 @@ namespace PersonalTools.ELFAnalyzer.Presentation
             CreateInfo(parser.Is64Bit, name, entry, ResolveRelocation(parser, entry));
 
         private static ELFGotInfo CreateInfo(bool wide, string name, ELFGotEntryData entry, (string Type, string Symbol) relocation) =>
-            new(FormatIndex(entry), ELFValueFormatting.Address(entry.Address, wide), FormatValue(entry.Value, wide), relocation.Type, relocation.Symbol, name);
+            new(FormatIndex(entry), ELFValueFormatting.Address(entry.Address, wide), FormatValue(entry.Value, wide), relocation.Type, relocation.Symbol, name) { NumericIndex = entry.Index };
 
         private static string FormatIndex(ELFGotEntryData entry) => ELFValueFormatting.Number((ulong)entry.Index);
 

@@ -64,7 +64,7 @@ namespace PersonalTools.ELFAnalyzer.Core
             if (vendor != null) AppendVendor(output, bytes, ToDialect(vendor, header));
         }
 
-        private static Dialect ToDialect(string vendor, ELFHeader header) => new(vendor, header.e_machine, header.IsLittleEndian());
+        private static Dialect ToDialect(string vendor, ELFHeader header) => new(vendor, header.E_machine, header.IsLittleEndian());
 
         private static void AppendVendor(StringBuilder output, ReadOnlySpan<byte> bytes, Dialect dialect)
         {

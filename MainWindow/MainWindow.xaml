@@ -72,7 +72,7 @@
 
             <!-- Markdown 导出标签页 -->
             <TabItem Header="Markdown 转 Word / PDF">
-                <uc:MarkdownToWordControl/>
+                <uc:MarkdownToWordControl x:Name="MarkdownEditor"/>
             </TabItem>
 
         </TabControl>

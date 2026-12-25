@@ -13,13 +13,13 @@ namespace PersonalTools.Utils.Crypto
             Encrypt(ConvertUtils.InputBytes(input, hexMode), new Settings(key, iv, mode, padding));
 
         public static string Decrypt(string input, byte[] key, byte[]? iv, CipherMode mode, PaddingMode padding, bool hexMode) =>
-            Decrypt(new Settings(key, iv, mode, padding), input, hexMode);
+            ConvertUtils.OutputString(DecryptBytes(input, key, iv, mode, padding), hexMode);
+
+        internal static byte[] DecryptBytes(string input, byte[] key, byte[]? iv, CipherMode mode, PaddingMode padding) =>
+            Transform(DecodeCiphertext(input, padding), new Settings(key, iv, mode, padding), false);
 
         private static string Encrypt(byte[] input, Settings settings) =>
             ConvertUtils.ToHexString(Transform(input, settings, true));
-
-        private static string Decrypt(Settings settings, string input, bool hexMode) =>
-            ConvertUtils.OutputString(Transform(DecodeCiphertext(input, settings.Padding), settings, false), hexMode);
 
         private static byte[] DecodeCiphertext(string input, PaddingMode padding) =>
             CanHaveEmptyCiphertext(input, padding) ? [] : ConvertUtils.HexStringToByteArray(input);

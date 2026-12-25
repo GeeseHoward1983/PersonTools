@@ -16,7 +16,13 @@ internal sealed class MarkdownCodeHighlighter(IGrammar? grammar)
     public IReadOnlyList<CodeSpan> Scan(StringSlice line) => Scan(line.ToString());
 
     private IReadOnlyList<CodeSpan> Scan(string line) => grammar is not null && line.Length <= MaximumLineLength
-        ? Colorize(line, grammar) : [new(line, null)];
+        ? Colorize(line, grammar) : PlainLine(line);
+
+    private IReadOnlyList<CodeSpan> PlainLine(string line)
+    {
+        previous = null;
+        return [new(line, null)];
+    }
 
     private IReadOnlyList<CodeSpan> Colorize(string line, IGrammar language) => new CodeSpans(line).From(ReadTokens(language, line));
 

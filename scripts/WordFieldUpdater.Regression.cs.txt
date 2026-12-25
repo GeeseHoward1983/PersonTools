@@ -19,6 +19,7 @@ public static class WordFieldUpdaterRegression
         {
             InvalidPaths();
             SuccessfulUpdate();
+            ReplacedAfterExport();
             FailurePaths();
             Cancellation();
             WorkingCopies();
@@ -72,6 +73,18 @@ public static class WordFieldUpdaterRegression
         string relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), pathToFile);
         Check((string)Call("GetDocumentPath", relative)! == pathToFile, "Relative path must become absolute.");
         Check(!(bool)Call("UpdateIfWordInstalled", null, pathToFile)!, "Uninstalled Word must return false.");
+    }
+
+    private static void ReplacedAfterExport()
+    {
+        var p = Reset();
+        string path = Fixture();
+        byte[] fingerprint = WordFieldFile.Fingerprint(path);
+        File.WriteAllText(path, "replacement");
+        var update = typeof(WordFieldUpdater).GetMethod("UpdateExport", BindingFlags.Static | BindingFlags.NonPublic,
+            [ typeof(Type), typeof(string), typeof(byte[]) ])!;
+        var success = (bool)Call("TryOperation", new Func<bool>(() => (bool)update.Invoke(null, [typeof(FakeApplication), path, fingerprint])!))!;
+        Check(!success && p.Saved == 0 && File.ReadAllText(path) == "replacement", "A replacement cannot become the exported Word source.");
     }
 
     private static void SuccessfulUpdate()
@@ -199,6 +212,9 @@ public static class WordFieldUpdaterRegression
             try {
                 Check(entered.Wait(TimeSpan.FromSeconds(3)), "Worker must reach blocked COM operation.");
                 Check(task.Wait(TimeSpan.FromSeconds(3)) && !task.Result && timeout.IsCancellationRequested, "Blocked worker must time out.");
+                using var second = new CancellationTokenSource();
+                Check(WordFieldUpdater.IsRefreshRunning, "A timed out worker must be reported while still in Word.");
+                Check(!TimedUpdate(source, second, TimeSpan.FromMilliseconds(100)) && !second.IsCancellationRequested, "A running COM call must keep the automation slot after timeout.");
                 timeout.Dispose();
             } finally { resume.Set(); }
             Check(SpinWait.SpinUntil(() => Directory.GetFiles(root).All(x => x == source), 3000), "Late completion must clean up stage.");

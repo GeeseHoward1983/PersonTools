@@ -16,13 +16,47 @@ public partial class AesEncryptionControl : UserControl
     public AesEncryptionControl()
     {
         InitializeComponent();
-        InitializeOptions();
+        Setup();
     }
+
+    private void Setup()
+    {
+        InitializeOptions();
+        UiOperation.WatchInputs(this, InputChanged);
+    }
+
+    private void InputChanged(object sender, RoutedEventArgs e)
+    {
+        InvalidateWork();
+        UpdateMode();
+    }
+
+    private void UpdateMode()
+    {
+        SetPaddingEnabled(CurrentMode.HasValue);
+        SetIvEnabled(NeedsIv(CurrentMode));
+    }
+
+    private CipherMode? CurrentMode => (AesModeComboBox.SelectedItem as ModeOption)?.Mode;
+    private void SetPaddingEnabled(bool enabled) => AesPaddingComboBox.IsEnabled = enabled;
+    private void SetIvEnabled(bool enabled)
+    {
+        AesIV.IsEnabled = enabled;
+        SetIvModes(enabled);
+    }
+
+    private void SetIvModes(bool enabled) => AesIVStringRadio.IsEnabled = AesIVHexRadio.IsEnabled = enabled;
 
     private void InitializeOptions()
     {
         BindCipherModes();
+        ConfigurePadding();
+    }
+
+    private void ConfigurePadding()
+    {
         BindPaddingModes();
+        UpdateMode();
     }
 
     private void BindCipherModes() => UiOperation.SetSelection(AesModeComboBox, CipherModes());
@@ -30,7 +64,8 @@ public partial class AesEncryptionControl : UserControl
 
 #pragma warning disable CA5358 // The legacy ECB mode is explicitly labelled as not recommended.
     private static ModeOption[] CipherModes() =>
-        [new("CBC (默认)", CipherMode.CBC), new("ECB (不推荐：无IV、相同明文块产生相同密文)", CipherMode.ECB), new("CFB", CipherMode.CFB)];
+        [new("GCM v1（默认，认证）", null), new("CBC（无认证）", CipherMode.CBC),
+         new("ECB（无认证，不推荐）", CipherMode.ECB), new("CFB128（无认证）", CipherMode.CFB)];
 #pragma warning restore CA5358
 
     private static PaddingOption[] PaddingModes() => [DefaultPadding, ZeroPadding, IsoPadding, AnsiPadding];
@@ -47,37 +82,61 @@ public partial class AesEncryptionControl : UserControl
     private void AesEncrypt_Click(object sender, RoutedEventArgs e) => UiOperation.WithText(AesInput, "请输入要加密的文本", Encrypt);
     private void AesDecrypt_Click(object sender, RoutedEventArgs e) => UiOperation.WithText(AesResult, "请输入要解密的文本", Decrypt);
 
-    private void Encrypt(string text) => StartTransform(text, AesCryptoService.Encrypt, ShowCiphertext, "AES加密时发生错误");
-    private void Decrypt(string text) => StartTransform(text, AesCryptoService.Decrypt, ShowPlaintext, "AES解密时发生错误");
+    private void Encrypt(string text) => StartTransform(text, true);
+    private void Decrypt(string text) => StartTransform(text, false);
 
-    private delegate string Transform(string text, byte[] key, byte[]? iv, CipherMode mode, PaddingMode padding, bool hex);
+    private void StartTransform(string text, bool encrypt) =>
+        UiOperation.RunInput(() => CaptureTransform(text, encrypt), "AES 参数错误");
 
-    private void StartTransform(string text, Transform transform, Action<string> publish, string error) =>
-        UiOperation.RunInput(() => CaptureTransform(text, transform, publish, error), error);
+    private void CaptureTransform(string text, bool encrypt) =>
+        UiOperation.Use(ReadSettings(), settings => Transform(settings, text, encrypt));
 
-    private void CaptureTransform(string text, Transform transform, Action<string> publish, string error) =>
-        UiOperation.Use(ReadSettings(), new TransformRequest(this, text, transform, publish, error).Run);
+    private void Transform(EncryptionSettings settings, string text, bool encrypt) => RunTransform(new TransformRequest(settings, text, encrypt));
 
-    private sealed record TransformRequest(AesEncryptionControl View, string Text, Transform Transform, Action<string> Publish, string Error)
+    private async void RunTransform(TransformRequest request) => await StartAsync(request).ConfigureAwait(true);
+
+    private Task StartAsync(TransformRequest request)
     {
-        public void Run(EncryptionSettings settings) => View.RunTransform(CreateWork(settings), Publish, Error);
-        private Func<string> CreateWork(EncryptionSettings settings) => () => settings.Apply(Transform, Text);
+        drops.Invalidate();
+        return ExecuteAsync(request);
     }
 
-    private async void RunTransform(Func<string> work, Action<string> publish, string error) =>
-        await transforms.RunAsync(work, publish, UiOperation.IsInputError, error).ConfigureAwait(true);
+    private Task ExecuteAsync(TransformRequest request) => transforms.RunAsync(request.Apply, Publish, UiOperation.IsInputError, "AES 转换失败");
+
+    private void SelectHex()
+    {
+        AesInputHexRadio.IsChecked = true;
+    }
+
+    private void Publish(TransformResult result)
+    {
+        if (result.Ciphertext) AesResult.Text = result.Text;
+        else ShowPlaintext(result);
+    }
+
+    private void ShowPlaintext(TransformResult result)
+    {
+        SetInput(result.Text);
+        SelectPlaintextMode(result.Hex);
+    }
+
+    private void SetInput(string text) => AesInput.Text = text;
+    private void SelectPlaintextMode(bool hex)
+    {
+        if (hex) SelectHex();
+    }
 
     private EncryptionSettings? ReadSettings() => ReadSettings(AesModeComboBox.SelectedItem as ModeOption);
 
     private EncryptionSettings? ReadSettings(ModeOption? option) => option is null
         ? Missing<EncryptionSettings>("请选择加密模式") : WithKey(option.Mode, ReadKey());
 
-    private EncryptionSettings? WithKey(CipherMode mode, byte[]? key) => key is null ? null : WithIv(mode, key, ReadIv(mode));
+    private EncryptionSettings? WithKey(CipherMode? mode, byte[]? key) => key is null ? null : WithIv(mode, key, ReadIv(mode));
 
-    private EncryptionSettings? WithIv(CipherMode mode, byte[] key, byte[]? iv) => NeedsIv(mode) && iv is null
+    private EncryptionSettings? WithIv(CipherMode? mode, byte[] key, byte[]? iv) => NeedsIv(mode) && iv is null
         ? null : CreateSettings(mode, key, iv);
 
-    private EncryptionSettings CreateSettings(CipherMode mode, byte[] key, byte[]? iv) => new(key, iv, mode, SelectedPadding, InputIsHex);
+    private EncryptionSettings CreateSettings(CipherMode? mode, byte[] key, byte[]? iv) => new(key, iv, mode, SelectedPadding, InputIsHex);
 
     private byte[]? ReadKey() => AesKey.Text.Length == 0 ? Missing<byte[]>("请输入密钥") : ValidateKey(KeyBytes());
 
@@ -86,10 +145,10 @@ public partial class AesEncryptionControl : UserControl
     private static byte[]? ValidateKey(byte[] key) => key.Length is 16 or 24 or 32
         ? key : Missing<byte[]>("密钥长度不正确。支持16、24或32字节密钥。");
 
-    private byte[]? ReadIv(CipherMode mode) => NeedsIv(mode) ? ReadRequiredIv() : null;
+    private byte[]? ReadIv(CipherMode? mode) => NeedsIv(mode) ? ReadRequiredIv() : null;
 
 #pragma warning disable CA5358
-    private static bool NeedsIv(CipherMode mode) => mode is CipherMode.CBC or CipherMode.CFB;
+    private static bool NeedsIv(CipherMode? mode) => mode is CipherMode.CBC or CipherMode.CFB;
 #pragma warning restore CA5358
 
     private byte[]? ReadRequiredIv() => AesIV.Text.Length == 0 ? Missing<byte[]>("当前模式需要IV向量") : ValidateIv(IvBytes());
@@ -104,8 +163,6 @@ public partial class AesEncryptionControl : UserControl
         return null;
     }
 
-    private void ShowPlaintext(string text) => AesInput.Text = text;
-    private void ShowCiphertext(string text) => AesResult.Text = text;
 
     private void AesClear_Click(object sender, RoutedEventArgs e)
     {
@@ -138,14 +195,35 @@ public partial class AesEncryptionControl : UserControl
     }
 
     private void AesTab_Drop(object sender, DragEventArgs e) => UiOperation.WithDroppedFile(e, LoadFile);
-    private async void LoadFile(string path) => await drops.LoadHexAsync(path, ShowFileHex).ConfigureAwait(true);
+    private async void LoadFile(string path) => await LoadAsync(path).ConfigureAwait(true);
+    private Task LoadAsync(string path)
+    {
+        transforms.Invalidate();
+        return ReadHexAsync(path);
+    }
+    private Task ReadHexAsync(string path) => drops.LoadHexAsync(path, ShowFileHex);
     private void ShowFileHex(string hex) => UiOperation.ShowHex(AesInput, AesInputHexRadio, hex);
 
-    private sealed record ModeOption(string Name, CipherMode Mode);
+    private sealed record ModeOption(string Name, CipherMode? Mode);
     private sealed record PaddingOption(string Name, PaddingMode Padding);
 
-    private sealed record EncryptionSettings(byte[] Key, byte[]? Iv, CipherMode Mode, PaddingMode Padding, bool Hex)
+    private sealed record EncryptionSettings(byte[] Key, byte[]? Iv, CipherMode? Mode, PaddingMode Padding, bool Hex)
     {
-        public string Apply(Transform transform, string text) => transform(text, Key, Iv, Mode, Padding, Hex);
+        public string Encrypt(string text) => Mode is { } mode
+            ? AesCryptoService.Encrypt(text, Key, Iv, mode, Padding, Hex)
+            : AuthenticatedAes.Encrypt(ConvertUtils.InputBytes(text, Hex), Key);
+
+        public byte[] Decrypt(string text) => Mode is { } mode
+            ? AesCryptoService.DecryptBytes(text, Key, Iv, mode, Padding)
+            : AuthenticatedAes.Decrypt(text, Key);
+    }
+
+    private sealed record TransformResult(string Text, bool Ciphertext, bool Hex);
+
+    private sealed record TransformRequest(EncryptionSettings Settings, string Text, bool Encrypt)
+    {
+        public TransformResult Apply() => Encrypt ? new(Settings.Encrypt(Text), true, true) : Plaintext(Settings.Decrypt(Text));
+        private TransformResult Plaintext(byte[] bytes) => Display(bytes, Settings.Hex || ConvertUtils.RequiresHex(bytes));
+        private static TransformResult Display(byte[] bytes, bool hex) => new(ConvertUtils.OutputString(bytes, hex), false, hex);
     }
 }

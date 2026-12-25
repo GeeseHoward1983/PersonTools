@@ -45,18 +45,42 @@ namespace PersonalTools.ELFAnalyzer.Core
         internal static List<ELFSymbol> ReadTable(ELFParser parser, int index) =>
             parser.GetOrParseSymbols(index, () => ParseTableAt(parser, index));
 
-        private static List<ELFSymbol> ParseTableAt(ELFParser parser, int index) => ParseTable(parser, parser.SectionHeaders[index]);
-        private static List<ELFSymbol> ParseTable(ELFParser parser, ELFSectionHeader section) => ReadEntries(parser, Layout(parser, section));
+        private static List<ELFSymbol> ParseTableAt(ELFParser parser, int index) =>
+            ParseTable(parser, parser.SectionHeaders[index], ExtendedLayout(parser, index));
 
-        private static List<ELFSymbol> ReadEntries(ELFParser parser, ELFTableLayout table)
-            => table.Read(new TableReader(parser, table).Read);
+        private static List<ELFSymbol> ParseTable(ELFParser parser, ELFSectionHeader section, ELFTableLayout extended) =>
+            new TableReader(parser, Layout(parser, section), extended, section.sh_link).ReadAll();
+
+        private static ELFTableLayout ExtendedLayout(ELFParser parser, int index) =>
+            ExtendedLayout(parser, FindIndexSection(parser, index));
+
+        private static ELFSectionHeader FindIndexSection(ELFParser parser, int index) =>
+            IndexSections(parser).FirstOrDefault(new IndexLink(index).Matches);
+
+        private readonly record struct IndexLink(int Index)
+        {
+            internal bool Matches(ELFSectionHeader section) => section.sh_link == Index;
+        }
+
+        private static IEnumerable<ELFSectionHeader> IndexSections(ELFParser parser) =>
+            ELFSectionLocator.FindByType(parser, SectionType.SHT_SYMTAB_SHNDX);
+
+        private static ELFTableLayout ExtendedLayout(ELFParser parser, ELFSectionHeader section) =>
+            ELFTableLayout.Create(parser.FileData, section.sh_offset, section.sh_entsize, Count(section), sizeof(uint));
 
         private static ELFTableLayout Layout(ELFParser parser, ELFSectionHeader section) =>
             ELFTableLayout.Create(parser.FileData, section.sh_offset, section.sh_entsize, Count(section), EntrySize(parser));
 
-        private sealed record TableReader(ELFParser Parser, ELFTableLayout Table)
+        private sealed record TableReader(ELFParser Parser, ELFTableLayout Table, ELFTableLayout Extended, uint Strings)
         {
-            internal ELFSymbol Read(int index) => ReadEntry(Parser, Table, index);
+            internal List<ELFSymbol> ReadAll() => Table.Read(Read);
+            private ELFSymbol Read(int index) => Resolve(ReadEntry(Parser, Table, index), index) with { StringTable = Strings };
+            private ELFSymbol Resolve(ELFSymbol symbol, int index) => symbol.IsExtended
+                ? symbol with { ExtendedIndex = ReadIndex(index) } : symbol;
+
+            private uint? ReadIndex(int index) => index < Extended.Count ? Validate(ReadWord(index)) : null;
+            private uint ReadWord(int index) => new ELFRecordReader(Extended.Entry(Parser.FileData, index), Parser.Header).UInt32();
+            private uint? Validate(uint value) => value > 0 && value < Parser.SectionHeaders.Count ? value : null;
         }
 
         private static ulong Count(ELFSectionHeader section) => section.sh_entsize == 0 ? 0 : section.sh_size / section.sh_entsize;

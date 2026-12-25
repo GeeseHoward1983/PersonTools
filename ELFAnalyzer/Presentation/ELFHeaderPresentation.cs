@@ -46,7 +46,7 @@ namespace PersonalTools.ELFAnalyzer.Presentation
             [
                 $"  类型:             {ELFHeaderDescriptions.GetELFTypeName(header)} ({ELFHeaderDescriptions.GetFileTypeDescription(header)})",
                 $"  系统架构:         {ELFHeaderDescriptions.GetArchitectureName(header)} ({ELFHeaderDescriptions.GetMachineDescription(header)})",
-                $"  版本:             0x{header.e_version:X}",
+                $"  版本:             0x{header.E_version:X}",
                 $"  入口点地址:       {ELFHeaderDescriptions.GetEntryPointAddress(header)}"
             ];
         }
@@ -55,9 +55,9 @@ namespace PersonalTools.ELFAnalyzer.Presentation
         {
             return
             [
-                $"  程序头起点:       {header.e_phoff} (bytes into file)",
-                $"  节头的起点:       {header.e_shoff} (bytes into file)",
-                $"  标志:             0x{header.e_flags:X}  {ELFHeaderDescriptions.GetFormattedELFFlags(header)}"
+                $"  程序头起点:       {header.E_phoff} (bytes into file)",
+                $"  节头的起点:       {header.E_shoff} (bytes into file)",
+                $"  标志:             0x{header.E_flags:X}  {ELFHeaderDescriptions.GetFormattedELFFlags(header)}"
             ];
         }
 
@@ -66,11 +66,11 @@ namespace PersonalTools.ELFAnalyzer.Presentation
             return
             [
                 $"  本头的大小:       {ELFHeaderDescriptions.GetHeaderSize(header)}",
-                $"  程序头的大小:     {header.e_phentsize} (bytes)",
-                $"  程序头数量:       {header.e_phnum}",
-                $"  节头大小:         {header.e_shentsize} (bytes)",
-                $"  节头数量:         {header.e_shnum}",
-                $"  字符串表索引节头: {header.e_shstrndx}"
+                $"  程序头的大小:     {header.E_phentsize} (bytes)",
+                $"  程序头数量:       {header.E_phnum}",
+                $"  节头大小:         {header.E_shentsize} (bytes)",
+                $"  节头数量:         {header.E_shnum}",
+                $"  字符串表索引节头: {header.E_shstrndx}"
             ];
         }
 

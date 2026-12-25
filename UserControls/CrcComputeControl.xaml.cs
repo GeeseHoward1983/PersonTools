@@ -18,7 +18,27 @@ namespace PersonalTools.UserControls
         public CrcComputeControl()
         {
             InitializeComponent();
-            UiOperation.SetSelection(CRCAlgorithmComboBox, CrcCalculator.Algorithms);
+            Setup();
+        }
+
+        private void Setup()
+        {
+            BindAlgorithms();
+            UiOperation.WatchInputs(this, InputChanged);
+        }
+
+        private void BindAlgorithms() => UiOperation.SetSelection(CRCAlgorithmComboBox, CrcCalculator.Algorithms);
+
+        private void InputChanged(object sender, System.Windows.RoutedEventArgs e)
+        {
+            drops.Invalidate();
+            InvalidateResult();
+        }
+
+        private void InvalidateResult()
+        {
+            calculations.Invalidate();
+            ShowResult("等待计算...");
         }
 
         private void CalculateCRC_Click(object sender, System.Windows.RoutedEventArgs e)
@@ -28,11 +48,16 @@ namespace PersonalTools.UserControls
         }
 
         private void CalculateCrc(CrcAlgorithm algorithm) =>
-            UiOperation.WithText(CRCInputTextBox, "请输入要计算CRC的值", input => StartCalculation(input, algorithm));
+            StartCalculation(CRCInputTextBox.Text, algorithm);
 
-        private async void StartCalculation(string input, CrcAlgorithm algorithm) =>
-            await CalculateAsync(new CrcInput(input, CRCHexInputRadio.IsChecked == true, algorithm)).ConfigureAwait(true);
+        private async void StartCalculation(string input, CrcAlgorithm algorithm) => await StartAsync(input, algorithm).ConfigureAwait(true);
+        private Task StartAsync(string input, CrcAlgorithm algorithm)
+        {
+            drops.Invalidate();
+            return Compute(input, algorithm);
+        }
 
+        private Task Compute(string text, CrcAlgorithm algorithm) => CalculateAsync(new CrcInput(text, CRCHexInputRadio.IsChecked == true, algorithm));
         private Task CalculateAsync(CrcInput input) =>
             calculations.RunAsync(input.Compute, ShowResult, UiOperation.IsInputError, "计算CRC时发生错误");
 
@@ -68,8 +93,13 @@ namespace PersonalTools.UserControls
 
         private void Grid_PreviewDragOver(object sender, System.Windows.DragEventArgs e) => UiOperation.PreviewFileDrag(sender, e);
 
-        private async void LoadFile(string path) => await drops.LoadHexAsync(path, ShowFile).ConfigureAwait(true);
+        private async void LoadFile(string path)
+        {
+            InvalidateResult();
+            await ReadFile(path).ConfigureAwait(true);
+        }
 
+        private Task ReadFile(string path) => drops.LoadHexAsync(path, ShowFile);
         private void ShowFile(string hex)
         {
             ClearCalculation();

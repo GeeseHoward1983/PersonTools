@@ -108,7 +108,7 @@ namespace PersonalTools.Utils
 
         private sealed class LogTarget
         {
-            private readonly object _gate = new();
+            private readonly Lock _gate = new();
 
             public LogTarget()
             {

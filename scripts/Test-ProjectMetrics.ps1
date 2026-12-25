@@ -8,9 +8,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $project = Join-Path $root 'PersonalTools.csproj'
-$temp = Join-Path ([IO.Path]::GetTempPath()) ('PersonTools-Project-Metrics-' + [Guid]::NewGuid().ToString('N'))
 $utf8 = [Text.UTF8Encoding]::new($false)
-New-Item -ItemType Directory -Path $temp | Out-Null
+. (Join-Path $PSScriptRoot 'TestRunner.ps1')
+$temp = New-TestRunner 'ProjectMetrics'
 
 # Build (not just ResolveReferences) to include generated XAML partial declarations.
 $inputJson = dotnet msbuild $project '-restore' '-t:Build' "-p:Configuration=$Configuration" `
@@ -49,5 +49,6 @@ if (!$ReportPath) { $ReportPath = Join-Path $temp 'metrics.json' }
 $ReportPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReportPath)
 dotnet run --project $runner -c $Configuration -- $inputFile $root "$MinimumMaintainability" $ReportPath
 $exitCode = $LASTEXITCODE
-Write-Host "Report: $ReportPath"
+if ((Split-Path -Parent $ReportPath) -ne $temp) { Write-Host "Report: $ReportPath" }
 if ($exitCode -ne 0) { throw 'Metrics check failed.' }
+Complete-TestRunner $temp

@@ -23,7 +23,25 @@ public partial class HashComputeControl : UserControl
     private void BindInputs()
     {
         HashItemsControl.ItemsSource = hashRows;
+        SetupSha3();
+    }
+
+    private void SetupSha3()
+    {
         InitializeSha3();
+        UiOperation.WatchInputs(Sha3Inputs, Sha3Changed);
+    }
+
+    private void Sha3Changed(object sender, RoutedEventArgs e)
+    {
+        drops.Invalidate();
+        InvalidateSha3();
+    }
+
+    private void InvalidateSha3()
+    {
+        sha3Calculations.Invalidate();
+        if (Sha3.IsSupported) ShowSha3Result("等待计算...");
     }
 
     private void InitializeSha3()
@@ -49,15 +67,14 @@ public partial class HashComputeControl : UserControl
     private void Grid_PreviewDragOver(object sender, DragEventArgs e) => UiOperation.PreviewFileDrag(sender, e);
 
     private void HashCompute_Click(object sender, RoutedEventArgs e) => UiOperation.Use(RowFor(sender), ComputeRow);
-    private void HashClear_Click(object sender, RoutedEventArgs e) => UiOperation.Use(RowFor(sender), static row => row.Clear());
+    private void HashClear_Click(object sender, RoutedEventArgs e)
+    {
+        drops.Invalidate();
+        RowFor(sender)?.Clear();
+    }
     private static HashAlgorithmRow? RowFor(object sender) => (sender as Button)?.DataContext as HashAlgorithmRow;
 
-    private static void ComputeRow(HashAlgorithmRow row) =>
-        UiOperation.WithText(row.InputText, EmptyInputMessage(row), ComputationFor(row));
-
-    private static Action<string> ComputationFor(HashAlgorithmRow row) => input => ComputeRow(row, input);
-
-    private static string EmptyInputMessage(HashAlgorithmRow row) => $"请输入要计算{row.Name}的值";
+    private static void ComputeRow(HashAlgorithmRow row) => ComputeRow(row, row.InputText);
 
     private static void ComputeRow(HashAlgorithmRow row, string input) =>
         UiOperation.RunInput(() => WriteRowResult(row, input), $"计算{row.Name}时发生错误");
@@ -66,7 +83,7 @@ public partial class HashComputeControl : UserControl
     private static byte[] ReadRowBytes(HashAlgorithmRow row, string input) => ConvertUtils.InputBytes(input, row.IsHexMode);
 
     private void CalculateSHA3_Click(object sender, RoutedEventArgs e) =>
-        UiOperation.WithText(SHA3InputTextBox, "请输入要计算SHA3的值", SelectSha3);
+        SelectSha3(SHA3InputTextBox.Text);
 
     private void SelectSha3(string input)
     {
@@ -103,8 +120,13 @@ public partial class HashComputeControl : UserControl
     private void ShowSha3Result(string value) => SHA3ResultLabel.Content = value;
 
     private void HashTab_Drop(object sender, DragEventArgs e) => UiOperation.WithDroppedFile(e, LoadFile);
-    private async void LoadFile(string path) => await drops.LoadFileAsync(path, ReadFile, ShowFile).ConfigureAwait(true);
+    private async void LoadFile(string path)
+    {
+        InvalidateSha3();
+        await ComputeHashesAsync(path).ConfigureAwait(true);
+    }
 
+    private Task ComputeHashesAsync(string path) => drops.LoadFileAsync(path, ReadFile, ShowFile);
     private FileHashes ReadFile(string path) => ReadFile(File.OpenRead(path), path);
 
     private FileHashes ReadFile(FileStream stream, string path)
@@ -136,13 +158,13 @@ public partial class HashComputeControl : UserControl
 
     private void ShowFile(FileHashes result)
     {
-        ShowFileHashes(result.Hashes);
+        ShowFileHashes(result);
         ShowSha3File(result);
     }
 
-    private void ShowFileHashes(string[] results)
+    private void ShowFileHashes(FileHashes file)
     {
-        for (int index = 0; index < results.Length; index++) hashRows[index].Result = results[index];
+        for (int index = 0; index < file.Hashes.Length; index++) hashRows[index].FileResult = file.Format(index);
     }
 
     private void ShowSha3File(FileHashes result)
@@ -164,6 +186,7 @@ public partial class HashComputeControl : UserControl
 
     private sealed record FileHashes(string Name, string[] Hashes, string? Hex)
     {
+        public string Format(int index) => $"文件 {Name}：{Hashes[index]}";
         public string Message => Hex is null ? LargeFileMessage : NormalMessage;
         private string LargeFileMessage => $"已加载文件: {Name}（文件较大，仅计算上方各哈希）";
         private string NormalMessage => $"已加载文件: {Name}，可在上方选择 SHA3 类型并计算";

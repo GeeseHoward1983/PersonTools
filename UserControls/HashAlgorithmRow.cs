@@ -5,6 +5,8 @@ namespace PersonalTools.UserControls;
 internal sealed class HashAlgorithmRow(FileHashAlgorithm algorithm) : INotifyPropertyChanged
 {
     private string inputText = string.Empty;
+    private string fileResult = string.Empty;
+    private bool hexMode;
     private string result = "等待计算...";
 
     public FileHashAlgorithm Algorithm { get; } = algorithm;
@@ -17,10 +19,31 @@ internal sealed class HashAlgorithmRow(FileHashAlgorithm algorithm) : INotifyPro
     public string InputText
     {
         get => inputText;
-        set => Set(ref inputText, value, nameof(InputText));
+        set
+        {
+            SetInput(value);
+            ResetResult();
+        }
     }
 
-    public bool IsHexMode { get; set; }
+    private void ResetResult() => Result = "等待计算...";
+    private void SetInput(string value) => Set(ref inputText, value, nameof(InputText));
+
+    public bool IsHexMode
+    {
+        get => hexMode;
+        set
+        {
+            hexMode = value;
+            ResetResult();
+        }
+    }
+
+    public string FileResult
+    {
+        get => fileResult;
+        set => Set(ref fileResult, value, nameof(FileResult));
+    }
 
     public string Result
     {
@@ -33,7 +56,7 @@ internal sealed class HashAlgorithmRow(FileHashAlgorithm algorithm) : INotifyPro
     public void Clear()
     {
         InputText = string.Empty;
-        Result = "等待计算...";
+        FileResult = string.Empty;
     }
 
     private void Set(ref string current, string value, string propertyName)

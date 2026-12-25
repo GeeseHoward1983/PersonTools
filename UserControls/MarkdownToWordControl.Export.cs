@@ -48,42 +48,49 @@ public partial class MarkdownToWordControl
     private async Task ExportAndReportAsync(string path) =>
         ReportExport(path, await ExportWithWaitCursorAsync(CaptureExport(path)).ConfigureAwait(true));
 
-    private ExportRequest CaptureExport(string path) => new(path, Editor.Text, BaseDirectory, settings.Snapshot());
+    private ExportRequest CaptureExport(string path) => new(path, Editor.Text, BaseDirectory, settings.Snapshot(), UpdateFields.IsChecked == true);
 
-    private static Task<bool> ExportWithWaitCursorAsync(ExportRequest request) => ExportWithWaitCursorAsync(request, new ExportCursor());
+    private static Task<FieldRefresh> ExportWithWaitCursorAsync(ExportRequest request) => ExportWithWaitCursorAsync(request, new ExportCursor());
 
-    private static async Task<bool> ExportWithWaitCursorAsync(ExportRequest request, ExportCursor cursor)
+    private static async Task<FieldRefresh> ExportWithWaitCursorAsync(ExportRequest request, ExportCursor cursor)
     {
         using (cursor) return await WriteInBackground(request);
     }
 
-    private static ConfiguredTaskAwaitable<bool> WriteInBackground(ExportRequest request) => Task.Run(request.Write).ConfigureAwait(true);
+    private static ConfiguredTaskAwaitable<FieldRefresh> WriteInBackground(ExportRequest request) => Task.Run(request.Write).ConfigureAwait(true);
 
     private static bool IsExportError(Exception error) => UiOperation.IsFileError(error) || IsDocumentError(error);
-    private static bool IsDocumentError(Exception error) => error is InvalidOperationException or OpenXmlPackageException;
+    private static bool IsDocumentError(Exception error) => error is InvalidOperationException or OpenXmlPackageException or InvalidDataException;
 
-    private void ReportExport(string path, bool fieldsUpdated)
+    private void ReportExport(string path, FieldRefresh refresh)
     {
         SaveSettings();
-        MessageHelper.ShowInfo(ExportMessage(path, fieldsUpdated));
+        MessageHelper.ShowInfo(ExportMessage(path, refresh));
     }
 
-    private static string ExportMessage(string path, bool fieldsUpdated) => fieldsUpdated
-        ? $"导出成功（目录与图表编号已自动更新）：{path}"
-        : ManualUpdateMessage(path);
+    private enum FieldRefresh { NotRequested, Updated, StillRunning, Skipped }
 
-    private static string ManualUpdateMessage(string path) =>
-        $"导出成功：{path}\n未能自动更新域（可能未安装 Word，或目标文件已变更、不可写）。请确认文件内容后，在 Word 中按 Ctrl+A 全选，再按 F9 手动更新。";
+    private static string ExportMessage(string path, FieldRefresh refresh) => $"DOCX 已写出：{path}\n{FieldMessage(refresh)}";
 
-    private sealed record ExportRequest(string Path, string Markdown, string? BaseDirectory, DocxStyleSettings Styles)
+    private static string FieldMessage(FieldRefresh refresh) => refresh switch
     {
-        public bool Write()
+        FieldRefresh.Updated => "目录与图表编号已自动更新。",
+        FieldRefresh.StillRunning => "Word 后台任务尚未退出，本次未提交域更新。请等待任务结束后再刷新域。",
+        FieldRefresh.NotRequested => "未启用域刷新。可在 Word 中按 Ctrl+A 全选，再按 F9 手动更新。",
+        _ => "未能刷新域（Word 不可用、文件已变更或更新失败）。请先确认文件内容，再在 Word 中按 Ctrl+A、F9。",
+    };
+
+    private sealed record ExportRequest(string Path, string Markdown, string? BaseDirectory, DocxStyleSettings Styles, bool RefreshFields)
+    {
+        public FieldRefresh Write()
         {
-            WriteDocument();
-            return WordFieldUpdater.TryUpdateFields(Path);
+            return UpdateIfRequested(WriteDocument());
         }
 
-        private void WriteDocument() => DocxWriter.Write(MarkdownService.Parse(Markdown), Styles, Path, BaseDirectory);
+        private FieldRefresh UpdateIfRequested(byte[] version) => RefreshFields ? Update(version) : FieldRefresh.NotRequested;
+        private FieldRefresh Update(byte[] version) => WordFieldUpdater.TryUpdateExportedFields(Path, version) ? FieldRefresh.Updated : Uncommitted();
+        private static FieldRefresh Uncommitted() => WordFieldUpdater.IsRefreshRunning ? FieldRefresh.StillRunning : FieldRefresh.Skipped;
+        private byte[] WriteDocument() => DocxWriter.WriteWithFingerprint(MarkdownService.Parse(Markdown), Styles, Path, BaseDirectory);
     }
 
     private sealed class ExportCursor : IDisposable

@@ -19,9 +19,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $projectPath = Join-Path $repoRoot 'PersonalTools.csproj'
-$testDir = Join-Path ([IO.Path]::GetTempPath()) ('PersonTools-ELFHeader-Regression-' + [Guid]::NewGuid().ToString('N'))
 $utf8 = [Text.UTF8Encoding]::new($false)
-New-Item -ItemType Directory -Path $testDir | Out-Null
+. (Join-Path $PSScriptRoot 'TestRunner.ps1')
+$testDir = New-TestRunner 'ELFHeaderHelper'
 
 dotnet build $projectPath -c $Configuration -v:q
 if ($LASTEXITCODE -ne 0) { throw '主项目编译失败。' }
@@ -31,7 +31,12 @@ $inputs = dotnet msbuild $projectPath -t:Compile "-p:Configuration=$Configuratio
 if ($LASTEXITCODE -ne 0) { throw '无法读取编译输入。' }
 $inputPath = Join-Path $testDir 'compilation.json'
 [IO.File]::WriteAllText($inputPath, ($inputs -join [Environment]::NewLine), $utf8)
-$properties = ($inputs -join [Environment]::NewLine | ConvertFrom-Json).Properties
+$build = $inputs -join [Environment]::NewLine | ConvertFrom-Json
+$properties = $build.Properties
+# Archived hand-written helpers in obj must never be compiled as the live parser.
+if ($build.Items.Compile.FullPath -match '[\\/]obj[\\/]ELFUIHelper\.before(?:90)?[\\/]') {
+    throw 'Historical ELF helpers appear in the application Compile items.'
+}
 $roslyn = Join-Path $properties.MSBuildToolsPath 'Roslyn/bincore'
 
 # The Metrics.exe MSBuild loader cannot load the current SDK; use the same API from NetAnalyzers.
@@ -314,10 +319,12 @@ if ($IncludeUIHelper) { $reportName = 'ELFUIHelper.metrics.json' }
 $reportPath = Join-Path $testDir $reportName
 $validationArgs = @($inputPath, $MinimumMaintainability, $reportPath, $MinimumClassMaintainability, $MinimumPublicMaintainability, $MinimumSupportingMaintainability)
 if ($IncludeUIHelper) {
-    $validationArgs += Join-Path $PSScriptRoot 'fixtures/ELFUIHelper.expected.json'
-    $validationArgs += Join-Path $PSScriptRoot 'fixtures/ELFUIHelperRegression.cs.txt'
-    $validationArgs += Join-Path $PSScriptRoot 'fixtures/ELFCoreRegression.cs.txt'
+    foreach ($name in 'ELFUIHelper.expected.json','ELFUIHelperRegression.cs.txt','ELFCoreRegression.cs.txt') {
+        $fixture = Join-Path $PSScriptRoot "fixtures/$name"
+        if (!(Test-Path -LiteralPath $fixture -PathType Leaf)) { throw "Missing ELF fixture: $fixture" }
+        $validationArgs += $fixture
+    }
 }
 dotnet run --project (Join-Path $testDir 'Regression.csproj') -c $Configuration -v:q -- @validationArgs
 if ($LASTEXITCODE -ne 0) { throw 'ELF 回归测试或代码指标检查失败。' }
-Write-Host "Metrics report: $reportPath"
+Complete-TestRunner $testDir

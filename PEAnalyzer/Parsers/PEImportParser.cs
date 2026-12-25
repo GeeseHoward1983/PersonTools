@@ -12,14 +12,51 @@ namespace PersonalTools.PEAnalyzer.Parsers
         internal static void ParseImportTable(FileStream fs, BinaryReader reader, PEInfo info)
             => new ImportTableReader(new PEImageReader(reader, info), info).Parse();
 
+        internal static void ParseDelayImports(FileStream fs, BinaryReader reader, PEInfo info)
+            => new ImportTableReader(new PEImageReader(reader, info), info).ParseDelay();
+
         private sealed class ImportTableReader(PEImageReader image, PEInfo info)
         {
-            private readonly HashSet<string> dependencies = new(StringComparer.OrdinalIgnoreCase);
+            private readonly HashSet<string> dependencies = ExistingModules(info);
+            private static HashSet<string> ExistingModules(PEInfo info) =>
+                info.Dependencies.Select(ModuleName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            private static string ModuleName(DependencyInfo item) => item.Name;
 
-            internal void Parse()
+            internal void Parse() => Parse(info.Imports, PEConstants.DirectoryImport, StandardImports);
+            internal void ParseDelay() => Parse(info.DelayImports, PEConstants.DirectoryDelayImport, DelayImports);
+
+            private void Parse(DirectoryReport report, int index, Func<IEnumerable<ImportFunctionInfo>> read)
             {
-                info.ImportFunctions.AddRange(StandardImports().Concat(DelayImports()).Take(PEConstants.MaxTotalImports));
+                image.Begin(report, index);
+                Collect(read);
             }
+
+            private void Collect(Func<IEnumerable<ImportFunctionInfo>> read)
+            {
+                if (image.Report.State != DirectoryState.Absent) CollectFunctions(read());
+            }
+
+            private void CollectFunctions(IEnumerable<ImportFunctionInfo> functions)
+            {
+                foreach (var item in functions.TakeWhile(HasRoom)) Add(item, image.Report);
+            }
+
+            private bool HasRoom(ImportFunctionInfo _) => info.ImportFunctions.Count < PEConstants.MaxTotalImports
+                || image.Report.LimitReached("超过导入总数上限");
+
+            private void Add(ImportFunctionInfo item, DirectoryReport report)
+            {
+                AddImport(item);
+                report.Count++;
+            }
+
+            private void AddImport(ImportFunctionInfo item)
+            {
+                ChargeImport(item);
+                info.ImportFunctions.Add(item);
+            }
+
+            private static void ChargeImport(ImportFunctionInfo item) => Utils.AnalysisBudget.Charge(160L + item.FunctionName.Length * 2L);
 
             private IEnumerable<ImportFunctionInfo> StandardImports()
                 => Imports(ReadDescriptors<IMAGE_IMPORT_DESCRIPTOR>(PEConstants.DirectoryImport).Select(StandardFields));
@@ -28,7 +65,19 @@ namespace PersonalTools.PEAnalyzer.Parsers
                 => Imports(ReadDescriptors<IMAGE_DELAYLOAD_DESCRIPTOR>(PEConstants.DirectoryDelayImport).Select(DelayFields));
 
             private IEnumerable<ImportFunctionInfo> Imports(IEnumerable<ImportModule> modules)
-                => modules.TakeWhile(HasModule).SelectMany(ReadModule);
+                => Terminated(modules, HasModule, "描述符未终止或超限").SelectMany(ReadModule);
+
+            // The final sentinel runs only when enumeration exhausts a table without meeting its zero record.
+            private IEnumerable<T> Terminated<T>(IEnumerable<T> values, Func<T, bool> hasValue, string error)
+                => EndChecked(values, error).TakeWhile(hasValue);
+
+            private IEnumerable<T> EndChecked<T>(IEnumerable<T> values, string error) => values.Concat(Unterminated<T>(error));
+
+            private IEnumerable<T> Unterminated<T>(string error)
+            {
+                image.Report.Warn(error);
+                yield break;
+            }
 
             private static bool HasModule(ImportModule module) => !module.IsTerminator;
 
@@ -68,7 +117,7 @@ namespace PersonalTools.PEAnalyzer.Parsers
             }
 
             private IEnumerable<ImportFunctionInfo> ReadNamedModule(ImportModule module, string dllName)
-                => dllName.Length == 0 ? [] : ReadThunks(module, dllName);
+                => dllName.Length == 0 ? image.Report.Skip("模块名称无效", Array.Empty<ImportFunctionInfo>()) : ReadThunks(module, dllName);
 
             private void RecordDependency(string dllName)
             {
@@ -104,7 +153,7 @@ namespace PersonalTools.PEAnalyzer.Parsers
                 => image.ReadTable<T>(range.Advance(start * Unsafe.SizeOf<T>()), Math.Min(remaining, ThunksPerPage));
 
             private IEnumerable<ImportFunctionInfo> DecodeThunks(IEnumerable<ulong> values, ImportModule module, string dllName)
-                => values.TakeWhile(IsNonZero).Select(ThunkDecoder(module, dllName));
+                => Terminated(values, IsNonZero, "Thunk 未终止或超限").Select(ThunkDecoder(module, dllName));
 
             private Func<ulong, ImportFunctionInfo> ThunkDecoder(ImportModule module, string dllName)
                 => value => DecodeThunk(value, module, dllName);
@@ -139,9 +188,9 @@ namespace PersonalTools.PEAnalyzer.Parsers
                 => (ReadNameAfterHint(range), image.ReadStruct<ushort>(range.Offset));
 
             private string ReadNameAfterHint(PEFileRange range)
-                => image.ReadName(range.Advance(sizeof(ushort))) is { Length: > 0 } name ? name : "EMPTY_NAME";
+                => image.ReadName(range.Advance(sizeof(ushort))) is { Length: > 0 } name ? name : image.Report.Skip("空导入名", "EMPTY_NAME");
 
-            private static (string, ushort) InvalidRva(ulong value) => ($"INVALID_RVA_{value:X8}", 0);
+            private (string, ushort) InvalidRva(ulong value) => image.Report.Skip("导入名地址无效", ($"INVALID_RVA_{value:X8}", (ushort)0));
         }
 
         private readonly record struct ImportModule(uint NameRva, uint ThunkRva, bool DelayLoaded, bool IsTerminator, bool UsesVirtualAddresses = false);

@@ -44,9 +44,12 @@
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="{Binding ResultPrompt}" Margin="0,0,5,0" VerticalAlignment="Top"/>
-                                    <Label Grid.Column="1" Content="{Binding Result}" Padding="5"
+                                    <StackPanel Grid.Column="1">
+                                    <Label Content="{Binding Result}" Padding="5"
                                            Background="White" BorderBrush="Gray" BorderThickness="1"
                                            HorizontalContentAlignment="Left"/>
+                                    <TextBlock Text="{Binding FileResult}" TextWrapping="Wrap"/>
+                                    </StackPanel>
                                 </Grid>
                             </Grid>
                         </GroupBox>

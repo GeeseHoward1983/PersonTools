@@ -19,7 +19,16 @@ namespace PersonalTools.ELFAnalyzer.Core
         public static string ExtractStringFromBytes(byte[]? data, int startOffset, int maxLength) =>
             Encoding.UTF8.GetString(GetWindow(data, startOffset, maxLength).TrimEnd((byte)0));
 
-        internal static string ReadCString(ReadOnlySpan<byte> bytes) => Encoding.UTF8.GetString(bytes[..CStringLength(bytes)]);
+        internal static string ReadCString(ReadOnlySpan<byte> bytes) => DecodeCString(bytes[..CStringLength(bytes)]);
+
+        private static void ChargeString(int length) => Utils.AnalysisBudget.Charge(2L * length);
+
+        private static string Utf8(ReadOnlySpan<byte> bytes) => Encoding.UTF8.GetString(bytes);
+        private static string DecodeCString(ReadOnlySpan<byte> bytes)
+        {
+            ChargeString(bytes.Length);
+            return Utf8(bytes);
+        }
 
         public static int MeasureCStringByteLength(byte[]? data, int startOffset, int endOffset) =>
             CStringLength(GetWindow(data, startOffset, BytesBefore(startOffset, endOffset)));

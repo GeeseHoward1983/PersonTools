@@ -19,7 +19,14 @@ internal static class Program
         CheckExclusiveOperation();
         CheckFileTabs();
         CheckBase64Display();
-        CheckPreviewFile();
+        CheckToolEdits();
+        CheckFileConversion();
+        CheckWorkerLimit();
+        CheckAnalysisBudget();
+        CheckPreviewPage();
+        CheckLocalImages();
+        CheckReload();
+        CheckNumericSorting();
         Console.WriteLine("UI workflow checks passed.");
     }
 
@@ -93,28 +100,265 @@ internal static class Program
         Require(Decide([0xC0, 0xAF]) && Decide([0, 1]) && Decide([127]), "Invalid UTF-8 or hidden control bytes must be shown as hex.");
     }
 
-    private static void CheckPreviewFile()
+    private static void CheckWorkerLimit()
     {
-        DirectoryInfo folder = Directory.CreateTempSubdirectory("PersonTools preview-");
-        string page = Path.Combine(folder.FullName, "预览 page.html");
-        string sibling = Path.Combine(folder.FullName, "another.html");
+        using var gate = new ManualResetEventSlim();
+        using var started = new CountdownEvent(4);
+        int ran = 0;
+        var jobs = Enumerable.Range(0, 32).Select(_ => New("UserControls.LatestOperation")).ToArray();
+        var run = jobs[0].GetType().GetMethod("RunAsync")!.MakeGenericMethod(typeof(int));
+        int WaitForGate()
+        {
+            int order = Interlocked.Increment(ref ran);
+            if (order <= 4) started.Signal();
+            Wait(gate);
+            return order;
+        }
+        var pending = jobs.Select(job => (Task)run.Invoke(job, [(Func<int>)WaitForGate,
+            (Action<int>)(_ => { }), (Func<Exception, bool>)(_ => false), "queue"])!).ToArray();
         try
         {
-            object preview = New("MarkdownToWord.MarkdownPreviewFile", page);
-            File.WriteAllText(sibling, "untouched");
-            string address = (string)Call(preview, "WriteHtml", "# preview test", null)!;
-            Require((bool)Call(preview, "CanNavigate", address)!, "The generated preview must be allowed to navigate.");
-            Require(!(bool)Call(preview, "CanNavigate", new Uri(sibling).AbsoluteUri)!, "A different local file must not be accepted.");
-            Require(!(bool)Call(preview, "CanNavigate", "https://example.invalid")!, "A remote page must not be accepted.");
-            Require(File.ReadAllText(page).Contains("preview test", StringComparison.Ordinal), "Preview HTML was not generated.");
-            Call(preview, "Delete");
-            Require(!File.Exists(page) && File.ReadAllText(sibling) == "untouched", "Disposal must clean up only the owned preview file.");
+            Require(started.Wait(TimeSpan.FromSeconds(8)), "No workers available");
+            Exception? rejected = null;
+            var submit = jobs[0].GetType().GetMethod("RunReportingAsync", Instance)!.MakeGenericMethod(typeof(int));
+            var overflow = (Task)submit.Invoke(New("UserControls.LatestOperation"), [(Func<int>)WaitForGate,
+                (Action<int>)(_ => throw new Exception("Queue overflow executed")), (Func<Exception, bool>)(_ => true),
+                (Action<Exception>)(error => rejected = error)])!;
+            Require(overflow.IsCompletedSuccessfully && rejected is IOException, "The bounded queue must reject excess work without blocking");
+            foreach (object job in jobs) Call(job, "Invalidate");
         }
-        finally
+        finally { gate.Set(); }
+        Pump(Task.WhenAll(pending));
+        Require(ran == 4, "Queue limit or cancellation failed");
+    }
+
+    private static void CheckAnalysisBudget()
+    {
+        var budget = MainAssembly.GetType("PersonalTools.Utils.AnalysisBudget", true)!;
+        var check = budget.GetMethod("CheckFile", BindingFlags.NonPublic | BindingFlags.Static)!;
+        const long max = 128L * 1024 * 1024;
+        check.Invoke(null, [max]);
+        try { check.Invoke(null, [max + 1]); throw new Exception("Oversized input not rejected"); }
+        catch (TargetInvocationException e) when (e.InnerException is IOException) { }
+        var spend = budget.GetMethod("Charge", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var op = New("UserControls.LatestOperation");
+        var run = op.GetType().GetMethod("RunReportingAsync", Instance)!.MakeGenericMethod(typeof(int));
+        int successes = 0, failures = 0;
+        void Charge(long bytes)
         {
-            File.Delete(page);
-            File.Delete(sibling);
-            folder.Delete();
+            Pump((Task)run.Invoke(op, [(Func<int>)(() => { spend.Invoke(null, [bytes]); return 1; }),
+                (Action<int>)(_ => successes++), (Func<Exception, bool>)(e => e.InnerException?.GetType().Name == "AnalysisLimitException"),
+                (Action<Exception>)(_ => failures++)])!);
+        }
+        const long allowance = 192L * 1024 * 1024;
+        Charge(allowance + 1);
+        Charge(allowance);
+        Require(successes == 1 && failures == 1, "A failed job must not consume the next job's output allowance");
+    }
+
+    private static void CheckToolEdits()
+    {
+        var aes = new AesEncryptionControl();
+        Require(!((TextBox)aes.FindName("AesIV")).IsEnabled && !((ComboBox)aes.FindName("AesPaddingComboBox")).IsEnabled, "GCM mode defaults");
+        var rsa = new RsaEncryptionControl();
+        var crc = new CrcComputeControl();
+        var hash = new HashComputeControl();
+        void EditDuringWork(object owner, string name, Action edit)
+        {
+            var operation = owner.GetType().GetField(name, Instance)!.GetValue(owner)!;
+            using var gate = new ManualResetEventSlim();
+            bool published = false;
+            var task = (Task)operation.GetType().GetMethod("RunAsync")!.MakeGenericMethod(typeof(int)).Invoke(operation,
+                [(Func<int>)(() => { Wait(gate); return 1; }), (Action<int>)(_ => published = true), (Func<Exception,bool>)(_ => false), "edit"])!;
+            edit();
+            gate.Set();
+            Pump(task);
+            Require(!published, "Stale publication: " + name);
+        }
+        EditDuringWork(aes, "transforms", () => ((TextBox)aes.FindName("AesKey")).Text = "new");
+        EditDuringWork(rsa, "keyGeneration", () => ((TextBox)rsa.FindName("RsaPrivateKey")).Text = "new");
+        EditDuringWork(crc, "calculations", () => ((ComboBox)crc.FindName("CRCAlgorithmComboBox")).SelectedIndex = 1);
+        var row = ((Array)hash.GetType().GetField("hashRows", Instance)!.GetValue(hash)!).GetValue(0)!;
+        var text = row.GetType().GetProperty("InputText")!;
+        text.SetValue(row, "original");
+        row.GetType().GetProperty("Result")!.SetValue(row, "text-hash");
+        object data = Call(hash, "ReadFile", MainAssembly.Location)!;
+        Call(hash, "ShowFile", data);
+        Require(row.GetType().GetProperty("FileResult")!.GetValue(row)!.ToString()!.Contains(Path.GetFileName(MainAssembly.Location)), "File result provenance");
+        Require((string)text.GetValue(row)! == "original" && (string)row.GetType().GetProperty("Result")!.GetValue(row)! == "text-hash", "File overwrote text result");
+        text.SetValue(row, "");
+        var compute = hash.GetType().GetMethods(BindingFlags.Static | BindingFlags.NonPublic).Single(m => m.Name == "ComputeRow" && m.GetParameters().Length == 1);
+        compute.Invoke(null, [row]);
+        Require(string.Equals((string)row.GetType().GetProperty("Result")!.GetValue(row)!, "D41D8CD98F00B204E9800998ECF8427E", StringComparison.OrdinalIgnoreCase), "Hash the empty text");
+        Require(row.GetType().GetProperty("FileResult")!.GetValue(row)!.ToString()!.Contains(Path.GetFileName(MainAssembly.Location)), "Text overwrote file result");
+        Call(row, "Clear");
+        Require((string)row.GetType().GetProperty("FileResult")!.GetValue(row)! == "", "Clear file result");
+    }
+
+    private static void CheckFileConversion()
+    {
+        var folder = Directory.CreateTempSubdirectory("PersonalTools-stream-");
+        try
+        {
+            string source = Path.Combine(folder.FullName, "source.bin");
+            string encoded = Path.Combine(folder.FullName, "encoded.txt");
+            string decoded = Path.Combine(folder.FullName, "decoded.bin");
+            var input = new byte[300001];
+            new Random(12).NextBytes(input);
+            File.WriteAllBytes(source, input);
+            void ConvertFile(string read, string output, bool encode) => Call(New("UserControls.Base64EncoderDecoderControl+FileJob", read, output, encode), "Run");
+            ConvertFile(source, encoded, true);
+            Require(File.ReadAllText(encoded) == Convert.ToBase64String(input), "stream encoder");
+            ConvertFile(encoded, decoded, false);
+            Require(File.ReadAllBytes(decoded).SequenceEqual(input), "stream decoder");
+            string paddedBlock = Convert.ToBase64String(input.AsSpan(0, 49151));
+            foreach (var invalid in new[] { "AAAAABC", paddedBlock + "\nAA==", "1234!@#$" })
+            {
+                File.WriteAllText(encoded, invalid);
+                try { ConvertFile(encoded, decoded, false); throw new Exception("invalid Base64 accepted"); }
+                catch (TargetInvocationException e) when (e.InnerException is FormatException) { }
+                Require(File.ReadAllBytes(decoded).SequenceEqual(input), "invalid stream replaced target");
+            }
+            File.WriteAllText(encoded, paddedBlock + "\r\n  ");
+            ConvertFile(encoded, decoded, false);
+            Require(File.ReadAllBytes(decoded).SequenceEqual(input.Take(49151)), "valid padding at block boundary");
+            File.WriteAllBytes(source, []);
+            ConvertFile(source, encoded, true);
+            ConvertFile(encoded, decoded, false);
+            Require(new FileInfo(decoded).Length == 0, "zero-length conversion");
+            using (var large = File.OpenWrite(source)) large.SetLength(8 * 1024 * 1024);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            ConvertFile(source, encoded, true);
+            ConvertFile(encoded, decoded, false);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Require(allocated < 1024 * 1024, "Stream buffers must not scale with input size");
+            Console.WriteLine($"8 MiB Base64 roundtrip: {allocated} managed bytes allocated on the worker thread.");
+        }
+        finally { folder.Delete(true); }
+    }
+
+    private static void CheckPreviewPage()
+    {
+        var type = MainAssembly.GetType("PersonalTools.MarkdownToWord.MarkdownPreviewPage", true)!;
+        var create = type.GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic)!;
+        object preview = create.Invoke(null, ["# preview test\n\n![blocked](https://example.invalid/image)", null])!;
+        var address = (Uri)type.GetProperty("Address")!.GetValue(preview)!;
+        string html = Encoding.UTF8.GetString((byte[])type.GetProperty("Html")!.GetValue(preview)!);
+        Require(html.Contains("preview test") && html.Contains("img-src 'self'"), "Preview content and offline CSP");
+        Require((bool)Call(preview, "CanNavigate", address.AbsoluteUri)!, "The in-memory page must be navigable.");
+        var resolve = type.GetMethod("Resolve", Instance, [typeof(string)])!;
+        foreach (var url in new[] { "file:///other.html", "https://example.invalid/image", new Uri(address, "assets/../other.png").AbsoluteUri })
+        {
+            Require(!(bool)Call(preview, "CanNavigate", url)!, "Unapproved navigation");
+            Require(resolve.Invoke(preview, [url]) is null, "Unapproved subresource");
+        }
+        var control = new MarkdownToWordControl();
+        var editor = (TextBox)control.FindName("Editor");
+        var dirty = control.GetType().GetProperty("IsDirty", Instance)!;
+        Require(!(bool)dirty.GetValue(control)!, "Initial sample is clean");
+        string temp = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(temp, "loaded");
+            var loading = (Task)Call(control, "ReadMarkdown", temp, false)!;
+            editor.Text = "edit";
+            Pump(loading);
+            Require(editor.Text == "edit", "Intervening edit lost to a delayed read");
+        }
+        finally { File.Delete(temp); }
+        Require((bool)dirty.GetValue(control)!, "Editor mutation must make the session dirty");
+
+        Require(!(bool)Call(control, "ApplyLeaveChoice", System.Windows.MessageBoxResult.Cancel)!, "Cancel must stop navigation");
+        Require((bool)Call(control, "ApplyLeaveChoice", System.Windows.MessageBoxResult.No)! && (bool)dirty.GetValue(control)!, "Discard choice must not clear edits before a successful load");
+        Require(!(bool)Call(control, "SaveAsUtf8", (object?)null)!, "Cancel save as must stop navigation");
+        try
+        {
+            Require((bool)Call(control, "SaveAsUtf8", temp)!, "Saving an edited document failed");
+            Require(!(bool)dirty.GetValue(control)! && File.ReadAllText(temp) == "edit", "Save did not update the clean baseline");
+            editor.Text = "more";
+            editor.Text = "edit";
+            Require(!(bool)dirty.GetValue(control)!, "Undo to saved content must be clean");
+            editor.Text = "unsaved";
+            using (File.Open(temp, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                try { Call(control, "WriteMarkdown", New("MarkdownToWord.MarkdownTextFile", temp, editor.Text, Encoding.UTF8)); throw new Exception("Should fail to save locked file"); }
+                catch (TargetInvocationException e) when (e.InnerException is IOException or UnauthorizedAccessException) { }
+            }
+            Require((bool)dirty.GetValue(control)! && File.ReadAllText(temp) == "edit", "Failed save lost user data");
+            Require((bool)Call(control, "ApplyLeaveChoice", System.Windows.MessageBoxResult.Yes)!, "Save before leave");
+            Require(File.ReadAllText(temp) == "unsaved" && !(bool)dirty.GetValue(control)!, "Save choice ignored");
+        }
+        finally { File.Delete(temp); }
+    }
+
+    private static void CheckLocalImages()
+    {
+        var root = Directory.CreateTempSubdirectory("PersonTools-images-");
+        try
+        {
+            string dir = root.CreateSubdirectory("document").FullName;
+            var pageType = MainAssembly.GetType("PersonalTools.MarkdownToWord.MarkdownPreviewPage", true)!;
+            object page = pageType.GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, ["", dir])!;
+            var uri = (Uri)pageType.GetProperty("Address")!.GetValue(page)!;
+            var resolve = pageType.GetMethod("Resolve", Instance, [typeof(string)])!;
+            object? Load(string path) => resolve.Invoke(page, [new Uri(uri, "assets/" + path).AbsoluteUri]);
+            var resolver = MainAssembly.GetType("PersonalTools.MarkdownToWord.Docx.LocalImagePath", true)!
+                .GetMethod("Resolve", BindingFlags.NonPublic | BindingFlags.Static)!;
+            byte[] png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+            File.WriteAllBytes(Path.Combine(dir, "a b.png"), png);
+            File.WriteAllBytes(Path.Combine(root.FullName, "outside.png"), png);
+            File.WriteAllText(Path.Combine(dir, "not.png"), "text");
+            Require(Load("a%20b.png") != null && Load("not.png") == null, "Check image content and allow relative paths");
+            Require(resolver.Invoke(null, ["a%20b.png", null]) == null, "No directory means no local images");
+            foreach (string path in new[] { "../outside.png", "..%2Foutside.png", "file:///outside.png", "//example.invalid/image.png", @"\\example.invalid\share\image.png" })
+                Require(Load(path) == null && resolver.Invoke(null, [path, dir]) == null, "Reject outside resource: " + path);
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static void CheckReload()
+    {
+        var view = new PEAnalyzerControl();
+        var tabs = (TabControl)view.FindName("AnalysisTabs");
+        string path = Path.GetTempFileName();
+        Task Read() => (Task)Call(view, "LoadDisplayAsync", path)!;
+        try
+        {
+            File.Copy(MainAssembly.Location, path, true);
+            Pump(Read());
+            Require(tabs.Visibility == System.Windows.Visibility.Visible, "Valid analysis published");
+            File.WriteAllText(path, "invalid replacement");
+            Pump(Read());
+            Require(tabs.Visibility == System.Windows.Visibility.Collapsed, "Reload failure must hide old analysis");
+            Require(((TextBlock)view.FindName("LoadStatus")).Text.Contains("失败"), "Reload failure must be visible");
+            File.Copy(MainAssembly.Location, path, true);
+            Pump(Read());
+            Require(tabs.Visibility == System.Windows.Visibility.Visible, "Corrected file can be reopened");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void CheckNumericSorting()
+    {
+        var pe = new PEAnalyzerControl();
+        Check(pe, "ImportFunctionsGrid", "Ordinal", i => New("PEAnalyzer.Models.ImportFunctionInfo"));
+        Check(pe, "ExportFunctionsGrid", "Ordinal", i => New("PEAnalyzer.Models.ExportFunctionInfo"));
+        Check(new ELFGotControl(), "ELFGotDataGrid", "NumericIndex", i => New("ELFAnalyzer.Models.ELFGotInfo", i.ToString(), "", "", "", "", ""));
+        Check(new ELFSymbolTableControl(), "ELFSymbolTableDataGrid", "NumericSize", Symbol);
+        Check(new ELFDynsymControl(), "ELFDynsymDataGrid", "NumericSize", Symbol);
+
+        static object Symbol(int i) => New("ELFAnalyzer.Models.ELFSymbolTableInfo", 1, "", i.ToString(), "", "", "", "", "");
+        static void Check(UserControl control, string name, string key, Func<int, object> create)
+        {
+            var grid = (DataGrid)control.FindName(name);
+            var sort = grid.Columns.Single(column => column.SortMemberPath == key).SortMemberPath;
+            int[] values = [10, 100, 2];
+            var rows = values.Select(create).ToArray();
+            var property = rows[0].GetType().GetProperty(key)!;
+            for (int i = 0; i < rows.Length; i++) property.SetValue(rows[i], Convert.ChangeType(values[i], property.PropertyType));
+            grid.ItemsSource = rows;
+            grid.Items.SortDescriptions.Add(new(sort, System.ComponentModel.ListSortDirection.Ascending));
+            Require(grid.Items.Cast<object>().Select(row => Convert.ToInt32(property.GetValue(row))).SequenceEqual([2, 10, 100]), "Numeric sort: " + name);
         }
     }
 

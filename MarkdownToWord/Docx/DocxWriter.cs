@@ -17,6 +17,20 @@ namespace PersonalTools.MarkdownToWord.Docx
             AtomicOutput.Write(outputPath, path => WritePackage(path, ast, settings, baseDir));
         }
 
+        internal static byte[] WriteWithFingerprint(MarkdownDocument ast, DocxStyleSettings settings, string outputPath, string? baseDir) =>
+            AtomicOutput.WriteResult(outputPath, new Export(ast, settings, baseDir).WriteVersion);
+
+        private sealed record Export(MarkdownDocument Ast, DocxStyleSettings Settings, string? BaseDirectory)
+        {
+            internal byte[] WriteVersion(string path)
+            {
+                CreatePackage(path);
+                return WordFieldFile.Fingerprint(path);
+            }
+
+            private void CreatePackage(string path) => WritePackage(path, Ast, Settings, BaseDirectory);
+        }
+
         private static void WritePackage(string path, MarkdownDocument ast, DocxStyleSettings settings, string? baseDir)
         {
             using (var doc = CreateDocument(path)) RenderPackage(doc, ast, settings, baseDir);

@@ -12,7 +12,10 @@ namespace PersonalTools.Utils.Crypto
             Run(publicKey, new Request(input, isString), Encrypt, "导入公钥或加密失败，请检查公钥格式与输入数据。");
 
         public static string Decrypt(string input, string privateKey, bool isString) =>
-            Run(privateKey, new Request(input, isString), Decrypt, "导入私钥或解密失败，请检查私钥格式与密文。");
+            ConvertUtils.OutputString(DecryptBytes(input, privateKey), !isString);
+
+        internal static byte[] DecryptBytes(string input, string privateKey) =>
+            Run(privateKey, new Request(input, false), Decrypt, "导入私钥或解密失败，请检查私钥格式与密文。");
 
         public static string Sign(string input, string privateKey, bool isString) =>
             Run(privateKey, new Request(input, isString), Sign, "导入私钥或签名失败，请检查私钥格式与输入数据。");
@@ -24,8 +27,8 @@ namespace PersonalTools.Utils.Crypto
 
         private static byte[] Encrypt(RSA rsa, byte[] input) => rsa.Encrypt(input, RSAEncryptionPadding.OaepSHA256);
 
-        private static string Decrypt(RSA rsa, Request input) =>
-            ConvertUtils.OutputString(Decrypt(rsa, ConvertUtils.HexStringToByteArray(input.Text)), !input.IsString);
+        private static byte[] Decrypt(RSA rsa, Request input) =>
+            Decrypt(rsa, ConvertUtils.HexStringToByteArray(input.Text));
 
         private static byte[] Decrypt(RSA rsa, byte[] input) => rsa.Decrypt(input, RSAEncryptionPadding.OaepSHA256);
 

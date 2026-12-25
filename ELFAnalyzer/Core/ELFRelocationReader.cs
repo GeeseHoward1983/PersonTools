@@ -5,11 +5,23 @@ namespace PersonalTools.ELFAnalyzer.Core
 {
     internal static class ELFRelocationReader
     {
-        private sealed record RelocationContext(ELFParser Parser, ELFSectionHeader Section, string Name,
+        private sealed record RelocationContext(ELFParser Parser, int Index, ELFSectionHeader Section, string Name,
             byte[] Data, List<ELFSymbol> Symbols, SectionType SymbolType)
         {
             internal ELFRelocationEntryData Read(int index) => ReadEntry(this, index);
         }
+
+        internal static IEnumerable<ELFRelocationSectionData> ReadAll(ELFParser parser) =>
+            Enumerable.Range(0, parser.SectionHeaders.Count).Select(new SectionReader(parser).Read).OfType<ELFRelocationSectionData>();
+
+        private sealed record SectionReader(ELFParser Parser)
+        {
+            internal ELFRelocationSectionData? Read(int index) => IsRelocationSection(Parser.SectionHeaders[index]) ? ReadAt(index) : null;
+            private ELFRelocationSectionData? ReadAt(int index) => Parser.SectionHeaders[index].sh_entsize == 0 ? null : Parser.GetRelocations(index);
+        }
+
+        internal static ELFRelocationSectionData ReadByIndex(ELFParser parser, int index) =>
+            ReadSectionData(CreateContext(parser, index, ELFSymbolNameResolver.GetSectionName(parser, index)));
 
         internal static ELFRelocationSectionData? ReadSection(ELFParser parser, string name)
         {
@@ -43,16 +55,22 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         private static RelocationContext CreateContext(ELFParser parser, int index, string name)
         {
-            return new RelocationContext(parser, parser.SectionHeaders[index], name, parser.GetSectionData(index),
+            return new RelocationContext(parser, index, parser.SectionHeaders[index], name, parser.GetSectionData(index),
                 ReadRelocationSymbols(parser, (int)parser.SectionHeaders[index].sh_link),
                 ResolveSymbolTableType(parser, (int)parser.SectionHeaders[index].sh_link));
         }
 
         private static ELFRelocationSectionData ReadSectionData(RelocationContext context)
         {
-            return new ELFRelocationSectionData(context.Name, context.Parser.Is64Bit, context.Parser.Header.e_machine,
-                context.SymbolType, context.Symbols, ReadEntries(context));
+            return CreateSection(context, ReadEntries(context));
         }
+
+        private static ELFRelocationSectionData CreateSection(RelocationContext context, List<ELFRelocationEntryData> entries) =>
+            DescribeSection(context, entries) with
+            { Index = context.Index, Target = context.Section.sh_info, SymbolTable = context.Section.sh_link };
+
+        private static ELFRelocationSectionData DescribeSection(RelocationContext context, List<ELFRelocationEntryData> entries) =>
+            new(context.Name, context.Parser.Is64Bit, context.Parser.Header.E_machine, context.SymbolType, context.Symbols, entries);
 
         private static List<ELFRelocationEntryData> ReadEntries(RelocationContext context)
         {
@@ -107,7 +125,7 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         private static (uint Symbol, uint Type) SplitRelocInfo64(ELFParser parser, ulong info)
         {
-            return parser.Header.e_machine is ((ushort)EMachine.EM_MIPS) or ((ushort)EMachine.EM_MIPS_RS3_LE)
+            return parser.Header.E_machine is ((ushort)EMachine.EM_MIPS) or ((ushort)EMachine.EM_MIPS_RS3_LE)
                 ? SplitMipsRelocInfo(parser.Header.IsLittleEndian(), info) : ((uint)(info >> 32), (uint)(info & 0xffffffff));
         }
 

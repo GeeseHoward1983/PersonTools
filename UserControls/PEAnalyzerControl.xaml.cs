@@ -14,10 +14,16 @@ namespace PersonalTools.UserControls;
 public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
 #pragma warning restore CA1515
 {
-    private readonly LatestOperation loads = new();
+    private readonly AnalysisView analysis;
     private DependencyNode? selectedDependency;
 
-    public PEAnalyzerControl() => InitializeComponent();
+    public PEAnalyzerControl()
+    {
+        InitializeComponent();
+        analysis = CreateView();
+    }
+
+    private AnalysisView CreateView() => new(AnalysisTabs, LoadStatus);
 
     public Action<IReadOnlyList<string>>? FilesDropped { get; set; }
 
@@ -26,8 +32,8 @@ public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
 
     void IFileAnalyzerView.InvalidatePendingLoad()
     {
-        loads.Invalidate();
-        ClearSelectedDependency();
+        analysis.Cancel();
+        ResetTree();
     }
 
     private void ClearSelectedDependency() => selectedDependency = null;
@@ -36,8 +42,21 @@ public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
 
     public async void LoadPEFile(string filePath) => await LoadDisplayAsync(filePath).ConfigureAwait(true);
 
-    private Task LoadDisplayAsync(string filePath) =>
-        loads.RunPathAsync(filePath, ReadDisplay, ShowFile, DependencyNode.IsParseError, "加载文件时出错");
+    private Task LoadDisplayAsync(string filePath)
+    {
+        ResetTree();
+        return BeginAnalysis(filePath);
+    }
+
+    private void ResetTree()
+    {
+        ClearSelectedDependency();
+        rootNode?.Cancel();
+    }
+
+    private DependencyNode? rootNode;
+    private Task BeginAnalysis(string filePath) =>
+        analysis.LoadAsync(LatestOperation.Bind(filePath, ReadDisplay), ShowFile, DependencyNode.IsParseError);
 
     private static PeDisplay ReadDisplay(string path) => new(path, PEParser.ParsePEFile(path));
 
@@ -64,9 +83,16 @@ public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
     private void ShowSections(PeDisplay file)
     {
         ShowHeader(file.Header);
+        ShowAdditionalInfo(file);
+    }
+
+    private void ShowAdditionalInfo(PeDisplay file)
+    {
+        SetMetadataStatus(file.Info);
         ShowAdditional(file.Additional);
     }
 
+    private void SetMetadataStatus(PEInfo? info) => MetadataStatus.Text = info?.MetadataStatus;
     private void ShowHeader(List<Section> sections) => DisplaySections(HeaderInfoPanel, sections, false);
     private void ShowAdditional(List<Section> sections) => DisplaySections(AdditionalInfoPanel, sections, true);
 
@@ -82,7 +108,7 @@ public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
 
     private void ShowDependencies(DependencyNode root)
     {
-        ClearSelectedDependency();
+        rootNode = root;
         BindDependencyRoot(root);
     }
 
@@ -129,8 +155,40 @@ public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
         ShowExports(info);
     }
 
-    private void ShowImports(PEInfo? info) => ImportFunctionsGrid.ItemsSource = info?.ImportFunctions;
-    private void ShowExports(PEInfo? info) => ExportFunctionsGrid.ItemsSource = info?.ExportFunctions;
+    private void ShowImports(PEInfo? info)
+    {
+        ShowImportsRows(info);
+        ShowImportsTitle(info);
+    }
+
+    private void ShowImportsRows(PEInfo? info) => ImportFunctionsGrid.ItemsSource = info?.ImportFunctions;
+    private void ShowImportsTitle(PEInfo? info) => ImportGroup.Header = ImportTitle(info);
+
+    private static string ImportTitle(PEInfo? info) => info is null ? "导入" : $"{info.Imports.Summary}  {info.DelayImports.Summary}";
+
+    private void ShowExports(PEInfo? info)
+    {
+        ShowNative(info);
+        ShowManaged(info);
+    }
+
+    private void ShowNative(PEInfo? info)
+    {
+        ShowNativeRows(info);
+        ShowNativeTitle(info);
+    }
+
+    private void ShowNativeRows(PEInfo? info) => ExportFunctionsGrid.ItemsSource = info?.ExportFunctions;
+    private void ShowNativeTitle(PEInfo? info) => ExportTab.Header = info?.Exports.Summary;
+
+    private void ShowManaged(PEInfo? info)
+    {
+        ShowManagedRows(info);
+        ShowManagedTitle(info);
+    }
+
+    private void ShowManagedRows(PEInfo? info) => ManagedTypesGrid.ItemsSource = info?.ManagedPublicTypes;
+    private void ShowManagedTitle(PEInfo? info) => ManagedTab.Header = info?.Managed.Summary;
 
     private static void DisplaySections(Panel target, List<Section> sections, bool showEmpty)
     {

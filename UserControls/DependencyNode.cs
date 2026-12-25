@@ -12,6 +12,7 @@ internal sealed class DependencyNode : INotifyPropertyChanged
 {
     private const int MaxDepth = 16;
     private readonly Location location;
+    private readonly LatestOperation loading = new();
     private Task? loadTask;
     private bool parseFailed;
 
@@ -48,12 +49,19 @@ internal sealed class DependencyNode : INotifyPropertyChanged
     public Task EnsureLoadedAsync() => location.CanLoad ? GetLoadTask() : Task.CompletedTask;
     private Task GetLoadTask() => loadTask ??= LoadCoreAsync();
 
-    private async Task LoadCoreAsync() => Publish(await Task.Run(Read).ConfigureAwait(true));
+    internal void Cancel()
+    {
+        loading.Invalidate();
+        foreach (var child in Children) child.Cancel();
+    }
+
+    private Task LoadCoreAsync() => loading.RunReportingAsync(Read, Publish, IsParseError, LoadFailed);
+    private void LoadFailed(Exception error) => Publish(new NodeData(ReportParseError(Name, error), []));
 
     private NodeData Read() => Read(Info ?? TryParsePE(FullPath!));
     private NodeData Read(PEInfo? info) => info is null ? new(null, []) : new(info, ReadChildren(info));
 
-    private Location[] ReadChildren(PEInfo info) => ReadChildren(info, new Branch(location, Bitness(info.OptionalHeader)));
+    private Location[] ReadChildren(PEInfo info) => ReadChildren(info, new Branch(location, Bitness(info.OptionalHeader), DependencyResolver.MachineOf(info)));
     private static Location[] ReadChildren(PEInfo info, Branch branch) => info.Dependencies.Select(branch.Resolve).ToArray();
 
     private static bool? Bitness(IMAGE_OPTIONAL_HEADER header) => PEParserUtils.Is64Bit(header) ? true : Check32Bit(header);
@@ -103,7 +111,7 @@ internal sealed class DependencyNode : INotifyPropertyChanged
     }
 
     internal static bool IsParseError(Exception ex) => UiOperation.IsFileError(ex) || IsInvalidPe(ex);
-    private static bool IsInvalidPe(Exception ex) => ex is ArgumentException or InvalidDataException or OverflowException;
+    private static bool IsInvalidPe(Exception ex) => ex is AnalysisLimitException or BadImageFormatException or ArgumentException or InvalidDataException or OverflowException;
 
     private static PEInfo? ReportParseError(string path, Exception ex)
     {
@@ -113,7 +121,7 @@ internal sealed class DependencyNode : INotifyPropertyChanged
 
     private enum NodeKind { Resolved, Missing, Cyclic, Placeholder }
 
-    private sealed record Location(string Name, string? Path, HashSet<string> Ancestors, int Depth, NodeKind Kind)
+    private sealed record Location(string Name, string? Path, HashSet<string> Ancestors, int Depth, NodeKind Kind, string? Architecture = null)
     {
         public bool CanLoad => Kind == NodeKind.Resolved && Depth < MaxDepth;
         public string? PlaceholderName => Kind == NodeKind.Resolved ? DepthMessage : null;
@@ -124,7 +132,7 @@ internal sealed class DependencyNode : INotifyPropertyChanged
         {
             NodeKind.Cyclic => $"{Name} (循环依赖)",
             NodeKind.Missing => $"{Name} (未找到)",
-            _ => Name,
+            _ => Architecture is null ? Name : $"{Name} ({Architecture})",
         };
 
         public HashSet<string> ExtendBranch() => AddPath(new HashSet<string>(Ancestors, StringComparer.OrdinalIgnoreCase));
@@ -137,14 +145,15 @@ internal sealed class DependencyNode : INotifyPropertyChanged
 
     private sealed record NodeData(PEInfo? Info, Location[] Children);
 
-    private sealed class Branch(Location parent, bool? is64Bit)
+    private sealed class Branch(Location parent, bool? is64Bit, ushort machine)
     {
         private readonly string? directory = Path.GetDirectoryName(parent.Path);
         private readonly HashSet<string> paths = parent.ExtendBranch();
 
         public Location Resolve(DependencyInfo dependency) => Resolve(dependency.Name);
         private Location Resolve(string name) => Child(name, DependencyResolver.Resolve(name, directory, is64Bit));
-        private Location Child(string name, string? path) => new(name, path, paths, parent.Depth + 1, GetKind(path));
+        private Location Child(string name, string? path) => new(name, path, paths, parent.Depth + 1, GetKind(path), Inspect(path));
+        private string? Inspect(string? path) => path is null ? null : DependencyResolver.Describe(path, machine);
         private NodeKind GetKind(string? path) => path is null ? NodeKind.Missing : ExistingKind(path);
         private NodeKind ExistingKind(string path) => paths.Contains(path) ? NodeKind.Cyclic : NodeKind.Resolved;
     }

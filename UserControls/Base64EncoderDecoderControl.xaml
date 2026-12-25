@@ -17,12 +17,18 @@
             <TextBox Name="Base64Input" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Margin="5"/>
         </GroupBox>
 
-        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,5">
-            <RadioButton Name="Base64StringInputRadio" Content="普通字符串" GroupName="Base64InputType" IsChecked="True" Margin="0,0,10,0" VerticalAlignment="Center"/>
-            <RadioButton Name="Base64HexInputRadio" Content="Hex字符串" GroupName="Base64InputType" Margin="0,0,10,0" VerticalAlignment="Center"/>
-            <Button Content="编码" Click="Base64Encode_Click" Padding="15,5" Margin="5"/>
-            <Button Content="解码" Click="Base64Decode_Click" Padding="15,5" Margin="5"/>
-            <Button Content="清空" Click="Base64Clear_Click" Padding="15,5" Margin="5"/>
+        <StackPanel Grid.Row="1">
+            <WrapPanel HorizontalAlignment="Center" Margin="0,5">
+                <RadioButton Name="Base64StringInputRadio" Content="普通字符串" GroupName="Base64InputType" IsChecked="True" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                <RadioButton Name="Base64HexInputRadio" Content="Hex字符串" GroupName="Base64InputType" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                <Button Content="编码" Click="Base64Encode_Click" Padding="15,5" Margin="5"/>
+                <Button Content="解码" Click="Base64Decode_Click" Padding="15,5" Margin="5"/>
+                <Button Content="清空" Click="Base64Clear_Click" Padding="15,5" Margin="5"/>
+                <Button Content="文件编码…" Click="EncodeFile_Click" Margin="5" Padding="8,4"/>
+                <Button Content="文件解码…" Click="DecodeFile_Click" Margin="5" Padding="8,4"/>
+                <Button Content="取消文件转换" Click="CancelFile_Click" Margin="5" Padding="8,4"/>
+            </WrapPanel>
+            <TextBlock Name="FileStatus" TextWrapping="Wrap" HorizontalAlignment="Center"/>
         </StackPanel>
 
         <GroupBox Grid.Row="2" Header="编码结果/待解码文本" Margin="0,5,0,0">

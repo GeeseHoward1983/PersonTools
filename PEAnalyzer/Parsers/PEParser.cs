@@ -16,7 +16,7 @@ namespace PersonalTools.PEAnalyzer.Parsers
             .. ImportAndExportParsers(), .. MetadataParsers(), PEResourceParserIcon.ParseIconInfo,
         ];
 
-        private static ContentParser[] ImportAndExportParsers() => [PEImportParser.ParseImportTable, PEExportParser.ParseExportTable];
+        private static ContentParser[] ImportAndExportParsers() => [PEImportParser.ParseImportTable, PEImportParser.ParseDelayImports, PEExportParser.ParseExportTable];
 
         private static ContentParser[] MetadataParsers()
             => [PEResourceParserVersion.ParseVersionInfo, PEResourceParserCertificate.ParseCertificateInfo, PEParserCLR.ParseCLRHeaderInfo];
@@ -24,8 +24,16 @@ namespace PersonalTools.PEAnalyzer.Parsers
         public static PEInfo ParsePEFile(string filePath)
         {
             using BinaryReader reader = OpenReader(filePath);
+            return ParseBounded(reader);
+        }
+
+        private static PEInfo ParseBounded(BinaryReader reader)
+        {
+            CheckLength(reader.BaseStream);
             return ParseImage(reader);
         }
+
+        private static void CheckLength(Stream stream) => Utils.AnalysisBudget.CheckFile(stream.Length);
 
         private static BinaryReader OpenReader(string filePath) => new(File.OpenRead(filePath));
 
@@ -58,11 +66,21 @@ namespace PersonalTools.PEAnalyzer.Parsers
                 catch (Exception ex)
 #pragma warning restore CA1031
                 {
-                    HandleDirectoryError(ex);
+                    Recover(ex);
                 }
             }
 
-            private void ReadDirectory(ContentParser parse) => parse(stream, reader, info);
+            private void Recover(Exception error)
+            {
+                HandleDirectoryError(error);
+                info.CurrentDirectory.Warn(error.Message);
+            }
+
+            private void ReadDirectory(ContentParser parse)
+            {
+                Utils.BackgroundWork.CheckCancellation();
+                parse(stream, reader, info);
+            }
         }
 
         // 识别可跳过的目录错误；其余异常按原始堆栈传播。

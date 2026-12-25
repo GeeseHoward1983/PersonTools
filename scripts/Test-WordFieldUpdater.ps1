@@ -16,9 +16,9 @@ $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $projectPath = Join-Path $repoRoot 'PersonalTools.csproj'
 if (!$SourcePath) { $SourcePath = Join-Path $repoRoot 'MarkdownToWord/WordFieldUpdater.cs' }
 $SourcePath = (Resolve-Path -LiteralPath $SourcePath).Path
-$testDir = Join-Path ([IO.Path]::GetTempPath()) ('PersonTools-WordFields-' + [Guid]::NewGuid().ToString('N'))
 $utf8 = [Text.UTF8Encoding]::new($false)
-New-Item -ItemType Directory -Path $testDir | Out-Null
+. (Join-Path $PSScriptRoot 'TestRunner.ps1')
+$testDir = New-TestRunner 'WordFieldUpdater'
 if (!$SkipBuild) {
     dotnet build $projectPath -c $Configuration -v:q
     if ($LASTEXITCODE -ne 0) { throw '主项目编译失败。' }
@@ -61,4 +61,4 @@ if (!$SkipRegression) { $runArgs += (Join-Path $PSScriptRoot 'WordFieldUpdater.R
 if ($WithWord) { $runArgs += (Join-Path $PSScriptRoot 'WordFieldUpdater.Office.cs.txt') }
 dotnet run --project (Join-Path $testDir 'Metrics.csproj') -c $Configuration -- @runArgs
 if ($LASTEXITCODE -ne 0) { throw "指标或回归检查失败；报告目录：$testDir" }
-Write-Host "报告：$reportPath"
+Complete-TestRunner $testDir

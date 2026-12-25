@@ -53,13 +53,18 @@ internal static class MarkdownPdfRegression
     {
         CreateSwatch(Path.Combine(directory, "swatch.png"));
         var control = new MarkdownToWordControl();
+        var browserExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var window = new Window { Content = control, Width = 680, Height = 560, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
         try
         {
             window.Show();
             await CheckWindow(directory, control, new WindowInteropHelper(window).Handle);
+            // Wait for the browser that owns this isolated test profile, not just the WPF window.
+            var view = (WebView2)control.FindName("Preview");
+            view.CoreWebView2!.Environment.BrowserProcessExited += (_, _) => browserExited.TrySetResult();
         }
         finally { window.Close(); }
+        await browserExited.Task.WaitAsync(TimeSpan.FromSeconds(15));
         Console.WriteLine("PASS: actual preview/PDF foreground and background colors, default code and table backgrounds, relative image, independent export snapshot, atomic failure.");
     }
 
@@ -110,7 +115,7 @@ internal static class MarkdownPdfRegression
     {
         for (int attempt = 0; attempt < 150; attempt++)
         {
-            if (view.CoreWebView2 is { } core && core.Source.StartsWith("file:", StringComparison.Ordinal)
+            if (view.CoreWebView2 is { } core && core.Source.EndsWith(".personaltools.invalid/index.html", StringComparison.Ordinal)
                 && JsonSerializer.Deserialize<string[]>(await core.ExecuteScriptAsync(ReadPreview)) is { } colors) return colors;
             await Task.Delay(100);
         }

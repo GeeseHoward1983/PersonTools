@@ -23,7 +23,10 @@ namespace PersonalTools.ELFAnalyzer.Presentation
             FormatSymbol(parser.Is64Bit, symbol, index, ELFSymbolDisplayNameResolver.Resolve(parser, symbol, type, index));
 
         private static ELFSymbolTableInfo FormatSymbol(bool wide, ELFSymbol symbol, int index, string name) =>
-            new(index, Address(wide, symbol), Size(symbol), Type(symbol), Binding(symbol), Visibility(symbol), GetSectionIndexName(symbol.StShndx), name);
+            new(index, Address(wide, symbol), Size(symbol), Type(symbol), Binding(symbol), Visibility(symbol), IndexName(symbol), name) { NumericSize = symbol.StSize };
+
+        private static string IndexName(ELFSymbol symbol) => symbol.IsExtended ? ExtendedName(symbol) : GetSectionIndexName(symbol.StShndx);
+        private static string ExtendedName(ELFSymbol symbol) => symbol.ExtendedIndex is uint value ? $"{value}" : "XINDEX (缺失或无效)";
 
         private static string Address(bool wide, ELFSymbol symbol) => ELFValueFormatting.Address(symbol.StValue, wide);
         private static string Size(ELFSymbol symbol) => ELFValueFormatting.Number(symbol.StSize);

@@ -72,7 +72,7 @@ namespace PersonalTools.MarkdownToWord.Docx
         private static Func<Inline, string?> TextAtDepth(int depth) => node => InlineText(node, depth);
         private static string? InlineText(Inline node, int depth) => node switch
         {
-            ContainerInline nested when depth < DocxBlockRenderer.MaxNestingDepth => ContainerText(nested, depth + 1),
+            ContainerInline nested => ContainerText(nested, DocxLimits.VerifyDepth(depth + 1, nested)),
             CodeInline code => code.Content,
             _ => DocxInlineRenderer.PlainText(node),
         };

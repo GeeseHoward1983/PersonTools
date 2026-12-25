@@ -34,18 +34,24 @@ namespace PersonalTools.ELFAnalyzer.Core
         public Dictionary<ushort, string> VersionDefinitions { get; set; } = [];
         public Dictionary<ushort, string> VersionDependencies { get; set; } = [];
         internal ELFSectionHeader SectionZero { get; private set; }
-        internal uint SectionNameIndex => Header.e_shstrndx == 0xffff ? SectionZero.sh_link : Header.e_shstrndx;
+        internal uint SectionNameIndex => Header.E_shstrndx == 0xffff ? SectionZero.sh_link : Header.E_shstrndx;
 
         private sealed record FileHeader(byte[] Data, ELFHeader Header);
         private readonly FileHeader _file;
 
         private readonly Dictionary<int, byte[]> _sectionDataCache = [];
         private readonly Dictionary<int, List<ELFSymbol>> _parsedSymbolCache = [];
+        private readonly Dictionary<int, ELFRelocationSectionData> relocationCache = [];
+
+        internal ELFRelocationSectionData GetRelocations(int index) => GetCached(relocationCache, index, RelocationFactory(index));
+        private Func<ELFRelocationSectionData> RelocationFactory(int index) => () => ReadRelocations(index);
+        private ELFRelocationSectionData ReadRelocations(int index) => ELFRelocationReader.ReadByIndex(this, index);
 
         internal List<ELFSymbol> GetOrParseSymbols(int index, Func<List<ELFSymbol>> factory) =>
             GetCached(_parsedSymbolCache, index, factory);
 
-        internal byte[] GetSectionData(int index) => GetCached(_sectionDataCache, index, () => ReadSectionData(index));
+        internal byte[] GetSectionData(int index) => GetCached(_sectionDataCache, index, SectionFactory(index));
+        private Func<byte[]> SectionFactory(int index) => () => ReadSectionData(index);
 
         private static T GetCached<T>(Dictionary<int, T> cache, int index, Func<T> factory) where T : class =>
             cache.TryGetValue(index, out T? value) ? value : Cache(cache, index, factory());
@@ -58,7 +64,13 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         private byte[] ReadSectionData(int index) => (uint)index < SectionHeaders.Count ? CopySectionData(SectionHeaders[index]) : [];
 
-        internal byte[] CopySectionData(in ELFSectionHeader section) => SectionBytes(section).ToArray();
+        internal byte[] CopySectionData(in ELFSectionHeader section) => Copy(SectionBytes(section));
+
+        private static byte[] Copy(ReadOnlySpan<byte> bytes)
+        {
+            Utils.AnalysisBudget.Charge(bytes.Length);
+            return bytes.ToArray();
+        }
 
         internal ReadOnlySpan<byte> SectionBytes(in ELFSectionHeader section) =>
             HasFileContent(section) ? ELFParserUtils.FileRange(FileData, section.sh_offset, section.sh_size) : [];
@@ -66,7 +78,30 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static bool HasFileContent(in ELFSectionHeader section) =>
             section.sh_type is not ((uint)SectionType.SHT_NOBITS or (uint)SectionType.SHT_NULL);
 
-        public ELFParser(string filePath) : this(File.ReadAllBytes(filePath)) { }
+        public ELFParser(string filePath) : this(ReadFile(filePath)) { }
+
+        private static byte[] ReadFile(string path)
+        {
+            using var input = File.OpenRead(path);
+            return ReadFile(input);
+        }
+
+        private static byte[] ReadFile(Stream input)
+        {
+            Utils.AnalysisBudget.CheckFile(input.Length);
+            return ReadExactly(input);
+        }
+
+        private static byte[] ReadExactly(Stream input) => ReadBytes(input, new byte[input.Length]);
+        private static ValueTask Fill(Stream input, byte[] bytes) => input.ReadExactlyAsync(bytes, Utils.BackgroundWork.CurrentToken);
+
+        private static void ReadFully(Stream input, byte[] bytes) => WaitForRead(Fill(input, bytes));
+        private static void WaitForRead(ValueTask completion) => completion.AsTask().GetAwaiter().GetResult();
+        private static byte[] ReadBytes(Stream input, byte[] bytes)
+        {
+            ReadFully(input, bytes);
+            return bytes;
+        }
 
         public ELFParser(byte[] fileData) : this(new FileHeader(fileData, ELFHeaderInfo.ReadELFHeader(fileData))) { }
 

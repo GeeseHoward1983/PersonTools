@@ -26,7 +26,7 @@ namespace PersonalTools.MarkdownToWord.Docx
 
         internal static void Render(MTable source, OpenXmlElement parent, DocxRenderContext ctx, int depth)
         {
-            if (depth <= DocxBlockRenderer.MaxNestingDepth) new DocxTableRenderer(source, ctx, depth).AppendTo(parent);
+            new DocxTableRenderer(source, ctx, DocxLimits.VerifyDepth(depth, source)).AppendTo(parent);
         }
 
         private void AppendTo(OpenXmlElement parent) => parent.Append(DocxCaptionBuilder.BuildTableCaption(ctx), BuildTable(), new Paragraph());
@@ -35,14 +35,20 @@ namespace PersonalTools.MarkdownToWord.Docx
         private GridColumn GridColumn(int _) => new() { Width = ColumnWidth };
         private string ColumnWidth => WordElements.Decimal(Math.Max(1, 9026 / columns.Length));
 
-        private static int ColumnCount(MTable table) => Math.Clamp(table.ColumnDefinitions.Count > 0 ? table.ColumnDefinitions.Count : WidestRow(table), 1, MaxTableCells);
-        private static int WidestRow(MTable table) => table.OfType<MTableRow>().Select(RowWidth).DefaultIfEmpty(1).Max();
-        private static int RowWidth(MTableRow row) => (int)Math.Min(MaxTableCells, row.OfType<MTableCell>().Sum(SpanWidth));
+        private static int ColumnCount(MTable table) => DocxLimits.VerifyTable(Math.Max(1, WidestRow(table)), MaxTableCells, table);
+        private static int WidestRow(MTable table) => Math.Max(table.ColumnDefinitions.Count, table.OfType<MTableRow>().Select(RowWidth).DefaultIfEmpty(1).Max());
+        private static int RowWidth(MTableRow row) => (int)Math.Min(int.MaxValue, row.OfType<MTableCell>().Sum(SpanWidth));
 
         private static long SpanWidth(MTableCell cell) => Math.Max(1, cell.ColumnSpan);
 
-        // Budget logical grid slots and stop at a row boundary: never emit a partial last row.
-        private IEnumerable<TableRow> Rows() => source.OfType<MTableRow>().Take(MaxTableCells / columns.Length).Select(BuildRow);
+        private IEnumerable<TableRow> Rows() => CheckedRows(source.OfType<MTableRow>()).Select(BuildRow);
+        private IEnumerable<MTableRow> CheckedRows(IEnumerable<MTableRow> rows)
+        {
+            VerifyRows(rows.Count());
+            return rows;
+        }
+
+        private void VerifyRows(int count) => DocxLimits.VerifyTable(count, MaxTableCells / columns.Length, source);
         private TableRow BuildRow(MTableRow row) => new RowCursor(this, row.IsHeader).Build(row);
 
         // Per-row column cursor; vertical merge state lives in the table and survives between rows.

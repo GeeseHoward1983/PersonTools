@@ -6,16 +6,35 @@ namespace PersonalTools.PEAnalyzer.Parsers
     internal static class PEExportParser
     {
         internal static void ParseExportTable(FileStream fs, BinaryReader reader, PEInfo info)
-            => info.ExportFunctions.AddRange(new ExportTableReader(new PEImageReader(reader, info)).ReadExports());
+            => new ExportTableReader(new PEImageReader(reader, info)).Parse(info);
 
         private sealed class ExportTableReader(PEImageReader image)
         {
-            internal IEnumerable<ExportFunctionInfo> ReadExports()
+            internal void Parse(PEInfo info)
+            {
+                image.Begin(info.Exports, PEConstants.DirectoryExport);
+                CollectPresent(info);
+            }
+
+            private void CollectPresent(PEInfo info)
+            {
+                if (info.Exports.State != DirectoryState.Absent) Collect(info);
+            }
+
+            private void Collect(PEInfo info)
+            {
+                ReadInto(info.ExportFunctions);
+                RecordCount(info);
+            }
+
+            private void RecordCount(PEInfo info) => image.Report.RecordCount(info.ExportFunctions.Count);
+            private void ReadInto(List<ExportFunctionInfo> exports) => exports.AddRange(ReadExports());
+            private IEnumerable<ExportFunctionInfo> ReadExports()
                 => ReadExports(image.Directory(PEConstants.DirectoryExport));
 
             private IEnumerable<ExportFunctionInfo> ReadExports(IMAGE_DATA_DIRECTORY directory)
                 => image.MapDirectory(directory).GetOffset(PEConstants.ExportDirectorySize) is >= 0 and var offset
-                    ? ReadExports(image.ReadStruct<IMAGE_EXPORT_DIRECTORY>(offset), directory) : [];
+                    ? ReadExports(image.ReadStruct<IMAGE_EXPORT_DIRECTORY>(offset), directory) : image.Report.Skip("导出目录头缺失", Array.Empty<ExportFunctionInfo>());
 
             private IEnumerable<ExportFunctionInfo> ReadExports(IMAGE_EXPORT_DIRECTORY table, IMAGE_DATA_DIRECTORY directory)
                 => NonEmptyAddresses(table).SelectMany(WithNames(ReadNames(table), table.Base, directory));
@@ -56,10 +75,13 @@ namespace PersonalTools.PEAnalyzer.Parsers
                 => ReadTable<ushort>(table.AddressOfNameOrdinals, table.NumberOfNames);
 
             private T[] ReadTable<T>(uint rva, uint count) where T : unmanaged
-                => image.ReadTable<T>(image.Map(rva), (int)Math.Min(count, PEConstants.MaxExportEntries));
+                => CheckLength(image.ReadTable<T>(image.Map(rva), (int)Math.Min(count, PEConstants.MaxExportEntries)), count);
+
+            private T[] CheckLength<T>(T[] rows, uint declared) => rows.Length == declared ? rows
+                : image.Report.Skip($"导出表截断或超限：{rows.Length}/{declared}", rows);
 
             private IEnumerable<ExportFunctionInfo> BuildExports(uint rva, long ordinal, IEnumerable<string> names, IMAGE_DATA_DIRECTORY directory)
-                => ordinal > int.MaxValue ? [] : FormatExports(rva, (int)ordinal, names, ReadForwarder(rva, directory));
+                => ordinal > int.MaxValue ? image.Report.Skip("导出序号越界", Array.Empty<ExportFunctionInfo>()) : FormatExports(rva, (int)ordinal, names, ReadForwarder(rva, directory));
 
             private static IEnumerable<ExportFunctionInfo> FormatExports(uint rva, int ordinal, IEnumerable<string> names, string forwarder)
                 => NamesOrOrdinal(names, ordinal).Select(ExportFactory(ordinal, rva, forwarder));

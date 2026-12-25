@@ -17,14 +17,17 @@
         </Grid.RowDefinitions>
 
         <!-- 工具条 -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
+        <WrapPanel Grid.Row="0" Margin="0,0,0,6">
             <Button Content="打开 md" Click="OpenFile_Click" Padding="12,4" Margin="0,0,6,0"/>
             <Button Content="保存 md" Click="SaveMd_Click" Padding="12,4" Margin="0,0,6,0"/>
+            <Button Content="另存为 UTF-8" ToolTip="另存为无 BOM 的 UTF-8；普通保存保留打开时的编码" Click="SaveAsMd_Click" Padding="12,4" Margin="0,0,6,0"/>
+            <CheckBox x:Name="LegacyEncoding" Content="按 GB18030 打开无 BOM 文件" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <Button Content="导出 Word" Click="Export_Click" Padding="12,4" Margin="0,0,6,0"/>
             <Button Content="导出 PDF" Click="ExportPdf_Click" Padding="12,4" Margin="0,0,6,0"/>
             <Button Content="重置 Word 样式" Click="ResetStyles_Click" Padding="12,4" Margin="0,0,16,0"/>
             <CheckBox x:Name="GenerateTocCheckBox" Content="生成 Word 目录" VerticalAlignment="Center" Click="GenerateToc_Click"/>
-        </StackPanel>
+            <CheckBox x:Name="UpdateFields" Content="调用 Word 刷新域" Margin="8,0,0,0" VerticalAlignment="Center"/>
+        </WrapPanel>
 
         <!-- 导出样式设置 -->
         <Expander Grid.Row="1" Header="Word 导出样式设置" Margin="0,0,0,6">
@@ -51,7 +54,8 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <GroupBox Grid.Column="0" Header="Markdown 源（可编辑）">
+            <GroupBox Grid.Column="0">
+                <GroupBox.Header><TextBlock x:Name="DocumentStatus" TextTrimming="CharacterEllipsis"/></GroupBox.Header>
                 <TextBox x:Name="Editor" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                          FontFamily="Consolas" FontSize="13" TextChanged="Editor_TextChanged"/>
@@ -59,7 +63,7 @@
 
             <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
 
-            <GroupBox Grid.Column="2" Header="预览">
+            <GroupBox Grid.Column="2" x:Name="PreviewGroup" Header="预览（外部图片已禁用）">
                 <wv2:WebView2 x:Name="Preview"/>
             </GroupBox>
         </Grid>

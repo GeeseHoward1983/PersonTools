@@ -73,13 +73,20 @@ namespace PersonalTools.Utils
         /// <summary>按输入模式取字节：isHex=true 按十六进制解析，否则按 UTF-8。</summary>
         public static byte[] InputBytes(string text, bool isHex)
         {
-            return isHex ? HexStringToByteArray(text) : Encoding.UTF8.GetBytes(text);
+            return isHex ? ReadHexInput(text) : Encoding.UTF8.GetBytes(text);
         }
+
+        private static byte[] ReadHexInput(string input) => input.Length == 0 ? [] : HexStringToByteArray(input);
+
+        private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+        public static bool RequiresHex(byte[] bytes) => bytes.Any(IsInvisibleControl) || !System.Text.Unicode.Utf8.IsValid(bytes);
+        private static bool IsInvisibleControl(byte value) => value is (< 32 and not (9 or 10 or 13)) or 127;
 
         /// <summary>按输出模式取字符串：isHex=true 转十六进制，否则按 UTF-8 解码。</summary>
         public static string OutputString(byte[] bytes, bool isHex)
         {
-            return isHex ? ToHexString(bytes) : Encoding.UTF8.GetString(bytes);
+            return isHex ? ToHexString(bytes) : StrictUtf8.GetString(bytes);
         }
     }
 }

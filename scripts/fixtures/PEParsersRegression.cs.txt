@@ -99,6 +99,7 @@ internal static partial class Program
         WithFile(image, path =>
         {
             var imports = ((IEnumerable)Get(Parse(path), "ImportFunctions")).Cast<object>().ToArray();
+            Equal("Partial", Get(Get(Parse(path), "Imports"), "State").ToString(), "unterminated thunk status");
             Equal(1, imports.Length, "thunk table ends at its section boundary");
             Equal("#1", (string)Get(imports[0], "FunctionName"), "last in-section thunk");
         });
@@ -176,6 +177,12 @@ internal static partial class Program
             Equal(candidate, (string?)resolve.Invoke(null, ["local.dll", temp, true]), "same-directory dependency candidate");
             Equal<string?>(null, (string?)resolve.Invoke(null, [@".\local.dll", temp, true]), "non-bare dependency rejected");
             Equal<string?>(null, (string?)resolve.Invoke(null, [candidate, temp, true]), "absolute dependency rejected");
+            var describe = resolve.DeclaringType!.GetMethod("Describe", BindingFlags.NonPublic | BindingFlags.Static)!;
+            string State(ushort target) => (string)describe.Invoke(null, [candidate, target])!;
+            Equal(true, State(0x14c).Contains("未知"), "invalid candidate");
+            File.WriteAllBytes(candidate, MinimalPE(true));
+            Equal(true, State(0x14c).Contains("不匹配"), "same-directory AMD64 mismatch");
+            Equal(true, State(0x8664).Contains("架构匹配"), "same-machine candidate");
         }
         finally { File.Delete(candidate); Directory.Delete(temp); }
     }
@@ -205,7 +212,11 @@ internal static partial class Program
         var cor = pe.PEHeaders.CorHeader!;
         Equal((uint)cor.Flags, (uint)Get(clr, "Flags"), "COR flags");
         Equal((uint)cor.EntryPointTokenOrRelativeVirtualAddress, (uint)Get(clr, "EntryPointTokenOrRva"), "COR entry point");
-        var types = ((IEnumerable)Get(info, "ExportFunctions")).Cast<object>().Select(entry => (string)Get(entry, "Name"));
+        Equal(0, ((IEnumerable)Get(info, "ExportFunctions")).Cast<object>().Count(), "CLR types are not native exports");
+        var managed = ((IEnumerable)Get(info, "ManagedPublicTypes")).Cast<object>().ToArray();
+        foreach (var type in managed)
+            Equal(self.GetType((string)Get(type, "Name"))!.MetadataToken, (int)Get(type, "MetadataToken"), "CLR token");
+        var types = managed.Select(entry => (string)Get(entry, "Name"));
         Equal(string.Join(";", self.GetExportedTypes().Select(t => t.FullName).Order(StringComparer.Ordinal)),
             string.Join(";", types.Order(StringComparer.Ordinal)), "all public CLR type definitions");
     }
@@ -222,7 +233,7 @@ internal static partial class Program
         {
             object info = Parse(fixture);
             Equal(true, Get(info, "CLRInfo") is not null, "valid COR header remains visible");
-            Equal(0, ((IEnumerable)Get(info, "ExportFunctions")).Cast<object>().Count(), "truncated metadata must not yield types");
+            Equal(0, ((IEnumerable)Get(info, "ManagedPublicTypes")).Cast<object>().Count(), "truncated metadata must not yield types");
         });
     }
 

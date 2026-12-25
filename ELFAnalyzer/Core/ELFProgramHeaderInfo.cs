@@ -28,9 +28,9 @@ namespace PersonalTools.ELFAnalyzer.Core
         }
 
         private static ELFTableLayout Layout(ELFParser parser) =>
-            ELFTableLayout.Create(parser.FileData, parser.Header.e_phoff, parser.Header.e_phentsize, ProgramCount(parser), RecordSize(parser));
+            ELFTableLayout.Create(parser.FileData, parser.Header.E_phoff, parser.Header.E_phentsize, ProgramCount(parser), RecordSize(parser));
 
-        private static uint ProgramCount(ELFParser parser) => parser.Header.e_phnum == 0xffff ? parser.SectionZero.sh_info : parser.Header.e_phnum;
+        private static uint ProgramCount(ELFParser parser) => parser.Header.E_phnum == 0xffff ? parser.SectionZero.sh_info : parser.Header.E_phnum;
         private static int RecordSize(ELFParser parser) => parser.Is64Bit ? ELFConstants.ProgramHeaderSize64 : ELFConstants.ProgramHeaderSize32;
 
         private static ELFProgramHeader ReadEntry(ELFParser parser, ELFTableLayout table, int index) =>

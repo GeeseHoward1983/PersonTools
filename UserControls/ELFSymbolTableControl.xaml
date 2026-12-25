@@ -11,7 +11,7 @@
             <DataGrid.Columns>
                 <DataGridTextColumn Header="序号" Binding="{Binding Number}" Width="60"/>
                 <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="*"/>
-                <DataGridTextColumn Header="大小" Binding="{Binding Size}" Width="80"/>
+                <DataGridTextColumn Header="大小" Binding="{Binding Size}" SortMemberPath="NumericSize" Width="80"/>
                 <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="*"/>
                 <DataGridTextColumn Header="绑定" Binding="{Binding Bind}" Width="*"/>
                 <DataGridTextColumn Header="可见性" Binding="{Binding Vis}" Width="*"/>

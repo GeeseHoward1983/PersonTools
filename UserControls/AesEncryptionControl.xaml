@@ -37,7 +37,7 @@
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,5">
                 <TextBlock Text="模式:" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                <ComboBox Name="AesModeComboBox" Width="80" Margin="0,0,20,0" VerticalAlignment="Center" DisplayMemberPath="Name"/>
+                <ComboBox Name="AesModeComboBox" Width="190" ToolTip="GCM：01 + 随机 12 字节 nonce + 密文 + 16 字节认证标签；兼容模式无法验证完整性" Margin="0,0,20,0" VerticalAlignment="Center" DisplayMemberPath="Name"/>
 
                 <TextBlock Text="填充:" VerticalAlignment="Center" Margin="0,0,5,0"/>
                 <ComboBox Name="AesPaddingComboBox" Width="130" Margin="0,0,20,0" VerticalAlignment="Center" DisplayMemberPath="Name"/>

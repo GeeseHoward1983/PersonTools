@@ -9,7 +9,7 @@ internal static class PEResourceParserVersion
 {
     private const uint VersionType = 16;
     internal static void ParseVersionInfo(FileStream fs, BinaryReader reader, PEInfo peInfo)
-        => ApplyVersion(new ResourceDirectoryReader(new PEImageReader(reader, peInfo)), peInfo);
+        => ApplyVersion(new ResourceDirectoryReader(new PEImageReader(reader, peInfo), peInfo.Versions), peInfo);
 
     private static void ApplyVersion(ResourceDirectoryReader resources, PEInfo info)
         => StoreVersion(info, ResolveVersion(resources));
@@ -50,7 +50,19 @@ internal static class PEResourceParserVersion
         => resources.FindLeaves(static type => type == VersionType);
 
     private static Func<ResourceLeaf, PEAdditionalInfo?> VersionReader(ResourceDirectoryReader resources)
-        => leaf => ReadVersion(resources.ReadData(leaf, ushort.MaxValue));
+        => leaf => ReadCandidate(resources, leaf);
+
+    private static PEAdditionalInfo? ReadCandidate(ResourceDirectoryReader resources, ResourceLeaf leaf)
+        => ReportVersion(resources.Report, ReadVersion(resources.ReadData(leaf, ushort.MaxValue)));
+
+    private static PEAdditionalInfo? ReportVersion(DirectoryReport report, PEAdditionalInfo? value)
+        => value is null ? report.Skip<PEAdditionalInfo?>("版本资源无效", null) : CountVersion(report, value);
+
+    private static PEAdditionalInfo CountVersion(DirectoryReport report, PEAdditionalInfo version)
+    {
+        report.Count++;
+        return version;
+    }
 
     private static PEAdditionalInfo? PreferVersion(IEnumerable<PEAdditionalInfo> candidates)
     {

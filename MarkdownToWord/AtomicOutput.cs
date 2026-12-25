@@ -8,6 +8,11 @@ internal static class AtomicOutput
 {
     internal static void Write(string path, Action<string> write) => WriteFullPath(Path.GetFullPath(path), write);
 
+    internal static T WriteResult<T>(string path, Func<string, T> write)
+    {
+        using (TempFile temp = new(Path.GetFullPath(path))) return temp.PublishResult(write);
+    }
+
     internal static Task WriteAsync(string path, Func<string, Task> write) => WriteAsync(new TempFile(Path.GetFullPath(path)), write);
 
     private static async Task WriteAsync(TempFile temp, Func<string, Task> write)
@@ -33,6 +38,12 @@ internal static class AtomicOutput
         {
             write(Path);
             Publish();
+        }
+        internal T PublishResult<T>(Func<string, T> write) => Complete(write(Path));
+        private T Complete<T>(T result)
+        {
+            Publish();
+            return result;
         }
         internal async Task PublishAsync(Func<string, Task> write)
         {

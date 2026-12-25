@@ -1,4 +1,6 @@
-using System.Text;
+using Microsoft.Win32;
+using System.IO;
+using PersonalTools.MarkdownToWord;
 using System.Windows;
 using System.Windows.Controls;
 using PersonalTools.Utils;
@@ -12,50 +14,134 @@ namespace PersonalTools.UserControls
     public partial class Base64EncoderDecoderControl : UserControl
     {
         #pragma warning restore CA1515
-        private static readonly UTF8Encoding StrictUtf8 = new(false, true);
         private readonly LatestOperation drops = new();
 
-        public Base64EncoderDecoderControl() => InitializeComponent();
+        public Base64EncoderDecoderControl()
+        {
+            InitializeComponent();
+            UiOperation.WatchInputs(this, InputChanged);
+        }
+
+        private void InputChanged(object sender, RoutedEventArgs e) => drops.Invalidate();
 
         private void Grid_PreviewDragOver(object sender, DragEventArgs e) => UiOperation.PreviewFileDrag(sender, e);
 
-        private void Base64Encode_Click(object sender, RoutedEventArgs e) =>
-            UiOperation.WithText(Base64Input, "请输入要编码的文本", Encode);
+        private void Base64Encode_Click(object sender, RoutedEventArgs e) => Encode(Base64Input.Text, Base64HexInputRadio.IsChecked == true);
 
-        private void Encode(string input) => UiOperation.RunInput(() => EncodeInput(input), "Base64编码时发生错误");
+        private async void Encode(string input, bool hex) => await EncodeAsync(input, hex).ConfigureAwait(true);
+        private Task EncodeAsync(string input, bool hex) => drops.RunAsync(Encoder(input, hex), ShowEncodedFile, UiOperation.IsInputError, "Base64 编码失败");
+        private static Func<string> Encoder(string input, bool hex) => () => EncodeText(input, hex);
 
-        private void EncodeInput(string input) => Base64Result.Text = Convert.ToBase64String(ReadInput(input));
+        private static string EncodeText(string input, bool hex) => Convert.ToBase64String(ConvertUtils.InputBytes(input, hex));
 
-        private byte[] ReadInput(string input) => ConvertUtils.InputBytes(input, Base64HexInputRadio.IsChecked == true);
+        private void Base64Decode_Click(object sender, RoutedEventArgs e) => Decode(Base64Result.Text);
 
-        private void Base64Decode_Click(object sender, RoutedEventArgs e) =>
-            UiOperation.WithText(Base64Result, "请输入要解码的文本", Decode);
+        private async void Decode(string input) => await DecodeAsync(input).ConfigureAwait(true);
+        private Task DecodeAsync(string input) => drops.RunAsync(Decoder(input), ShowDecoded, UiOperation.IsInputError, "Base64 解码失败");
+        private static Func<(string, bool)> Decoder(string input) => () => DecodeText(input);
 
-        private void Decode(string input) => UiOperation.RunInput(() => ShowDecoded(Convert.FromBase64String(input)), "Base64解码时发生错误");
+        private static (string Text, bool Hex) DecodeText(string input) => DecodeBytes(Convert.FromBase64String(input));
+        private static (string, bool) DecodeBytes(byte[] bytes) => FormatBytes(bytes, RequiresHex(bytes));
+        private static (string, bool) FormatBytes(byte[] bytes, bool hex) => (ConvertUtils.OutputString(bytes, hex), hex);
 
-        private void ShowDecoded(byte[] bytes) => ShowDecoded(bytes, RequiresHex(bytes));
-
-        private void ShowDecoded(byte[] bytes, bool hex)
+        private void ShowDecoded((string Text, bool Hex) result)
         {
-            ShowInput(ConvertUtils.OutputString(bytes, hex));
-            SelectInputMode(hex);
+            ShowInput(result.Text);
+            SelectInputMode(result.Hex);
         }
 
         private void ShowInput(string text) => Base64Input.Text = text;
 
         private void SelectInputMode(bool hex) => (hex ? Base64HexInputRadio : Base64StringInputRadio).IsChecked = true;
 
-        internal static bool RequiresHex(byte[] bytes) => bytes.Any(IsInvisibleControl) || !IsValidUtf8(bytes);
+        internal static bool RequiresHex(byte[] bytes) => ConvertUtils.RequiresHex(bytes);
 
-        private static bool IsInvisibleControl(byte value) => value is (< 32 and not (9 or 10 or 13)) or 127;
+        private readonly LatestOperation files = new();
 
-        private static bool IsValidUtf8(byte[] bytes) => OperationGuard.Run(() => ValidateUtf8(bytes), InvalidUtf8);
-        private static bool InvalidUtf8(Exception error) => error is DecoderFallbackException ? false : OperationGuard.Rethrow<bool>(error);
+        private void EncodeFile_Click(object sender, RoutedEventArgs e) => SelectSource(true);
+        private void DecodeFile_Click(object sender, RoutedEventArgs e) => SelectSource(false);
+        private void SelectSource(bool encode) => UiOperation.PickFile(new OpenFileDialog(), path => SelectOutput(path, encode));
+        private void SelectOutput(string path, bool encode) => UiOperation.PickFile(new SaveFileDialog(), target => ConvertFile(path, target, encode));
 
-        private static bool ValidateUtf8(byte[] bytes)
+        private async void ConvertFile(string source, string target, bool encode)
         {
-            _ = StrictUtf8.GetCharCount(bytes);
-            return true;
+            await RunFile(new FileJob(source, target, encode)).ConfigureAwait(true);
+        }
+
+        private Task RunFile(FileJob job)
+        {
+            BeginProgress(job);
+            return StartFile(job);
+        }
+
+        private FileJob? activeFile;
+        private void BeginProgress(FileJob job)
+        {
+            activeFile = job;
+            InitProgress(job);
+        }
+
+        private void InitProgress(FileJob job)
+        {
+            SetStatus("转换中… 0%");
+            job.Progress = CreateProgress(job);
+        }
+
+        private Progress<int> CreateProgress(FileJob job) => new(percent => ShowProgress(job, percent));
+        private void ShowProgress(FileJob job, int percent)
+        {
+            if (ReferenceEquals(activeFile, job)) SetStatus($"转换中… {percent}%");
+        }
+
+        private Task StartFile(FileJob job) => files.RunReportingAsync(job.Run, ShowStatus, IsFileError, ShowError);
+        private static bool IsFileError(Exception ex) => UiOperation.IsFileError(ex) || UiOperation.IsInputError(ex);
+        private void ShowError(Exception error) => ShowStatus($"失败：{error.Message}");
+        private void ShowStatus(string text)
+        {
+            activeFile = null;
+            SetStatus(text);
+        }
+
+        private void SetStatus(string text) => FileStatus.Text = text;
+        private void CancelFile_Click(object sender, RoutedEventArgs e)
+        {
+            if (activeFile != null) CancelFile();
+        }
+
+        private void CancelFile()
+        {
+            files.Invalidate();
+            ShowStatus("已请求取消");
+        }
+
+        private sealed record FileJob(string Source, string Target, bool Encode)
+        {
+            public IProgress<int>? Progress { get; set; }
+            public string Run()
+            {
+                ValidatePaths();
+                Publish();
+                return "文件转换完成";
+            }
+
+            private void Publish() => AtomicOutput.Write(Target, Write);
+
+            private void ValidatePaths()
+            {
+                if (string.Equals(Source, Target, StringComparison.OrdinalIgnoreCase)) throw new IOException("请选择不同的输出文件。");
+            }
+
+            private void Write(string temp)
+            {
+                using (FileStream input = File.OpenRead(Source)) TransferToFile(input, temp);
+            }
+
+            private void TransferToFile(Stream input, string temp)
+            {
+                using (FileStream output = File.OpenWrite(temp)) Transfer(input, output);
+            }
+
+            private void Transfer(Stream input, Stream output) => new Base64FileTransfer(input, output, Progress).Run(Encode);
         }
 
         private void Base64Clear_Click(object sender, RoutedEventArgs e)

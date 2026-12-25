@@ -363,7 +363,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "UND",
-      "Name": ""
+      "Name": "",
+      "NumericSize": 0
     },
     {
       "Number": 1,
@@ -373,7 +374,8 @@
       "Bind": "GLOBAL",
       "Vis": "INTERNAL",
       "Ndx": "2",
-      "Name": "dyn_symbol@@API_1"
+      "Name": "dyn_symbol@@API_1",
+      "NumericSize": 1
     },
     {
       "Number": 2,
@@ -383,7 +385,8 @@
       "Bind": "LOCAL",
       "Vis": "HIDDEN",
       "Ndx": "2",
-      "Name": ".text"
+      "Name": ".text",
+      "NumericSize": 2
     },
     {
       "Number": 3,
@@ -393,7 +396,8 @@
       "Bind": "GLOBAL",
       "Vis": "PROTECTED",
       "Ndx": "UND",
-      "Name": "dyn_symbol@API_1"
+      "Name": "dyn_symbol@API_1",
+      "NumericSize": 3
     },
     {
       "Number": 4,
@@ -403,7 +407,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "dyn_symbol@@API_2"
+      "Name": "dyn_symbol@@API_2",
+      "NumericSize": 4
     },
     {
       "Number": 5,
@@ -413,7 +418,8 @@
       "Bind": "HIPROC",
       "Vis": "INTERNAL",
       "Ndx": "COM",
-      "Name": "dyn_symbol"
+      "Name": "dyn_symbol",
+      "NumericSize": 5
     }
   ],
   "elf32-be-machine3/symbols-static": [
@@ -425,7 +431,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "UND",
-      "Name": ""
+      "Name": "",
+      "NumericSize": 0
     },
     {
       "Number": 1,
@@ -435,7 +442,8 @@
       "Bind": "GLOBAL",
       "Vis": "INTERNAL",
       "Ndx": "2",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 1
     },
     {
       "Number": 2,
@@ -445,7 +453,8 @@
       "Bind": "LOCAL",
       "Vis": "HIDDEN",
       "Ndx": "2",
-      "Name": ".text"
+      "Name": ".text",
+      "NumericSize": 2
     },
     {
       "Number": 3,
@@ -455,7 +464,8 @@
       "Bind": "GLOBAL",
       "Vis": "PROTECTED",
       "Ndx": "UND",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 3
     },
     {
       "Number": 4,
@@ -465,7 +475,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 4
     },
     {
       "Number": 5,
@@ -475,7 +486,8 @@
       "Bind": "HIPROC",
       "Vis": "INTERNAL",
       "Ndx": "COM",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 5
     }
   ],
   "elf32-be-machine3/mapping": " Section to Segment mapping:\r\n  \u6BB5\u8282...\r\n   00     .text .bss\r\n   01     \r\n   02     .overflow\r\n   03     \r\n   04     \r\n   05     .bss\r\n",
@@ -490,7 +502,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002104",
@@ -499,7 +514,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-2147483648",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002108",
@@ -508,7 +526,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf32-be-machine3/relocation.rel.plt": [
@@ -519,7 +540,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002104",
@@ -528,7 +552,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002108",
@@ -537,7 +564,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf32-be-machine3/relocation.rela.dyn": [
@@ -548,7 +578,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "static_symbol",
       "Addend": "-8",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     },
     {
       "Offset": "00002004",
@@ -557,7 +590,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "static_symbol",
       "Addend": "-2147483648",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     },
     {
       "Offset": "00002008",
@@ -566,7 +602,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     }
   ],
   "elf32-be-machine3/relocation.rel.dyn": [
@@ -577,7 +616,10 @@
       "SymbolValue": "        00001010",
       "Symbol": ".text",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002004",
@@ -586,7 +628,10 @@
       "SymbolValue": "        00001010",
       "Symbol": ".text",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002008",
@@ -595,7 +640,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf32-be-machine3/relocation.missing": [],
@@ -606,7 +654,8 @@
       "Value": "0x00003000",
       "Type": "R_386_GLOB_DAT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -614,7 +663,8 @@
       "Value": "0x00003008",
       "Type": "R_386_JMP_SLOT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -622,7 +672,8 @@
       "Value": "0x00003010",
       "Type": "R_386_RELATIVE",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -630,7 +681,8 @@
       "Value": "0x00003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -638,7 +690,8 @@
       "Value": "0xffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf32-be-machine3/got.got.plt": [
@@ -648,7 +701,8 @@
       "Value": "0x00003000",
       "Type": "R_386_GLOB_DAT",
       "Symbol": "dyn_symbol@@API_1",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -656,7 +710,8 @@
       "Value": "0x00003008",
       "Type": "R_386_JMP_SLOT",
       "Symbol": "dyn_symbol@@API_1",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -664,7 +719,8 @@
       "Value": "0x00003010",
       "Type": "R_386_RELATIVE",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -672,7 +728,8 @@
       "Value": "0x00003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -680,7 +737,8 @@
       "Value": "0xffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 4
     }
   ],
   "elf32-be-machine3/got.missing": [],
@@ -1170,7 +1228,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     },
     {
       "Offset": "00002104",
@@ -1179,7 +1240,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "-2147483648",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     },
     {
       "Offset": "00002108",
@@ -1188,7 +1252,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     }
   ],
   "elf32-be-machine3/relocation-name-type-disagree": [
@@ -1199,7 +1266,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002104",
@@ -1208,7 +1278,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002108",
@@ -1217,7 +1290,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf32-be-machine3/relocation-same-name-nonrel-first": [
@@ -1228,7 +1304,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002104",
@@ -1237,7 +1316,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-2147483648",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002108",
@@ -1246,7 +1328,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf32-be-machine3/got-ignore-entsize": [
@@ -1256,7 +1341,8 @@
       "Value": "0x00003000",
       "Type": "R_386_GLOB_DAT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -1264,7 +1350,8 @@
       "Value": "0x00003008",
       "Type": "R_386_JMP_SLOT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -1272,7 +1359,8 @@
       "Value": "0x00003010",
       "Type": "R_386_RELATIVE",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -1280,7 +1368,8 @@
       "Value": "0x00003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -1288,7 +1377,8 @@
       "Value": "0xffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf32-be-machine3/got-truncated-slot": [],
@@ -1301,7 +1391,8 @@
       "Value": "0x00003000",
       "Type": "R_386_GLOB_DAT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     "Last": {
       "Number": "823",
@@ -1309,9 +1400,10 @@
       "Value": "0x0078797a",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 823
     },
-    "Hash": "1E13DE9D9DA0A97483E04D4051649CA42239E47FDC16B78C85C994A87A24A5CC"
+    "Hash": "20573F069C3F7EE93591A89EF3C410BCB2F355E5C144897CD4176406A0964C8C"
   },
   "elf32-be-machine3/got-address-wrap": [
     {
@@ -1320,7 +1412,8 @@
       "Value": "0x00003000",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -1328,7 +1421,8 @@
       "Value": "0x00003008",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -1336,7 +1430,8 @@
       "Value": "0x00003010",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -1344,7 +1439,8 @@
       "Value": "0x00003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -1352,7 +1448,8 @@
       "Value": "0xffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf32-le-machine3/programs": [
@@ -1719,7 +1816,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "UND",
-      "Name": ""
+      "Name": "",
+      "NumericSize": 0
     },
     {
       "Number": 1,
@@ -1729,7 +1827,8 @@
       "Bind": "GLOBAL",
       "Vis": "INTERNAL",
       "Ndx": "2",
-      "Name": "dyn_symbol@@API_1"
+      "Name": "dyn_symbol@@API_1",
+      "NumericSize": 1
     },
     {
       "Number": 2,
@@ -1739,7 +1838,8 @@
       "Bind": "LOCAL",
       "Vis": "HIDDEN",
       "Ndx": "2",
-      "Name": ".text"
+      "Name": ".text",
+      "NumericSize": 2
     },
     {
       "Number": 3,
@@ -1749,7 +1849,8 @@
       "Bind": "GLOBAL",
       "Vis": "PROTECTED",
       "Ndx": "UND",
-      "Name": "dyn_symbol@API_1"
+      "Name": "dyn_symbol@API_1",
+      "NumericSize": 3
     },
     {
       "Number": 4,
@@ -1759,7 +1860,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "dyn_symbol@@API_2"
+      "Name": "dyn_symbol@@API_2",
+      "NumericSize": 4
     },
     {
       "Number": 5,
@@ -1769,7 +1871,8 @@
       "Bind": "HIPROC",
       "Vis": "INTERNAL",
       "Ndx": "COM",
-      "Name": "dyn_symbol"
+      "Name": "dyn_symbol",
+      "NumericSize": 5
     }
   ],
   "elf32-le-machine3/symbols-static": [
@@ -1781,7 +1884,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "UND",
-      "Name": ""
+      "Name": "",
+      "NumericSize": 0
     },
     {
       "Number": 1,
@@ -1791,7 +1895,8 @@
       "Bind": "GLOBAL",
       "Vis": "INTERNAL",
       "Ndx": "2",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 1
     },
     {
       "Number": 2,
@@ -1801,7 +1906,8 @@
       "Bind": "LOCAL",
       "Vis": "HIDDEN",
       "Ndx": "2",
-      "Name": ".text"
+      "Name": ".text",
+      "NumericSize": 2
     },
     {
       "Number": 3,
@@ -1811,7 +1917,8 @@
       "Bind": "GLOBAL",
       "Vis": "PROTECTED",
       "Ndx": "UND",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 3
     },
     {
       "Number": 4,
@@ -1821,7 +1928,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 4
     },
     {
       "Number": 5,
@@ -1831,7 +1939,8 @@
       "Bind": "HIPROC",
       "Vis": "INTERNAL",
       "Ndx": "COM",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 5
     }
   ],
   "elf32-le-machine3/mapping": " Section to Segment mapping:\r\n  \u6BB5\u8282...\r\n   00     .text .bss\r\n   01     \r\n   02     .overflow\r\n   03     \r\n   04     \r\n   05     .bss\r\n",
@@ -1846,7 +1955,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002104",
@@ -1855,7 +1967,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-2147483648",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002108",
@@ -1864,7 +1979,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf32-le-machine3/relocation.rel.plt": [
@@ -1875,7 +1993,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002104",
@@ -1884,7 +2005,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002108",
@@ -1893,7 +2017,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf32-le-machine3/relocation.rela.dyn": [
@@ -1904,7 +2031,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "static_symbol",
       "Addend": "-8",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     },
     {
       "Offset": "00002004",
@@ -1913,7 +2043,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "static_symbol",
       "Addend": "-2147483648",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     },
     {
       "Offset": "00002008",
@@ -1922,7 +2055,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     }
   ],
   "elf32-le-machine3/relocation.rel.dyn": [
@@ -1933,7 +2069,10 @@
       "SymbolValue": "        00001010",
       "Symbol": ".text",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002004",
@@ -1942,7 +2081,10 @@
       "SymbolValue": "        00001010",
       "Symbol": ".text",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002008",
@@ -1951,7 +2093,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf32-le-machine3/relocation.missing": [],
@@ -1962,7 +2107,8 @@
       "Value": "0x00003000",
       "Type": "R_386_GLOB_DAT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -1970,7 +2116,8 @@
       "Value": "0x00003008",
       "Type": "R_386_JMP_SLOT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -1978,7 +2125,8 @@
       "Value": "0x00003010",
       "Type": "R_386_RELATIVE",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -1986,7 +2134,8 @@
       "Value": "0x00003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -1994,7 +2143,8 @@
       "Value": "0xffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf32-le-machine3/got.got.plt": [
@@ -2004,7 +2154,8 @@
       "Value": "0x00003000",
       "Type": "R_386_GLOB_DAT",
       "Symbol": "dyn_symbol@@API_1",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -2012,7 +2163,8 @@
       "Value": "0x00003008",
       "Type": "R_386_JMP_SLOT",
       "Symbol": "dyn_symbol@@API_1",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -2020,7 +2172,8 @@
       "Value": "0x00003010",
       "Type": "R_386_RELATIVE",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -2028,7 +2181,8 @@
       "Value": "0x00003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -2036,7 +2190,8 @@
       "Value": "0xffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 4
     }
   ],
   "elf32-le-machine3/got.missing": [],
@@ -2526,7 +2681,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     },
     {
       "Offset": "00002104",
@@ -2535,7 +2693,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "-2147483648",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     },
     {
       "Offset": "00002108",
@@ -2544,7 +2705,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     }
   ],
   "elf32-le-machine3/relocation-name-type-disagree": [
@@ -2555,7 +2719,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002104",
@@ -2564,7 +2731,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002108",
@@ -2573,7 +2743,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf32-le-machine3/relocation-same-name-nonrel-first": [
@@ -2584,7 +2757,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002104",
@@ -2593,7 +2769,10 @@
       "SymbolValue": "        00001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-2147483648",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "00002108",
@@ -2602,7 +2781,10 @@
       "SymbolValue": "        00000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf32-le-machine3/got-ignore-entsize": [
@@ -2612,7 +2794,8 @@
       "Value": "0x00003000",
       "Type": "R_386_GLOB_DAT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -2620,7 +2803,8 @@
       "Value": "0x00003008",
       "Type": "R_386_JMP_SLOT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -2628,7 +2812,8 @@
       "Value": "0x00003010",
       "Type": "R_386_RELATIVE",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -2636,7 +2821,8 @@
       "Value": "0x00003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -2644,7 +2830,8 @@
       "Value": "0xffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf32-le-machine3/got-truncated-slot": [],
@@ -2657,7 +2844,8 @@
       "Value": "0x00003000",
       "Type": "R_386_GLOB_DAT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     "Last": {
       "Number": "823",
@@ -2665,9 +2853,10 @@
       "Value": "0x7a797800",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 823
     },
-    "Hash": "DFA3B7107D8A5DC1AAE8EE9672945D1B42C076E23D2F817CBA948AC96618E78D"
+    "Hash": "A4FF320431AEB5B23F300EF1C61F51F73D77BF694D5F4E1956BD367D5AC64503"
   },
   "elf32-le-machine3/got-address-wrap": [
     {
@@ -2676,7 +2865,8 @@
       "Value": "0x00003000",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -2684,7 +2874,8 @@
       "Value": "0x00003008",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -2692,7 +2883,8 @@
       "Value": "0x00003010",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -2700,7 +2892,8 @@
       "Value": "0x00003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -2708,7 +2901,8 @@
       "Value": "0xffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf64-be-machine62/programs": [
@@ -3075,7 +3269,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "UND",
-      "Name": ""
+      "Name": "",
+      "NumericSize": 0
     },
     {
       "Number": 1,
@@ -3085,7 +3280,8 @@
       "Bind": "GLOBAL",
       "Vis": "INTERNAL",
       "Ndx": "2",
-      "Name": "dyn_symbol@@API_1"
+      "Name": "dyn_symbol@@API_1",
+      "NumericSize": 1
     },
     {
       "Number": 2,
@@ -3095,7 +3291,8 @@
       "Bind": "LOCAL",
       "Vis": "HIDDEN",
       "Ndx": "2",
-      "Name": ".text"
+      "Name": ".text",
+      "NumericSize": 2
     },
     {
       "Number": 3,
@@ -3105,7 +3302,8 @@
       "Bind": "GLOBAL",
       "Vis": "PROTECTED",
       "Ndx": "UND",
-      "Name": "dyn_symbol@API_1"
+      "Name": "dyn_symbol@API_1",
+      "NumericSize": 3
     },
     {
       "Number": 4,
@@ -3115,7 +3313,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "dyn_symbol@@API_2"
+      "Name": "dyn_symbol@@API_2",
+      "NumericSize": 4
     },
     {
       "Number": 5,
@@ -3125,7 +3324,8 @@
       "Bind": "HIPROC",
       "Vis": "INTERNAL",
       "Ndx": "COM",
-      "Name": "dyn_symbol"
+      "Name": "dyn_symbol",
+      "NumericSize": 5
     }
   ],
   "elf64-be-machine62/symbols-static": [
@@ -3137,7 +3337,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "UND",
-      "Name": ""
+      "Name": "",
+      "NumericSize": 0
     },
     {
       "Number": 1,
@@ -3147,7 +3348,8 @@
       "Bind": "GLOBAL",
       "Vis": "INTERNAL",
       "Ndx": "2",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 1
     },
     {
       "Number": 2,
@@ -3157,7 +3359,8 @@
       "Bind": "LOCAL",
       "Vis": "HIDDEN",
       "Ndx": "2",
-      "Name": ".text"
+      "Name": ".text",
+      "NumericSize": 2
     },
     {
       "Number": 3,
@@ -3167,7 +3370,8 @@
       "Bind": "GLOBAL",
       "Vis": "PROTECTED",
       "Ndx": "UND",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 3
     },
     {
       "Number": 4,
@@ -3177,7 +3381,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 4
     },
     {
       "Number": 5,
@@ -3187,7 +3392,8 @@
       "Bind": "HIPROC",
       "Vis": "INTERNAL",
       "Ndx": "COM",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 5
     }
   ],
   "elf64-be-machine62/mapping": " Section to Segment mapping:\r\n  \u6BB5\u8282...\r\n   00     .text .bss\r\n   01     \r\n   02     .overflow\r\n   03     \r\n   04     \r\n   05     .bss\r\n",
@@ -3202,7 +3408,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -3211,7 +3420,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -3220,7 +3432,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-be-machine62/relocation.rel.plt": [
@@ -3231,7 +3446,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -3240,7 +3458,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -3249,7 +3470,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-be-machine62/relocation.rela.dyn": [
@@ -3260,7 +3484,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "static_symbol",
       "Addend": "-8",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     },
     {
       "Offset": "0000000000002008",
@@ -3269,7 +3496,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "static_symbol",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     },
     {
       "Offset": "0000000000002010",
@@ -3278,7 +3508,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     }
   ],
   "elf64-be-machine62/relocation.rel.dyn": [
@@ -3289,7 +3522,10 @@
       "SymbolValue": "0000000000001010",
       "Symbol": ".text",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002008",
@@ -3298,7 +3534,10 @@
       "SymbolValue": "0000000000001010",
       "Symbol": ".text",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002010",
@@ -3307,7 +3546,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-be-machine62/relocation.missing": [],
@@ -3318,7 +3560,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_X86_64_GLOB_DAT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -3326,7 +3569,8 @@
       "Value": "0x0000000000003008",
       "Type": "R_X86_64_JUMP_SLOT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -3334,7 +3578,8 @@
       "Value": "0x0000000000003010",
       "Type": "R_X86_64_RELATIVE",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -3342,7 +3587,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -3350,7 +3596,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf64-be-machine62/got.got.plt": [
@@ -3360,7 +3607,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_X86_64_GLOB_DAT",
       "Symbol": "dyn_symbol@@API_1",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -3368,7 +3616,8 @@
       "Value": "0x0000000000003008",
       "Type": "R_X86_64_JUMP_SLOT",
       "Symbol": "dyn_symbol@@API_1",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -3376,7 +3625,8 @@
       "Value": "0x0000000000003010",
       "Type": "R_X86_64_RELATIVE",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -3384,7 +3634,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -3392,7 +3643,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 4
     }
   ],
   "elf64-be-machine62/got.missing": [],
@@ -3882,7 +4134,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     },
     {
       "Offset": "0000000000002108",
@@ -3891,7 +4146,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     },
     {
       "Offset": "0000000000002110",
@@ -3900,7 +4158,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     }
   ],
   "elf64-be-machine62/relocation-name-type-disagree": [
@@ -3911,7 +4172,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -3920,7 +4184,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -3929,7 +4196,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-be-machine62/relocation-same-name-nonrel-first": [
@@ -3940,7 +4210,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -3949,7 +4222,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -3958,7 +4234,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-be-machine62/got-ignore-entsize": [
@@ -3968,7 +4247,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_X86_64_GLOB_DAT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -3976,7 +4256,8 @@
       "Value": "0x0000000000003008",
       "Type": "R_X86_64_JUMP_SLOT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -3984,7 +4265,8 @@
       "Value": "0x0000000000003010",
       "Type": "R_X86_64_RELATIVE",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -3992,7 +4274,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -4000,7 +4283,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf64-be-machine62/got-truncated-slot": [],
@@ -4013,7 +4297,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_X86_64_GLOB_DAT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     "Last": {
       "Number": "411",
@@ -4021,9 +4306,10 @@
       "Value": "0x000000000078797a",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 411
     },
-    "Hash": "E543D800F7CBEE7AC36E3B450A495C18E6B11A72478E1C1E27CC6753CABCF31D"
+    "Hash": "A39321237CC6279B81C27BCABC6BFCC260C7A8971BE7A2BCA12B79035162F908"
   },
   "elf64-be-machine62/got-address-wrap": [
     {
@@ -4032,7 +4318,8 @@
       "Value": "0x0000000000003000",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -4040,7 +4327,8 @@
       "Value": "0x0000000000003008",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -4048,7 +4336,8 @@
       "Value": "0x0000000000003010",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -4056,7 +4345,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -4064,7 +4354,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf64-le-machine62/programs": [
@@ -4431,7 +4722,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "UND",
-      "Name": ""
+      "Name": "",
+      "NumericSize": 0
     },
     {
       "Number": 1,
@@ -4441,7 +4733,8 @@
       "Bind": "GLOBAL",
       "Vis": "INTERNAL",
       "Ndx": "2",
-      "Name": "dyn_symbol@@API_1"
+      "Name": "dyn_symbol@@API_1",
+      "NumericSize": 1
     },
     {
       "Number": 2,
@@ -4451,7 +4744,8 @@
       "Bind": "LOCAL",
       "Vis": "HIDDEN",
       "Ndx": "2",
-      "Name": ".text"
+      "Name": ".text",
+      "NumericSize": 2
     },
     {
       "Number": 3,
@@ -4461,7 +4755,8 @@
       "Bind": "GLOBAL",
       "Vis": "PROTECTED",
       "Ndx": "UND",
-      "Name": "dyn_symbol@API_1"
+      "Name": "dyn_symbol@API_1",
+      "NumericSize": 3
     },
     {
       "Number": 4,
@@ -4471,7 +4766,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "dyn_symbol@@API_2"
+      "Name": "dyn_symbol@@API_2",
+      "NumericSize": 4
     },
     {
       "Number": 5,
@@ -4481,7 +4777,8 @@
       "Bind": "HIPROC",
       "Vis": "INTERNAL",
       "Ndx": "COM",
-      "Name": "dyn_symbol"
+      "Name": "dyn_symbol",
+      "NumericSize": 5
     }
   ],
   "elf64-le-machine62/symbols-static": [
@@ -4493,7 +4790,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "UND",
-      "Name": ""
+      "Name": "",
+      "NumericSize": 0
     },
     {
       "Number": 1,
@@ -4503,7 +4801,8 @@
       "Bind": "GLOBAL",
       "Vis": "INTERNAL",
       "Ndx": "2",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 1
     },
     {
       "Number": 2,
@@ -4513,7 +4812,8 @@
       "Bind": "LOCAL",
       "Vis": "HIDDEN",
       "Ndx": "2",
-      "Name": ".text"
+      "Name": ".text",
+      "NumericSize": 2
     },
     {
       "Number": 3,
@@ -4523,7 +4823,8 @@
       "Bind": "GLOBAL",
       "Vis": "PROTECTED",
       "Ndx": "UND",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 3
     },
     {
       "Number": 4,
@@ -4533,7 +4834,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 4
     },
     {
       "Number": 5,
@@ -4543,7 +4845,8 @@
       "Bind": "HIPROC",
       "Vis": "INTERNAL",
       "Ndx": "COM",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 5
     }
   ],
   "elf64-le-machine62/mapping": " Section to Segment mapping:\r\n  \u6BB5\u8282...\r\n   00     .text .bss\r\n   01     \r\n   02     .overflow\r\n   03     \r\n   04     \r\n   05     .bss\r\n",
@@ -4558,7 +4861,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -4567,7 +4873,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -4576,7 +4885,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-le-machine62/relocation.rel.plt": [
@@ -4587,7 +4899,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -4596,7 +4911,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -4605,7 +4923,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-le-machine62/relocation.rela.dyn": [
@@ -4616,7 +4937,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "static_symbol",
       "Addend": "-8",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     },
     {
       "Offset": "0000000000002008",
@@ -4625,7 +4949,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "static_symbol",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     },
     {
       "Offset": "0000000000002010",
@@ -4634,7 +4961,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     }
   ],
   "elf64-le-machine62/relocation.rel.dyn": [
@@ -4645,7 +4975,10 @@
       "SymbolValue": "0000000000001010",
       "Symbol": ".text",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002008",
@@ -4654,7 +4987,10 @@
       "SymbolValue": "0000000000001010",
       "Symbol": ".text",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002010",
@@ -4663,7 +4999,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-le-machine62/relocation.missing": [],
@@ -4674,7 +5013,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_X86_64_GLOB_DAT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -4682,7 +5022,8 @@
       "Value": "0x0000000000003008",
       "Type": "R_X86_64_JUMP_SLOT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -4690,7 +5031,8 @@
       "Value": "0x0000000000003010",
       "Type": "R_X86_64_RELATIVE",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -4698,7 +5040,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -4706,7 +5049,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf64-le-machine62/got.got.plt": [
@@ -4716,7 +5060,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_X86_64_GLOB_DAT",
       "Symbol": "dyn_symbol@@API_1",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -4724,7 +5069,8 @@
       "Value": "0x0000000000003008",
       "Type": "R_X86_64_JUMP_SLOT",
       "Symbol": "dyn_symbol@@API_1",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -4732,7 +5078,8 @@
       "Value": "0x0000000000003010",
       "Type": "R_X86_64_RELATIVE",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -4740,7 +5087,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -4748,7 +5096,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 4
     }
   ],
   "elf64-le-machine62/got.missing": [],
@@ -5238,7 +5587,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     },
     {
       "Offset": "0000000000002108",
@@ -5247,7 +5599,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     },
     {
       "Offset": "0000000000002110",
@@ -5256,7 +5611,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     }
   ],
   "elf64-le-machine62/relocation-name-type-disagree": [
@@ -5267,7 +5625,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -5276,7 +5637,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -5285,7 +5649,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-le-machine62/relocation-same-name-nonrel-first": [
@@ -5296,7 +5663,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -5305,7 +5675,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -5314,7 +5687,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-le-machine62/got-ignore-entsize": [
@@ -5324,7 +5700,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_X86_64_GLOB_DAT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -5332,7 +5709,8 @@
       "Value": "0x0000000000003008",
       "Type": "R_X86_64_JUMP_SLOT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -5340,7 +5718,8 @@
       "Value": "0x0000000000003010",
       "Type": "R_X86_64_RELATIVE",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -5348,7 +5727,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -5356,7 +5736,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf64-le-machine62/got-truncated-slot": [],
@@ -5369,7 +5750,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_X86_64_GLOB_DAT",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     "Last": {
       "Number": "411",
@@ -5377,9 +5759,10 @@
       "Value": "0x7a79780000000000",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 411
     },
-    "Hash": "1E9330A8602A856EFBFCA80008F2996E1BEEE2FAA1388080533030EA7A4636EB"
+    "Hash": "3F84203E69F7D4DB6E734C5ECBE2DCDFFBC014331AA532107B92A87E851DBFE6"
   },
   "elf64-le-machine62/got-address-wrap": [
     {
@@ -5388,7 +5771,8 @@
       "Value": "0x0000000000003000",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -5396,7 +5780,8 @@
       "Value": "0x0000000000003008",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -5404,7 +5789,8 @@
       "Value": "0x0000000000003010",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -5412,7 +5798,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -5420,7 +5807,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf64-be-machine8/programs": [
@@ -5787,7 +6175,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "UND",
-      "Name": ""
+      "Name": "",
+      "NumericSize": 0
     },
     {
       "Number": 1,
@@ -5797,7 +6186,8 @@
       "Bind": "GLOBAL",
       "Vis": "INTERNAL",
       "Ndx": "2",
-      "Name": "dyn_symbol@@API_1"
+      "Name": "dyn_symbol@@API_1",
+      "NumericSize": 1
     },
     {
       "Number": 2,
@@ -5807,7 +6197,8 @@
       "Bind": "LOCAL",
       "Vis": "HIDDEN",
       "Ndx": "2",
-      "Name": ".text"
+      "Name": ".text",
+      "NumericSize": 2
     },
     {
       "Number": 3,
@@ -5817,7 +6208,8 @@
       "Bind": "GLOBAL",
       "Vis": "PROTECTED",
       "Ndx": "UND",
-      "Name": "dyn_symbol@API_1"
+      "Name": "dyn_symbol@API_1",
+      "NumericSize": 3
     },
     {
       "Number": 4,
@@ -5827,7 +6219,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "dyn_symbol@@API_2"
+      "Name": "dyn_symbol@@API_2",
+      "NumericSize": 4
     },
     {
       "Number": 5,
@@ -5837,7 +6230,8 @@
       "Bind": "HIPROC",
       "Vis": "INTERNAL",
       "Ndx": "COM",
-      "Name": "dyn_symbol"
+      "Name": "dyn_symbol",
+      "NumericSize": 5
     }
   ],
   "elf64-be-machine8/symbols-static": [
@@ -5849,7 +6243,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "UND",
-      "Name": ""
+      "Name": "",
+      "NumericSize": 0
     },
     {
       "Number": 1,
@@ -5859,7 +6254,8 @@
       "Bind": "GLOBAL",
       "Vis": "INTERNAL",
       "Ndx": "2",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 1
     },
     {
       "Number": 2,
@@ -5869,7 +6265,8 @@
       "Bind": "LOCAL",
       "Vis": "HIDDEN",
       "Ndx": "2",
-      "Name": ".text"
+      "Name": ".text",
+      "NumericSize": 2
     },
     {
       "Number": 3,
@@ -5879,7 +6276,8 @@
       "Bind": "GLOBAL",
       "Vis": "PROTECTED",
       "Ndx": "UND",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 3
     },
     {
       "Number": 4,
@@ -5889,7 +6287,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 4
     },
     {
       "Number": 5,
@@ -5899,7 +6298,8 @@
       "Bind": "HIPROC",
       "Vis": "INTERNAL",
       "Ndx": "COM",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 5
     }
   ],
   "elf64-be-machine8/mapping": " Section to Segment mapping:\r\n  \u6BB5\u8282...\r\n   00     .text .bss\r\n   01     \r\n   02     .overflow\r\n   03     \r\n   04     \r\n   05     .bss\r\n",
@@ -5914,7 +6314,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -5923,7 +6326,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -5932,7 +6338,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-be-machine8/relocation.rel.plt": [
@@ -5943,7 +6352,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -5952,7 +6364,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -5961,7 +6376,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-be-machine8/relocation.rela.dyn": [
@@ -5972,7 +6390,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "static_symbol",
       "Addend": "-8",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     },
     {
       "Offset": "0000000000002008",
@@ -5981,7 +6402,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "static_symbol",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     },
     {
       "Offset": "0000000000002010",
@@ -5990,7 +6414,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     }
   ],
   "elf64-be-machine8/relocation.rel.dyn": [
@@ -6001,7 +6428,10 @@
       "SymbolValue": "0000000000001010",
       "Symbol": ".text",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002008",
@@ -6010,7 +6440,10 @@
       "SymbolValue": "0000000000001010",
       "Symbol": ".text",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002010",
@@ -6019,7 +6452,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-be-machine8/relocation.missing": [],
@@ -6030,7 +6466,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_MIPS_LO16",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -6038,7 +6475,8 @@
       "Value": "0x0000000000003008",
       "Type": "R_MIPS_GPREL16",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -6046,7 +6484,8 @@
       "Value": "0x0000000000003010",
       "Type": "R_MIPS_LITERAL",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -6054,7 +6493,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -6062,7 +6502,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf64-be-machine8/got.got.plt": [
@@ -6072,7 +6513,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_MIPS_LO16",
       "Symbol": "dyn_symbol@@API_1",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -6080,7 +6522,8 @@
       "Value": "0x0000000000003008",
       "Type": "R_MIPS_GPREL16",
       "Symbol": "dyn_symbol@@API_1",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -6088,7 +6531,8 @@
       "Value": "0x0000000000003010",
       "Type": "R_MIPS_LITERAL",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -6096,7 +6540,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -6104,7 +6549,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 4
     }
   ],
   "elf64-be-machine8/got.missing": [],
@@ -6594,7 +7040,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     },
     {
       "Offset": "0000000000002108",
@@ -6603,7 +7052,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     },
     {
       "Offset": "0000000000002110",
@@ -6612,7 +7064,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     }
   ],
   "elf64-be-machine8/relocation-name-type-disagree": [
@@ -6623,7 +7078,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -6632,7 +7090,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -6641,7 +7102,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-be-machine8/relocation-same-name-nonrel-first": [
@@ -6652,7 +7116,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -6661,7 +7128,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -6670,7 +7140,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-be-machine8/got-ignore-entsize": [
@@ -6680,7 +7153,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_MIPS_LO16",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -6688,7 +7162,8 @@
       "Value": "0x0000000000003008",
       "Type": "R_MIPS_GPREL16",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -6696,7 +7171,8 @@
       "Value": "0x0000000000003010",
       "Type": "R_MIPS_LITERAL",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -6704,7 +7180,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -6712,7 +7189,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf64-be-machine8/got-truncated-slot": [],
@@ -6725,7 +7203,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_MIPS_LO16",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     "Last": {
       "Number": "411",
@@ -6733,9 +7212,10 @@
       "Value": "0x000000000078797a",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 411
     },
-    "Hash": "1031A16CE6F4519058FF9C38BE732AC956A966304A81B70EF98EACA7EAFAD912"
+    "Hash": "E13C0F845BC0868A3277E4BF092C4C301CC983A3091C3FF390407BA5ADDDA12F"
   },
   "elf64-be-machine8/got-address-wrap": [
     {
@@ -6744,7 +7224,8 @@
       "Value": "0x0000000000003000",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -6752,7 +7233,8 @@
       "Value": "0x0000000000003008",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -6760,7 +7242,8 @@
       "Value": "0x0000000000003010",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -6768,7 +7251,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -6776,7 +7260,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf64-le-machine8/programs": [
@@ -7143,7 +7628,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "UND",
-      "Name": ""
+      "Name": "",
+      "NumericSize": 0
     },
     {
       "Number": 1,
@@ -7153,7 +7639,8 @@
       "Bind": "GLOBAL",
       "Vis": "INTERNAL",
       "Ndx": "2",
-      "Name": "dyn_symbol@@API_1"
+      "Name": "dyn_symbol@@API_1",
+      "NumericSize": 1
     },
     {
       "Number": 2,
@@ -7163,7 +7650,8 @@
       "Bind": "LOCAL",
       "Vis": "HIDDEN",
       "Ndx": "2",
-      "Name": ".text"
+      "Name": ".text",
+      "NumericSize": 2
     },
     {
       "Number": 3,
@@ -7173,7 +7661,8 @@
       "Bind": "GLOBAL",
       "Vis": "PROTECTED",
       "Ndx": "UND",
-      "Name": "dyn_symbol@API_1"
+      "Name": "dyn_symbol@API_1",
+      "NumericSize": 3
     },
     {
       "Number": 4,
@@ -7183,7 +7672,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "dyn_symbol@@API_2"
+      "Name": "dyn_symbol@@API_2",
+      "NumericSize": 4
     },
     {
       "Number": 5,
@@ -7193,7 +7683,8 @@
       "Bind": "HIPROC",
       "Vis": "INTERNAL",
       "Ndx": "COM",
-      "Name": "dyn_symbol"
+      "Name": "dyn_symbol",
+      "NumericSize": 5
     }
   ],
   "elf64-le-machine8/symbols-static": [
@@ -7205,7 +7696,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "UND",
-      "Name": ""
+      "Name": "",
+      "NumericSize": 0
     },
     {
       "Number": 1,
@@ -7215,7 +7707,8 @@
       "Bind": "GLOBAL",
       "Vis": "INTERNAL",
       "Ndx": "2",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 1
     },
     {
       "Number": 2,
@@ -7225,7 +7718,8 @@
       "Bind": "LOCAL",
       "Vis": "HIDDEN",
       "Ndx": "2",
-      "Name": ".text"
+      "Name": ".text",
+      "NumericSize": 2
     },
     {
       "Number": 3,
@@ -7235,7 +7729,8 @@
       "Bind": "GLOBAL",
       "Vis": "PROTECTED",
       "Ndx": "UND",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 3
     },
     {
       "Number": 4,
@@ -7245,7 +7740,8 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 4
     },
     {
       "Number": 5,
@@ -7255,7 +7751,8 @@
       "Bind": "HIPROC",
       "Vis": "INTERNAL",
       "Ndx": "COM",
-      "Name": "static_symbol"
+      "Name": "static_symbol",
+      "NumericSize": 5
     }
   ],
   "elf64-le-machine8/mapping": " Section to Segment mapping:\r\n  \u6BB5\u8282...\r\n   00     .text .bss\r\n   01     \r\n   02     .overflow\r\n   03     \r\n   04     \r\n   05     .bss\r\n",
@@ -7270,7 +7767,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -7279,7 +7779,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -7288,7 +7791,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-le-machine8/relocation.rel.plt": [
@@ -7299,7 +7805,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -7308,7 +7817,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -7317,7 +7829,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rel.plt"
+      "SectionName": ".rel.plt",
+      "SectionIndex": 15,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-le-machine8/relocation.rela.dyn": [
@@ -7328,7 +7843,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "static_symbol",
       "Addend": "-8",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     },
     {
       "Offset": "0000000000002008",
@@ -7337,7 +7855,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "static_symbol",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     },
     {
       "Offset": "0000000000002010",
@@ -7346,7 +7867,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.dyn"
+      "SectionName": ".rela.dyn",
+      "SectionIndex": 14,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[11] .symtab"
     }
   ],
   "elf64-le-machine8/relocation.rel.dyn": [
@@ -7357,7 +7881,10 @@
       "SymbolValue": "0000000000001010",
       "Symbol": ".text",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002008",
@@ -7366,7 +7893,10 @@
       "SymbolValue": "0000000000001010",
       "Symbol": ".text",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002010",
@@ -7375,7 +7905,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rel.dyn"
+      "SectionName": ".rel.dyn",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-le-machine8/relocation.missing": [],
@@ -7386,7 +7919,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_MIPS_LO16",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -7394,7 +7928,8 @@
       "Value": "0x0000000000003008",
       "Type": "R_MIPS_GPREL16",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -7402,7 +7937,8 @@
       "Value": "0x0000000000003010",
       "Type": "R_MIPS_LITERAL",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -7410,7 +7946,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -7418,7 +7955,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf64-le-machine8/got.got.plt": [
@@ -7428,7 +7966,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_MIPS_LO16",
       "Symbol": "dyn_symbol@@API_1",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -7436,7 +7975,8 @@
       "Value": "0x0000000000003008",
       "Type": "R_MIPS_GPREL16",
       "Symbol": "dyn_symbol@@API_1",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -7444,7 +7984,8 @@
       "Value": "0x0000000000003010",
       "Type": "R_MIPS_LITERAL",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -7452,7 +7993,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -7460,7 +8002,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got.plt"
+      "SectionName": ".got.plt",
+      "NumericIndex": 4
     }
   ],
   "elf64-le-machine8/got.missing": [],
@@ -7950,7 +8493,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     },
     {
       "Offset": "0000000000002108",
@@ -7959,7 +8505,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     },
     {
       "Offset": "0000000000002110",
@@ -7968,7 +8517,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[4294967295] "
     }
   ],
   "elf64-le-machine8/relocation-name-type-disagree": [
@@ -7979,7 +8531,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -7988,7 +8543,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -7997,7 +8555,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 12,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-le-machine8/relocation-same-name-nonrel-first": [
@@ -8008,7 +8569,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-8",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002108",
@@ -8017,7 +8581,10 @@
       "SymbolValue": "0000000000001008",
       "Symbol": "dyn_symbol@@API_1",
       "Addend": "-9223372036854775808",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     },
     {
       "Offset": "0000000000002110",
@@ -8026,7 +8593,10 @@
       "SymbolValue": "0000000000000000",
       "Symbol": "",
       "Addend": "7",
-      "SectionName": ".rela.plt"
+      "SectionName": ".rela.plt",
+      "SectionIndex": 13,
+      "TargetSection": "\u2014",
+      "SymbolTable": "[7] .dynsym"
     }
   ],
   "elf64-le-machine8/got-ignore-entsize": [
@@ -8036,7 +8606,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_MIPS_LO16",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -8044,7 +8615,8 @@
       "Value": "0x0000000000003008",
       "Type": "R_MIPS_GPREL16",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -8052,7 +8624,8 @@
       "Value": "0x0000000000003010",
       "Type": "R_MIPS_LITERAL",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -8060,7 +8633,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -8068,7 +8642,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "elf64-le-machine8/got-truncated-slot": [],
@@ -8081,7 +8656,8 @@
       "Value": "0x0000000000003000",
       "Type": "R_MIPS_LO16",
       "Symbol": ".text",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     "Last": {
       "Number": "411",
@@ -8089,9 +8665,10 @@
       "Value": "0x7a79780000000000",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 411
     },
-    "Hash": "89F3580F972C006A6A861125E67F62421B17C02A5C87F20367A1C8C89D64F540"
+    "Hash": "EAC6726BC3E6376B71F18324940160252D1E30B001C5A16A4246FB6F8DF6D4F6"
   },
   "elf64-le-machine8/got-address-wrap": [
     {
@@ -8100,7 +8677,8 @@
       "Value": "0x0000000000003000",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 0
     },
     {
       "Number": "1",
@@ -8108,7 +8686,8 @@
       "Value": "0x0000000000003008",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 1
     },
     {
       "Number": "2",
@@ -8116,7 +8695,8 @@
       "Value": "0x0000000000003010",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 2
     },
     {
       "Number": "3",
@@ -8124,7 +8704,8 @@
       "Value": "0x0000000000003018",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 3
     },
     {
       "Number": "4",
@@ -8132,7 +8713,8 @@
       "Value": "0xffffffffffffffff",
       "Type": "",
       "Symbol": "",
-      "SectionName": ".got"
+      "SectionName": ".got",
+      "NumericIndex": 4
     }
   ],
   "mapping-budget/1999": {

@@ -7,9 +7,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $project = Join-Path $root 'PersonalTools.csproj'
-$temp = Join-Path ([IO.Path]::GetTempPath()) ('PersonTools-ConstString-' + [Guid]::NewGuid().ToString('N'))
 $utf8 = [Text.UTF8Encoding]::new($false)
-New-Item -ItemType Directory -Path $temp | Out-Null
+. (Join-Path $PSScriptRoot 'TestRunner.ps1')
+$temp = New-TestRunner 'ConstString'
 
 # Do not overwrite an application executable that the user may be running.
 $outDir = '-p:OutDir=' + (Join-Path $temp 'app')
@@ -54,5 +54,5 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures/ConstStringChecks.cs.t
 $report = Join-Path $temp 'metrics.json'
 dotnet run --project $runner -c $Configuration -- $inputFile (Join-Path $root 'ConstString') "$MinimumMaintainability" $report
 $result = $LASTEXITCODE
-if (Test-Path -LiteralPath $report) { Write-Host "Report: $report" }
 if ($result -ne 0) { throw 'ConstString checks failed.' }
+Complete-TestRunner $temp

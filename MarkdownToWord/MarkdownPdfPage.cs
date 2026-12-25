@@ -5,30 +5,35 @@ using Microsoft.Web.WebView2.Core;
 namespace PersonalTools.MarkdownToWord;
 
 // One navigation and print job, scoped to a dedicated WebView2 controller.
-internal sealed class MarkdownPdfPage(CoreWebView2Controller controller, MarkdownPreviewFile snapshot, CoreWebView2PrintSettings settings) : IDisposable
+internal sealed class MarkdownPdfPage(CoreWebView2Controller controller, MarkdownPreviewPage snapshot, CoreWebView2PrintSettings settings) : IDisposable
 {
     private readonly TaskCompletionSource loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private ulong? navigationId;
     private CoreWebView2 View => controller.CoreWebView2;
 
-    public async Task PrintAsync(string path, string address)
+    public async Task PrintAsync(string path)
     {
-        await Load(address);
+        using (var host = new MarkdownWebHost(View)) await PrintLoadedAsync(path, host).ConfigureAwait(true);
+    }
+
+    private async Task PrintLoadedAsync(string path, MarkdownWebHost host)
+    {
+        await Load(host);
         await Publish(path);
     }
 
-    private ConfiguredTaskAwaitable Load(string address)
+    private ConfiguredTaskAwaitable Load(MarkdownWebHost host)
     {
-        Navigate(address);
+        Navigate(host);
         return WaitForLoad();
     }
 
     private ConfiguredTaskAwaitable WaitForLoad() => loaded.Task.WaitAsync(TimeSpan.FromSeconds(60)).ConfigureAwait(true);
 
-    private void Navigate(string address)
+    private void Navigate(MarkdownWebHost host)
     {
         Prepare();
-        View.Navigate(address);
+        host.Show(snapshot);
     }
 
     private void Prepare()

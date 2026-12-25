@@ -8,11 +8,13 @@
              d:DesignHeight="600" d:DesignWidth="800" AllowDrop="True" Drop="ELFAnalyzerTab_Drop"  PreviewDragOver="Grid_PreviewDragOver">
     <Grid Margin="10">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
         <!-- ELF分析内容 -->
-        <TabControl Grid.Row="0" Margin="5,5,5,5">
+        <TextBlock x:Name="LoadStatus" Grid.Row="0" TextWrapping="Wrap" Margin="6,2"/>
+        <TabControl x:Name="AnalysisTabs" Grid.Row="1" Margin="5,5,5,5">
             <!-- ELF头信息标签页 -->
             <TabItem Name="ELFHeaderTabItem" Header="ELF头信息">
                 <local:ELFHeaderInfoControl x:Name="ELFHeaderInfoControl" />
@@ -59,6 +61,9 @@
             </TabItem>
             
             <!-- 重定位信息标签页 -->
+            <TabItem Header="版本定义信息">
+                <local:ELFVersionDependencyInfoControl x:Name="VersionDefinitions"/>
+            </TabItem>
             <TabItem Name="ELFRelaDynTabItem" Header="重定位信息"  Visibility="Collapsed">
                 <local:ELFRelocationControl x:Name="ELFRelocationControl" />
             </TabItem>

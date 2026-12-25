@@ -67,7 +67,7 @@ namespace PersonalTools.Utils.Hash
                 return IsFull(buffer);
             }
 
-            private readonly bool IsFull(Span<byte> buffer) => count == buffer.Length;
+            private readonly bool IsFull(ReadOnlySpan<byte> buffer) => count == buffer.Length;
 
             private readonly int ReadBuffer(Span<byte> buffer) => stream.ReadAtLeast(buffer, buffer.Length, false);
 

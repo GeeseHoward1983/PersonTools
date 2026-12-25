@@ -12,7 +12,24 @@ internal static class PEResourceParserCertificate
 
     // This reads the WIN_CERTIFICATE table, not Authenticode signature validity or trust.
     internal static void ParseCertificateInfo(FileStream fs, BinaryReader reader, PEInfo peInfo)
-        => ApplyReport(peInfo.AdditionalInfo, ReadReport(new PEImageReader(reader, peInfo), fs.Length));
+        => ReadCertificates(peInfo, new PEImageReader(reader, peInfo), fs.Length);
+
+    private static void ReadCertificates(PEInfo info, PEImageReader image, long length)
+    {
+        SetReport(info);
+        Inspect(info, image, length);
+    }
+
+    private static void SetReport(PEInfo info) => info.CurrentDirectory = info.Certificates;
+    private static void Declare(PEImageReader image) => image.Report.Declare(image.Directory(PEConstants.DirectorySecurity));
+    private static void Inspect(PEInfo info, PEImageReader image, long length)
+    {
+        Declare(image);
+        Scan(image, info.AdditionalInfo, length);
+    }
+
+    private static void Scan(PEImageReader image, PEAdditionalInfo info, long length)
+        => ApplyReport(info, ReadReport(image, length));
 
     private static void ApplyReport(PEAdditionalInfo info, (bool Present, string Text) report)
         => (info.IsSigned, info.CertificateInfo) = report;
@@ -26,7 +43,7 @@ internal static class PEResourceParserCertificate
     private static bool IsMissing(IMAGE_DATA_DIRECTORY dir) => dir.VirtualAddress == 0 && dir.Size == 0;
 
     private static (bool, string) ReadDeclaredTable(PEImageReader image, IMAGE_DATA_DIRECTORY dir, long length)
-        => IsTableRangeValid(dir, length) ? ScanTable(image, new(dir.VirtualAddress, dir.Size)) : Incomplete;
+        => IsTableRangeValid(dir, length) ? ScanTable(image, new(dir.VirtualAddress, dir.Size)) : image.Report.Skip("证书表范围无效", Incomplete);
 
     private static (bool, string) Incomplete => (false, "证书信息不完整");
 
@@ -90,7 +107,24 @@ internal static class PEResourceParserCertificate
         }
 
         private (bool, string) Report()
-            => CanReadNext ? Incomplete : (true, FormatTable(descriptions, remaining > 0));
+        {
+            RecordCount();
+            return FinishReport();
+        }
+
+        private void RecordCount() => image.Report.RecordCount(descriptions.Count);
+        private (bool, string) FinishReport() => CanReadNext ? image.Report.Skip("证书表损坏", Incomplete) : Complete();
+        private (bool, string) Complete()
+        {
+            CheckRemaining();
+            return (true, TableSummary());
+        }
+
+        private string TableSummary() => FormatTable(descriptions, remaining > 0);
+        private void CheckRemaining()
+        {
+            if (remaining > 0) image.Report.LimitReached("证书表超限");
+        }
     }
 
     private static long PaddedLength(uint length) => ((long)length + (Alignment - 1)) & ~(Alignment - 1L);

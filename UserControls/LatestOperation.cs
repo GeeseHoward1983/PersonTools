@@ -1,16 +1,41 @@
+using System.IO;
 using PersonalTools.Utils;
 
 namespace PersonalTools.UserControls;
 
-/// <summary>Runs work off the dispatcher. Only the most recent UI request may publish a result or error.</summary>
+/// <summary>Dispatcher-owned operation; replacing it cancels queued and cooperative work.</summary>
 internal sealed class LatestOperation
 {
-    private int generation;
+    // CompleteAsync owns and disposes the source; controls only hold a cancellation callback.
+    private Action? cancelCurrent;
 
-    public void Invalidate() => generation++;
+    public void Invalidate()
+    {
+        cancelCurrent?.Invoke();
+        cancelCurrent = null;
+    }
 
     public Task RunAsync<T>(Func<T> read, Action<T> publish, Func<Exception, bool> handles, string context) =>
-        CompleteAsync(++generation, new Request<T>(read, publish, handles, context));
+        RunReportingAsync(read, publish, handles, Reporter(context));
+
+    private static Action<Exception> Reporter(string context) => error => UiOperation.Report(context, error);
+
+    internal Task RunReportingAsync<T>(Func<T> read, Action<T> publish, Func<Exception, bool> handles, Action<Exception> failure) =>
+        Start(new Request<T>(read, publish, handles, failure));
+
+    private Task Start<T>(Request<T> request)
+    {
+        Invalidate();
+        return Start(new CancellationTokenSource(), request);
+    }
+
+    private Task Start<T>(CancellationTokenSource source, Request<T> request)
+    {
+        Register(source);
+        return CompleteAsync(source, request);
+    }
+
+    private void Register(CancellationTokenSource source) => cancelCurrent = source.Cancel;
 
     public Task LoadFileAsync<T>(string path, Func<string, T> read, Action<T> publish) =>
         RunFileAsync(path, read, publish, "处理文件时发生错误");
@@ -19,34 +44,61 @@ internal sealed class LatestOperation
         RunPathAsync(path, read, publish, IsFileLoadError, context);
 
     public Task RunPathAsync<T>(string path, Func<string, T> read, Action<T> publish, Func<Exception, bool> handles, string context) =>
-        RunAsync(BindPath(path, read), publish, handles, context);
+        RunAsync(Bind(path, read), publish, handles, context);
 
-    private static Func<T> BindPath<T>(string path, Func<string, T> read) => () => read(path);
+    internal static Func<T> Bind<T>(string path, Func<string, T> read) => () => read(path);
 
     public Task LoadHexAsync(string path, Action<string> publish) => LoadFileAsync(path, ReadHex, publish);
 
-    private async Task CompleteAsync<T>(int token, Request<T> request) =>
-        Complete(token, request, await Task.Run(request.Read).ConfigureAwait(true));
-
-    private void Complete<T>(int token, Request<T> request, Result<T> result)
+    private async Task CompleteAsync<T>(CancellationTokenSource source, Request<T> request)
     {
-        if (generation == token) request.Publish(result);
+        using (source) await CompleteOwnedAsync(source, request).ConfigureAwait(true);
     }
 
-    private static bool IsFileLoadError(Exception ex) =>
-        UiOperation.IsFileError(ex) || ex is OutOfMemoryException or ArgumentException;
+    private async Task CompleteOwnedAsync<T>(CancellationTokenSource source, Request<T> request)
+    {
+        using (new Registration(this, source)) await DispatchAsync(request, source.Token).ConfigureAwait(true);
+    }
 
+    private static Task DispatchAsync<T>(Request<T> request, CancellationToken token) =>
+        AwaitCompletion(request.Execute(token).ConfigureAwait(true), token);
+
+    private static async Task AwaitCompletion(System.Runtime.CompilerServices.ConfiguredTaskAwaitable operation, CancellationToken token)
+    {
+        try { await operation; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    private void ClearCurrent(CancellationTokenSource source)
+    {
+        if (cancelCurrent == source.Cancel) cancelCurrent = null;
+    }
+
+    private readonly struct Registration(LatestOperation owner, CancellationTokenSource source) : IDisposable
+    {
+        public void Dispose() => owner.ClearCurrent(source);
+    }
+
+    private static bool IsFileLoadError(Exception ex) => UiOperation.IsFileError(ex) || ex is ArgumentException;
     private static string ReadHex(string path) => ConvertUtils.ToHexString(FileDropHelper.ReadDisplayBytes(path));
 
-    private sealed record Request<T>(Func<T> Work, Action<T> Success, Func<Exception, bool> Handles, string Context)
+    private sealed record Request<T>(Func<T> Work, Action<T> Success, Func<Exception, bool> Handles, Action<Exception> Failure)
     {
-        public Result<T> Read() => OperationGuard.Run(ReadValue, ReadError);
+        public async Task Execute(CancellationToken token) => PublishCurrent(await Schedule(token).ConfigureAwait(true), token);
+        private Task<Result<T>> Schedule(CancellationToken token) => BackgroundWork.TryRunAsync(Read, token) ?? Busy();
+        private static Task<Result<T>> Busy() => Task.FromResult(new Result<T>(default!, new IOException("后台任务队列已满，请稍后重试。")));
+        private void PublishCurrent(Result<T> result, CancellationToken token)
+        {
+            if (!token.IsCancellationRequested) Publish(result);
+        }
+
+        private Result<T> Read() => OperationGuard.Run(ReadValue, ReadError);
         private Result<T> ReadValue() => new(Work(), null);
         private Result<T> ReadError(Exception error) => Handles(error) ? new(default!, error) : OperationGuard.Rethrow<Result<T>>(error);
 
         public void Publish(Result<T> result)
         {
-            if (result.Error is { } error) UiOperation.Report(Context, error);
+            if (result.Error is { } error) Failure(error);
             else Success(result.Value);
         }
     }

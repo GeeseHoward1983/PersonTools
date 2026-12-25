@@ -21,6 +21,8 @@ internal static class UIHelperRegression
     {
         ELFCoreRegression.Verify();
         VerifyRawData();
+        VerifyReviewCases();
+        VerifyRepeatedDynamicStrings();
         var expected = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllText(expectedPath))!;
         var originalCulture = CultureInfo.CurrentCulture;
         try
@@ -37,6 +39,75 @@ internal static class UIHelperRegression
             }
         }
         finally { CultureInfo.CurrentCulture = originalCulture; }
+    }
+
+    private static void VerifyReviewCases()
+    {
+        var p = Fixture(true, true, 62);
+        Check(ELFRelocation.GetRelocationTypeName(42, 62) == "R_X86_64_REX_GOTPCRELX", "modern GOT relocation");
+        var section = p.SectionHeaders[12] with { sh_name = p.SectionHeaders[2].sh_name, sh_info = 2 };
+        p.SectionHeaders.Add(section);
+        p.SectionHeaders.Add(section);
+        var rows = ELFRelocationReader.ReadAll(p).Where(r => r.Name == ".text").ToArray();
+        Check(rows.Length == 2 && rows[0].Index != rows[1].Index && rows.All(r => r.Target == 2 && r.SymbolTable == 7), "duplicate relocation names");
+        p = Fixture(true, true, 62);
+        int entry = (int)p.SectionHeaders[7].sh_offset + 2 * 24;
+        BinaryPrimitives.WriteUInt16LittleEndian(p.FileData.AsSpan(entry + 6), ushort.MaxValue);
+        p.FileData[entry + 4] = (byte)SymbolType.STT_SECTION;
+        p.SectionHeaders.Add(new ELFSectionHeader { sh_type = (uint)SectionType.SHT_SYMTAB_SHNDX, sh_link = 7, sh_offset = 3800, sh_size = 24, sh_entsize = 4 });
+        BinaryPrimitives.WriteUInt32LittleEndian(p.FileData.AsSpan(3808), 2);
+        var symbol = ELFSymbolTableReader.ReadTable(p, 7)[2];
+        Check(symbol.IsExtended && symbol.SectionIndex == 2, "SHNDX raw and resolved index");
+        Check(ELFSymbolDisplayNameResolver.Resolve(p, symbol, SectionType.SHT_DYNSYM, 2) == ".text", "resolved section name");
+        p = Fixture(true, true, 62);
+        ChangeSection(p, 4, s => s with { sh_flags = s.sh_flags | (ulong)SectionAttributes.SHF_TLS });
+        var load = new ELFProgramHeader { p_type = (uint)ProgramHeaderType.PT_LOAD, p_vaddr = 0x1000, p_memsz = 0x100, p_filesz = 4096 };
+        p.ProgramHeaders = [load, load with { p_type = (uint)ProgramHeaderType.PT_TLS }];
+        var mapping = ProgramHeaderHelper.GetSectionToSegmentMappingInfo(p);
+        Check(mapping.Split(".bss").Length == 2, "TLS NOBITS appears once");
+        var parts = ELFSegmentMapper.Map(p).Mappings;
+        Check(!parts[0].SectionNames.Contains(".bss") && parts[1].SectionNames.Contains(".bss"), "TLS-only section");
+        ChangeSection(p, 2, s => s with { sh_flags = s.sh_flags | (ulong)SectionAttributes.SHF_TLS });
+        Check(ELFSegmentMapper.Map(p).Mappings.All(m => m.SectionNames.Contains(".text")), "initialized TLS belongs to both segments");
+        p.ProgramHeaders = [load with { p_memsz = 0x10 }, load with { p_filesz = 1 }];
+        Check(ELFSegmentMapper.Map(p).Mappings.All(m => !m.SectionNames.Contains(".text")), "partial memory or file overlap is insufficient");
+        p = Fixture(true, true, 62);
+        ChangeDynamic(p, DynamicTag.DT_STRSZ, 2);
+        Check(ELFDynamicTableReader.ReadString(p, 2).Value.Length == 0, "no reads past DT_STRSZ");
+        BinaryPrimitives.WriteUInt16LittleEndian(p.FileData.AsSpan(entry + 6), ushort.MaxValue);
+        Check(ELFSymbolTableReader.ReadTable(p, 7)[2].ExtendedIndex == null, "missing SHNDX table");
+        p = Fixture(true, true, 62);
+        var rel = p.SectionHeaders[12];
+        int start = (int)rel.sh_offset;
+        Array.Copy(p.FileData, start + 48, p.FileData, start + 64, 24);
+        Array.Copy(p.FileData, start + 24, p.FileData, start + 32, 24);
+        p.SectionHeaders[12] = rel with { sh_entsize = 32, sh_size = 96 };
+        Check(ELFRelocationReader.ReadSection(p, ".rela.plt")!.Entries[2].Offset == 0x2110, "padded RELA stride");
+        p = Fixture(true, true, 62);
+        var table = p.SectionHeaders[7];
+        int symStart = (int)table.sh_offset;
+        Array.Copy(p.FileData, symStart + 24, p.FileData, symStart + 32, 24);
+        p.SectionHeaders[7] = table with { sh_entsize = 32, sh_size = 64 };
+        Check(ELFSymbolTableReader.ReadTable(p, 7)[1].StName == 1, "padded symbol stride");
+        p = Fixture(true, true, 62);
+        ChangeSection(p, 7, s => s with { sh_entsize = 1 });
+        Check(ELFSymbolTableReader.ReadTable(p, 7).Count == 0, "undersized symbol record rejected");
+    }
+
+    private static void VerifyRepeatedDynamicStrings()
+    {
+        foreach (int count in new[] { 1024, 8192 })
+        {
+            var parser = Fixture(true, true, 62);
+            var entries = parser.DynamicEntries;
+            parser.DynamicEntries = [entries[0], entries[1], .. Enumerable.Repeat(entries[2], count), new ELFDynamic(), entries[3]];
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var rows = DynamicHelper.GetDynamicSectionInfoList(parser);
+            timer.Stop();
+            Check(rows.Count == count + 3, "terminate at the first DT_NULL");
+            Check(rows[2].Value.Length > 0 && rows.Skip(2).Take(count).All(r => ReferenceEquals(r.Value, rows[2].Value)), "decode each dynamic string offset once");
+            Console.WriteLine($"PASS {count} repeated DT_NEEDED entries: {timer.Elapsed.TotalMilliseconds:F1} ms");
+        }
     }
 
     private static void VerifyRawData()

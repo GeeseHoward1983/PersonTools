@@ -19,7 +19,7 @@ namespace PersonalTools.ELFAnalyzer.Core
         private sealed record ExidxState(StringBuilder Output, Context Context, ulong Start);
 
         internal static string GetFormattedExidxInfo(ELFParser parser) => Format(parser, Sections(parser));
-        private static ELFSectionHeader[] Sections(ELFParser parser) => parser.Header.e_machine == (ushort)EMachine.EM_ARM
+        private static ELFSectionHeader[] Sections(ELFParser parser) => parser.Header.E_machine == (ushort)EMachine.EM_ARM
             ? parser.SectionHeaders.Where(IsExidx).ToArray() : [];
         private static bool IsExidx(ELFSectionHeader section) => section.sh_type == (uint)SectionType.SHT_ARM_EXIDX;
         private static string Format(ELFParser parser, ELFSectionHeader[] sections) => sections.Length == 0 ? NoNotes() : Format(new Context(parser, SortedSymbols(parser)), sections);

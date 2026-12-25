@@ -9,7 +9,7 @@ namespace PersonalTools.ELFAnalyzer.Core
             ELFParserUtils.FileRange(parser.FileData, FindOffset(parser, address, size, type) ?? ulong.MaxValue, size);
 
         // Dynamic addresses are virtual; stripped binaries may only have PT_LOAD mappings.
-        private static ulong? FindOffset(ELFParser parser, ulong address, ulong size, SectionType type) =>
+        internal static ulong? FindOffset(ELFParser parser, ulong address, ulong size, SectionType type) =>
             FindSegmentOffset(parser, address, size) ?? FindSectionOffset(parser, address, size, type);
 
         private static ulong? FindSegmentOffset(ELFParser parser, ulong address, ulong size) => SegmentOffsets(parser, address, size).FirstOrDefault(HasOffset);

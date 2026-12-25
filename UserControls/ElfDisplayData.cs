@@ -1,4 +1,5 @@
 using PersonalTools.ELFAnalyzer.Core;
+using PersonalTools.ELFAnalyzer.Presentation;
 using PersonalTools.ELFAnalyzer.Models;
 using PersonalTools.ELFAnalyzer.UIHelper;
 using PersonalTools.Enums;
@@ -21,8 +22,10 @@ internal sealed class ElfDisplayData(Analyzer analyzer)
     public List<ELFDynamicSectionInfo> DynamicSection { get; } = DynamicHelper.GetDynamicSectionInfoList(analyzer.Parser);
     public string VersionSymbolInfo { get; } = analyzer.GetFormattedVersionSymbolInfo();
     public string VersionDependencyInfo { get; } = analyzer.GetFormattedVersionDependencyInfo();
-    public List<ELFRelocationInfo> RelaDyn { get; } = ReadRelocations(analyzer.Parser, ".rela.dyn", ".rel.dyn");
-    public List<ELFRelocationInfo> RelaPlt { get; } = ReadRelocations(analyzer.Parser, ".rela.plt", ".rel.plt");
+    public string VersionDefinitionInfo { get; } = VersionSymbolFormatter.GetFormattedVersionDefinitionInfo(analyzer.Parser);
+    private RelocationLists Relocations { get; } = new(analyzer.Parser);
+    public List<ELFRelocationInfo> RelaDyn => Relocations.Other;
+    public List<ELFRelocationInfo> RelaPlt => Relocations.Plt;
     public List<ELFGotInfo> GotPlt { get; } = GotHelper.GetGotInfoList(analyzer.Parser, ".got.plt");
     public List<ELFGotInfo> Got { get; } = GotHelper.GetGotInfoList(analyzer.Parser, ".got");
     public string NoteInfo { get; } = analyzer.GetFormattedNotesInfo();
@@ -31,9 +34,19 @@ internal sealed class ElfDisplayData(Analyzer analyzer)
 
     private static List<ELFSymbolTableInfo> ReadSymbols(ELFParser parser, SectionType type) => SymbolTableHelper.GetSymbolTableInfoList(parser, type);
 
-    private static List<ELFRelocationInfo> ReadRelocations(ELFParser parser, string withAddend, string withoutAddend) =>
-        [.. GetRelocations(parser, withAddend), .. GetRelocations(parser, withoutAddend)];
+    private sealed class RelocationLists
+    {
+        public List<ELFRelocationInfo> Other { get; } = [];
+        public List<ELFRelocationInfo> Plt { get; } = [];
 
-    private static List<ELFRelocationInfo> GetRelocations(ELFParser parser, string name) =>
-        RelocationHelper.GetRelocationInfoForSpecificSection(parser, name);
+        internal RelocationLists(ELFParser parser)
+        {
+            foreach (var section in ELFRelocationReader.ReadAll(parser)) Append(parser, section);
+        }
+
+        private void Append(ELFParser parser, ELFRelocationSectionData section) =>
+            Destination(section.Name).AddRange(ELFRelocationPresentation.FormatEntries(parser, section));
+
+        private List<ELFRelocationInfo> Destination(string name) => name is ".rela.plt" or ".rel.plt" ? Plt : Other;
+    }
 }

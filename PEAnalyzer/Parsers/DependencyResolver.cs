@@ -1,5 +1,7 @@
 using PersonalTools.Utils;
 using System.IO;
+using System.Reflection.PortableExecutable;
+using PersonalTools.PEAnalyzer.Models;
 
 namespace PersonalTools.PEAnalyzer.Parsers
 {
@@ -15,6 +17,42 @@ namespace PersonalTools.PEAnalyzer.Parsers
 
         public static string? Resolve(string dllName, string? baseDir, bool? targetIs64Bit)
             => PathSafety.IsBareFileName(dllName) ? FindCandidate(dllName, SearchDirectories(baseDir, targetIs64Bit)) : null;
+
+        internal static ushort MachineOf(PEInfo info) => info.CLRInfo?.Architecture.StartsWith("Any CPU", StringComparison.Ordinal) == true
+            ? (ushort)0 : info.NtHeaders.FileHeader.Machine;
+
+        internal static string Describe(string path, ushort target) => new Candidate(path, target).Inspect();
+
+        private sealed record Candidate(string Path, ushort Target)
+        {
+            public string Inspect() => OperationGuard.Run(Read, Unknown);
+            private static string Unknown(Exception error) => IsReadError(error) ? "候选架构未知" : OperationGuard.Rethrow<string>(error);
+            private static bool IsReadError(Exception error) => error is IOException or UnauthorizedAccessException or BadImageFormatException or ArgumentException;
+
+            private string Read()
+            {
+                BackgroundWork.CheckCancellation();
+                return ReadHeaders();
+            }
+
+            private string ReadHeaders()
+            {
+                using (var stream = File.OpenRead(Path)) return InspectHeaders(stream);
+            }
+
+            private string InspectHeaders(Stream stream)
+            {
+                using (var reader = new PEReader(stream)) return DescribeHeaders(reader.PEHeaders);
+            }
+
+            private string DescribeHeaders(PEHeaders headers) => headers.PEHeader is null ? "候选架构未知" : Match(headers.CoffHeader.Machine, headers.CorHeader);
+            private string Match(Machine machine, CorHeader? clr) => IsNeutral(machine, clr) ? "AnyCPU，架构待定" : MatchMachine(machine);
+            private static bool IsNeutral(Machine machine, CorHeader? clr) => machine == Machine.I386 && clr is not null && NeutralFlags(clr.Flags);
+            private static bool NeutralFlags(CorFlags flags) => (flags & (CorFlags.ILOnly | CorFlags.Requires32Bit)) == CorFlags.ILOnly || flags.HasFlag(CorFlags.Prefers32Bit);
+            private string MatchMachine(Machine machine) => Known(machine) && Known((Machine)Target) ? Compare(machine) : $"{machine}，架构待定";
+            private static bool Known(Machine machine) => machine is Machine.Amd64 or Machine.Arm64 or Machine.I386 or Machine.ArmThumb2 or Machine.IA64;
+            private string Compare(Machine machine) => (ushort)machine == Target ? $"{machine}，架构匹配" : $"{machine}，架构不匹配";
+        }
 
         private static string? FindCandidate(string dllName, IEnumerable<string?> directories)
             => FindExisting(ResolveCandidates(directories, dllName));

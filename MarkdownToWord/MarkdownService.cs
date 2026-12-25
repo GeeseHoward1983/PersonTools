@@ -1,6 +1,7 @@
-using System.IO;
+using System.Net;
 using Markdig;
 using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 using PersonalTools.MarkdownToWord.SyntaxHighlighting;
 
 namespace PersonalTools.MarkdownToWord
@@ -41,24 +42,32 @@ namespace PersonalTools.MarkdownToWord
             return Markdown.Parse(markdown ?? string.Empty, Pipeline);
         }
 
-        /// <summary>
-        /// 生成可在 WebView2 中显示的完整预览 HTML（标准 Markdown 渲染）。
-        /// 当 <paramref name="baseDir"/> 非空时注入 <c>&lt;base href&gt;</c>，使相对图片路径
-        /// 相对 Markdown 文件所在目录解析（预览以 file:// 临时文件方式加载，故本地图片可正常显示）。
-        /// </summary>
-        public static string BuildPreviewHtml(string markdown, string? baseDir)
+        // The virtual base carries no physical filename. WebView2 only receives allowlisted resources from its host.
+        public static string BuildPreviewHtml(string markdown, string? assetBase) =>
+            PreviewTemplate(BuildBaseTag(assetBase), PreviewBody(Markdown.Parse(markdown, PreviewPipeline)));
+
+        private static string PreviewBody(MarkdownDocument document)
         {
-            return PreviewTemplate(BuildBaseTag(baseDir), Markdown.ToHtml(markdown ?? string.Empty, PreviewPipeline));
+            RemoveExternalImages(document);
+            return document.ToHtml(PreviewPipeline);
         }
 
-        // CSP：script-src 'none' 禁止任何脚本执行（含 javascript: 链接），default-src 'none' 默认全禁，
-        // 仅放行预览所需的内联样式与本地/远程图片；与 DisableHtml() 互补防御 XSS / 本地文件外泄。
+        private static void RemoveExternalImages(MarkdownDocument document)
+        {
+            foreach (var link in BlockedImages(document)) link.ReplaceBy(new LiteralInline("[外部图片已阻止]"), false);
+        }
+
+        private static LinkInline[] BlockedImages(MarkdownDocument document) => document.Descendants<LinkInline>().Where(Blocked).ToArray();
+        private static bool Blocked(LinkInline link) => link.IsImage && IsExternal(link.Url);
+        private static bool IsExternal(string? url) => string.IsNullOrEmpty(url) || IsAbsolute(Uri.UnescapeDataString(url));
+        private static bool IsAbsolute(string url) => System.IO.Path.IsPathRooted(url) || url.Contains(':', StringComparison.Ordinal);
+
         private static string PreviewTemplate(string baseTag, string body) => $$"""
             <!DOCTYPE html>
             <html lang="zh-CN">
             <head>
             <meta charset="utf-8">
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self' file: data: http: https:; font-src 'self' file:; object-src 'none'; form-action 'none';">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'self'; object-src 'none'; form-action 'none';">
             {{baseTag}}
             <style>
               :root { color-scheme: light; forced-color-adjust: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -89,14 +98,7 @@ namespace PersonalTools.MarkdownToWord
             </html>
             """;
 
-        private static string BuildBaseTag(string? baseDir)
-        {
-            return Uri.TryCreate(DirectoryUrl(baseDir), UriKind.Absolute, out Uri? uri) && uri.IsFile
-                ? $"<base href=\"{System.Net.WebUtility.HtmlEncode(uri.AbsoluteUri)}\">" : string.Empty;
-        }
-
-        private static string? DirectoryUrl(string? path) =>
-            string.IsNullOrEmpty(path) ? null : WithSeparator(path);
-        private static string WithSeparator(string path) => Path.EndsInDirectorySeparator(path) ? path : path + Path.DirectorySeparatorChar;
+        private static string BuildBaseTag(string? assetBase) => assetBase is null
+            ? string.Empty : $"<base href=\"{WebUtility.HtmlEncode(assetBase)}\">";
     }
 }

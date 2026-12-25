@@ -17,6 +17,7 @@ internal static class Regression
         try
         {
             CheckPreview(root.FullName);
+            CheckMarkdownSession(root.FullName);
             CheckPreviewColors();
             CheckSyntaxColors(root.FullName);
             CheckDocxColors(root.FullName);
@@ -34,9 +35,42 @@ internal static class Regression
 
     private static void CheckPreview(string dir)
     {
-        var html = MarkdownService.BuildPreviewHtml("`<sample>`\n\n<custom>text</custom>\n\n**bold**", dir);
+        var html = MarkdownService.BuildPreviewHtml("`<sample>`\n\n<custom>text</custom>\n\n**bold**", "https://preview.invalid/assets/");
         Require(html.Contains("<code>&lt;sample&gt;</code>") && !html.Contains("<custom>"), "Preview reinterpreted escaped source as markup.");
-        Require(html.Contains("<strong>bold</strong>") && html.Contains("<base href=\"file:"), "Expected formatting/base URL.");
+        Require(html.Contains("<strong>bold</strong>") && html.Contains("<base href=\"https://preview.invalid/assets/") && html.Contains("img-src 'self'"), "Expected formatting/base URL.");
+    }
+
+    private static void CheckMarkdownSession(string dir)
+    {
+        string path = Path.Combine(dir, "session.md");
+        foreach (var encoding in new System.Text.Encoding[] { new System.Text.UTF8Encoding(false), new System.Text.UTF8Encoding(true),
+                 new System.Text.UnicodeEncoding(false, true), new System.Text.UnicodeEncoding(true, true),
+                 System.Text.CodePagesEncodingProvider.Instance.GetEncoding(936)! })
+        {
+            File.WriteAllText(path, "标题", encoding);
+            var bytes = File.ReadAllBytes(path);
+            MarkdownTextFile.Read(path, encoding.CodePage == 936).Save();
+            Require(bytes.SequenceEqual(File.ReadAllBytes(path)), "Encoding round-trip " + encoding.WebName);
+        }
+        File.WriteAllBytes(path, [0xff]);
+        try { MarkdownTextFile.Read(path, false); throw new Exception("Invalid UTF-8 accepted"); }
+        catch (System.Text.DecoderFallbackException) { }
+        Require(File.ReadAllBytes(path).SequenceEqual(new byte[] { 0xff }), "Invalid source changed");
+        string html = MarkdownService.BuildPreviewHtml("![tracking](https://example.invalid/pixel)", null);
+        Require(!html.Contains("<img") && html.Contains("图片已阻止"), "External image not blocked");
+        var highlighter = PersonalTools.MarkdownToWord.SyntaxHighlighting.MarkdownCodeHighlighter.For(
+            (FencedCodeBlock)MarkdownService.Parse("```c\n/*\n```")[0]);
+        highlighter.Scan(new Markdig.Helpers.StringSlice("/* comment"));
+        highlighter.Scan(new Markdig.Helpers.StringSlice(new string('x', 8200) + " */"));
+        Require(typeof(PersonalTools.MarkdownToWord.SyntaxHighlighting.MarkdownCodeHighlighter)
+            .GetField("previous", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(highlighter) == null,
+            "Overlong code line must end token state");
+        foreach (int size in new[] { 199999, 200000 }) Require(DocxLimits.VerifyTable(size, 200000, null) == size, "within table budget");
+        foreach (int depth in new[] { 63, 64 }) Require(DocxLimits.VerifyDepth(depth, null) == depth, "within depth budget");
+        try { DocxLimits.VerifyTable(200001, 200000, null); throw new Exception("table limit ignored"); }
+        catch (InvalidDataException) { }
+        try { DocxLimits.VerifyDepth(65, null); throw new Exception("depth limit ignored"); }
+        catch (InvalidDataException) { }
     }
 
     private static void CheckPreviewColors()
@@ -206,6 +240,14 @@ internal static class Regression
         var original=File.ReadAllBytes(path); var files=Directory.GetFiles(dir).Order().ToArray();
         try { AtomicOutput.Write(path, temp=> { File.WriteAllText(temp,"partial"); throw new IOException("interrupted"); }); }
         catch(IOException e) when(e.Message=="interrupted") { }
+        var oversized = MarkdownService.Parse("# Title\n\ntext");
+        var table = new Markdig.Extensions.Tables.Table { Line = 4 };
+        var row = new Markdig.Extensions.Tables.TableRow();
+        row.Add(new Markdig.Extensions.Tables.TableCell { ColumnSpan = 200001 });
+        table.Add(row);
+        oversized.Add(table);
+        try { DocxWriter.Write(oversized, settings, path, null); throw new Exception("truncated document published"); }
+        catch (InvalidDataException e) when (e.Message.Contains("第 5 行") && e.Message.Contains("200001")) { }
         Require(File.ReadAllBytes(path).SequenceEqual(original) && Directory.GetFiles(dir).Order().SequenceEqual(files),"Failed export damaged original or leaked a file.");
     }
 

@@ -14,7 +14,8 @@ public partial class MarkdownToWordControl
 {
     private readonly DispatcherTimer previewTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private Window? previewHost;
-    private MarkdownPreviewFile? previewFile;
+    private MarkdownWebHost? previewResources;
+    private readonly LatestOperation previewRenders = new();
     private bool previewClosed;
     private readonly ExclusiveOperation previewInitialization = new();
     private bool previewReady;
@@ -95,11 +96,8 @@ public partial class MarkdownToWordControl
 
     private void RegisterNavigation(CoreWebView2 core)
     {
-        EnsurePreviewFile();
-        core.NavigationStarting += OnPreviewNavigationStarting;
+        previewResources ??= new MarkdownWebHost(core);
     }
-
-    private void EnsurePreviewFile() => previewFile ??= MarkdownPreviewFile.Create();
 
     private void MarkPreviewReady()
     {
@@ -115,10 +113,13 @@ public partial class MarkdownToWordControl
     private static void ShowPreviewWarning(Exception exception) =>
         MessageHelper.ShowWarning($"预览初始化失败（需要 WebView2 运行时）：{exception.Message}");
 
-    private void OnPreviewNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e) =>
-        e.Cancel = previewFile?.CanNavigate(e.Uri) != true;
+    private void OnUnloaded(object sender, RoutedEventArgs e) => StopPreviewWork();
 
-    private void OnUnloaded(object sender, RoutedEventArgs e) => StopPreviewTimer();
+    private void StopPreviewWork()
+    {
+        previewRenders.Invalidate();
+        StopPreviewTimer();
+    }
 
     private void StopPreviewTimer()
     {
@@ -142,7 +143,7 @@ public partial class MarkdownToWordControl
 
     private void DetachPreviewEvents()
     {
-        StopPreviewTimer();
+        StopPreviewWork();
         DetachHost();
     }
 
@@ -153,12 +154,19 @@ public partial class MarkdownToWordControl
 
     private void DisposePreview()
     {
+        previewResources?.Dispose();
         Preview.Dispose();
-        previewFile?.Delete();
     }
 
     private void Editor_TextChanged(object sender, TextChangedEventArgs e)
     {
+        OnEditorChanged();
+        QueuePreview();
+    }
+
+    private void QueuePreview()
+    {
+        previewRenders.Invalidate();
         if (CanRefreshPreview) RestartPreviewTimer();
     }
 
@@ -181,17 +189,45 @@ public partial class MarkdownToWordControl
         if (CanRefreshPreview) RefreshPreviewCore();
     }
 
-    private void RefreshPreviewCore() => OperationGuard.Run(RenderPreview, HandlePreviewError);
+    private async void RefreshPreviewCore() => await RenderPreview(Editor.Text, BaseDirectory).ConfigureAwait(true);
 
-    private static void HandlePreviewError(Exception error)
+    private Task RenderPreview(string markdown, string? directory) => previewRenders.RunReportingAsync(
+        Snapshot(markdown, directory), ShowPreview, IsPreviewError, HandlePreviewError);
+
+    private static Func<MarkdownPreviewPage> Snapshot(string markdown, string? directory) => () => MarkdownPreviewPage.Create(markdown, directory);
+
+    private void ShowPreview(MarkdownPreviewPage page)
+    {
+        if (CanRefreshPreview) NavigatePreview(page);
+    }
+
+    private void NavigatePreview(MarkdownPreviewPage page) => OperationGuard.Run(() => Present(page), HandlePreviewError);
+
+    private void Present(MarkdownPreviewPage page)
+    {
+        SetPreviewState(true, "预览（外部图片已禁用）");
+        previewResources!.Show(page);
+    }
+
+    private void HandlePreviewError(Exception error)
     {
         if (IsPreviewError(error)) LogPreviewError(error);
         else OperationGuard.Rethrow(error);
     }
 
-    private void RenderPreview() => Preview.CoreWebView2.Navigate(previewFile!.WriteHtml(Editor.Text, BaseDirectory));
-
     private static bool IsPreviewError(Exception ex) => UiOperation.IsFileError(ex) || IsPreviewStateError(ex);
     private static bool IsPreviewStateError(Exception ex) => ex is WebView2RuntimeNotFoundException or InvalidOperationException or ArgumentException or UriFormatException;
-    private static void LogPreviewError(Exception ex) => AppLogger.Log($"刷新预览失败: {ex.Message}");
+    private void LogPreviewError(Exception ex)
+    {
+        AppLogger.Log($"刷新预览失败: {ex.Message}");
+        SetPreviewState(false, ex.Message);
+    }
+
+    private void SetPreviewState(bool visible, string title)
+    {
+        PreviewGroup.Header = title;
+        SetPreviewVisibility(visible);
+    }
+
+    private void SetPreviewVisibility(bool visible) => Preview.Visibility = UiOperation.VisibleWhen(visible);
 }

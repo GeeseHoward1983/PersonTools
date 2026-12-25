@@ -12,27 +12,27 @@ namespace PersonalTools.ELFAnalyzer.Models
         ELFObjectAddresses Addresses, ELFHeaderSizes Sizes, ELFSectionTableHeader Sections)
     {
         public const byte EI_MAG0 = 0x7f;
-        public const byte EI_MAG1 = (byte)'E';
-        public const byte EI_MAG2 = (byte)'L';
-        public const byte EI_MAG3 = (byte)'F';
+        public const byte EI_MAG1 = 0x45;
+        public const byte EI_MAG2 = 0x4c;
+        public const byte EI_MAG3 = 0x46;
         public byte EI_CLASS => Identification.EI_CLASS;
         public byte EI_DATA => Identification.EI_DATA;
         public byte EI_VERSION => Identification.EI_VERSION;
         public byte EI_OSABI => Identification.EI_OSABI;
         public byte EI_ABIVERSION => Identification.EI_ABIVERSION;
         public byte[] EI_PAD => Identification.EI_PAD;
-        public ushort e_type => Identity.Type;
-        public ushort e_machine => Identity.Machine;
-        public uint e_version => Identity.Version;
-        public ulong e_entry => Addresses.Entry;
-        public ulong e_phoff => Addresses.ProgramHeaders;
-        public ulong e_shoff => Addresses.SectionHeaders;
-        public uint e_flags => Sizes.Flags;
-        public ushort e_ehsize => Sizes.HeaderSize;
-        public ushort e_phentsize => Sizes.ProgramEntrySize;
-        public ushort e_phnum => Sizes.ProgramCount;
-        public ushort e_shentsize => Sections.EntrySize;
-        public ushort e_shnum => Sections.Count;
-        public ushort e_shstrndx => Sections.NameIndex;
+        public ushort E_type => Identity.Type;
+        public ushort E_machine => Identity.Machine;
+        public uint E_version => Identity.Version;
+        public ulong E_entry => Addresses.Entry;
+        public ulong E_phoff => Addresses.ProgramHeaders;
+        public ulong E_shoff => Addresses.SectionHeaders;
+        public uint E_flags => Sizes.Flags;
+        public ushort E_ehsize => Sizes.HeaderSize;
+        public ushort E_phentsize => Sizes.ProgramEntrySize;
+        public ushort E_phnum => Sizes.ProgramCount;
+        public ushort E_shentsize => Sections.EntrySize;
+        public ushort E_shnum => Sections.Count;
+        public ushort E_shstrndx => Sections.NameIndex;
     }
 }

@@ -15,6 +15,9 @@
                 <DataGridTextColumn Header="符号值" Binding="{Binding SymbolValue}" Width="*"/>
                 <DataGridTextColumn Header="符号" Binding="{Binding Symbol}" Width="2*"/>
                 <DataGridTextColumn Header="附加数" Binding="{Binding Addend}" Width="*"/>
+                <DataGridTextColumn Header="节索引" Binding="{Binding SectionIndex}" Width="Auto"/>
+                <DataGridTextColumn Header="目标节" Binding="{Binding TargetSection}" Width="Auto"/>
+                <DataGridTextColumn Header="符号表" Binding="{Binding SymbolTable}" Width="Auto"/>
                 <DataGridTextColumn Header="节名称" Binding="{Binding SectionName}" Width="*"/>
             </DataGrid.Columns>
         </DataGrid>

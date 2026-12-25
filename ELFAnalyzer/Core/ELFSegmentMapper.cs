@@ -48,7 +48,20 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static bool Spend(MappingState state) => --state.Budget >= 0;
         private static bool IsMapped(MappingState state, ELFProgramHeader segment, int index) => Contains(segment, state.Parser.SectionHeaders[index]);
         private static bool Contains(ELFProgramHeader segment, ELFSectionHeader section) =>
-            IsAllocated(section) && HasMemory(segment, section) && HasFileContent(segment, section);
+            Eligible(segment, section) && HasMemory(segment, section) && HasFileContent(segment, section);
+
+        private static bool Eligible(ELFProgramHeader segment, ELFSectionHeader section) =>
+            IsAllocated(section) && MatchesTls((ProgramHeaderType)segment.p_type, section);
+
+        private static bool MatchesTls(ProgramHeaderType type, ELFSectionHeader section) =>
+            IsTls(section) ? TlsSegment(type, section) : type != ProgramHeaderType.PT_TLS;
+
+        private static bool IsTls(ELFSectionHeader section) => (section.sh_flags & (ulong)SectionAttributes.SHF_TLS) != 0;
+        private static bool TlsSegment(ProgramHeaderType type, ELFSectionHeader section) =>
+            type == ProgramHeaderType.PT_TLS || InitializedTls(type, section);
+
+        private static bool InitializedTls(ProgramHeaderType type, ELFSectionHeader section) =>
+            section.sh_type != (uint)SectionType.SHT_NOBITS && type is ProgramHeaderType.PT_LOAD or ProgramHeaderType.PT_GNU_RELRO;
 
         private static bool IsAllocated(ELFSectionHeader section) => section.sh_size != 0 && IsAllocFlag(section.sh_flags);
         private static bool IsAllocFlag(ulong flags) => (flags & (ulong)SectionAttributes.SHF_ALLOC) != 0;

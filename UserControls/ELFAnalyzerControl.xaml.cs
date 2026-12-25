@@ -10,26 +10,32 @@ namespace PersonalTools.UserControls;
 public partial class ELFAnalyzerControl : UserControl, IFileAnalyzerView
 #pragma warning restore CA1515
 {
-    private readonly LatestOperation loads = new();
+    private readonly AnalysisView analysis;
 
-    public ELFAnalyzerControl() => InitializeComponent();
+    public ELFAnalyzerControl()
+    {
+        InitializeComponent();
+        analysis = CreateView();
+    }
+
+    private AnalysisView CreateView() => new(AnalysisTabs, LoadStatus);
 
     public Action<IReadOnlyList<string>>? FilesDropped { get; set; }
 
     private void Grid_PreviewDragOver(object sender, DragEventArgs e) => UiOperation.PreviewFileDrag(sender, e);
     private void ELFAnalyzerTab_Drop(object sender, DragEventArgs e) => UiOperation.ForwardFileDrop(e, FilesDropped);
 
-    void IFileAnalyzerView.InvalidatePendingLoad() => loads.Invalidate();
+    void IFileAnalyzerView.InvalidatePendingLoad() => analysis.Cancel();
 
     public void LoadFile(string filePath) => AnalyzeELFFile(filePath);
 
     public async void AnalyzeELFFile(string filePath) => await LoadDisplayAsync(filePath).ConfigureAwait(true);
 
     private Task LoadDisplayAsync(string filePath) =>
-        loads.RunPathAsync(filePath, ElfDisplayData.Read, ApplyDisplayData, IsElfReadError, "分析ELF文件时出错");
+        analysis.LoadAsync(LatestOperation.Bind(filePath, ElfDisplayData.Read), ApplyDisplayData, IsElfReadError);
 
     private static bool IsElfReadError(Exception ex) => UiOperation.IsFileError(ex) || IsInvalidElf(ex);
-    private static bool IsInvalidElf(Exception ex) => ex is ArgumentException or FormatException or InvalidDataException or ArithmeticException or IndexOutOfRangeException;
+    private static bool IsInvalidElf(Exception ex) => ex is AnalysisLimitException or ArgumentException or FormatException or InvalidDataException or ArithmeticException or IndexOutOfRangeException;
 
     private void ApplyDisplayData(ElfDisplayData data)
     {
@@ -105,8 +111,17 @@ public partial class ELFAnalyzerControl : UserControl, IFileAnalyzerView
     private void ShowVersionTabs(ElfDisplayData data)
     {
         SetVersionSymbols(data.VersionSymbolInfo);
-        SetVersionDependencies(data.VersionDependencyInfo);
+        ShowVersions(data);
     }
+
+    private void ShowVersions(ElfDisplayData data)
+    {
+        SetVersionDependencies(data.VersionDependencyInfo);
+        SetDefinitions(data.VersionDefinitionInfo);
+    }
+
+    private void SetDefinitions(string text) => VersionDefinitions.SetVersionDependencyInfo(DefinitionText(text));
+    private static string DefinitionText(string text) => text.Length == 0 ? "无 GNU 版本定义" : text;
 
     private void SetVersionSymbols(string text) => ELFVersionSymbolInfoControl.SetVersionSymbolInfo(text);
     private void SetVersionDependencies(string text) => SetTextTab(ELFVersionDependencyInfoTabItem, ELFVersionDependencyInfoControl.SetVersionDependencyInfo, text);

@@ -17,6 +17,9 @@ public partial class MarkdownToWordControl : UserControl
     private readonly DocxStyleSettings settings = DocxStyleSettingsStore.Load();
     private readonly LatestOperation loads = new();
     private string? currentMdPath;
+    private Encoding documentEncoding = MarkdownTextFile.DefaultEncoding;
+    private string savedText = string.Empty;
+    private bool IsDirty => !string.Equals(Editor.Text, savedText, StringComparison.Ordinal);
 
     private string? BaseDirectory => Path.GetDirectoryName(currentMdPath);
 
@@ -29,7 +32,7 @@ public partial class MarkdownToWordControl : UserControl
     private void ConfigureEditor()
     {
         BindStyles();
-        Editor.Text = DefaultSample;
+        ApplyMarkdown(new MarkdownTextFile(string.Empty, DefaultSample, MarkdownTextFile.DefaultEncoding));
     }
 
     private void BindStyles()
@@ -71,47 +74,85 @@ public partial class MarkdownToWordControl : UserControl
     private void OnPreviewDragOver(object sender, DragEventArgs e) => UiOperation.PreviewFileDrag(sender, e);
     private void OnDrop(object sender, DragEventArgs e) => UiOperation.WithDroppedFile(e, LoadMarkdown);
 
-    private async void LoadMarkdown(string path) =>
-        await loads.RunFileAsync(path, ReadMarkdown, ShowMarkdown, "打开文件失败").ConfigureAwait(true);
-
-    private static MarkdownFile ReadMarkdown(string path) => new(Path.GetFullPath(path), ReadMarkdownText(path));
-
-    private static string ReadMarkdownText(string path) => ReadMarkdownText(FileDropHelper.ReadDisplayBytes(path));
-
-    private static string ReadMarkdownText(byte[] content)
+    private void LoadMarkdown(string path)
     {
-        using var reader = OpenText(content);
-        return reader.ReadToEnd();
+        loads.Invalidate();
+        if (ConfirmLeaveDocument()) BeginLoad(path);
     }
 
-    private static StreamReader OpenText(byte[] content) => new(new MemoryStream(content, writable: false));
+    private async void BeginLoad(string path) => await ReadMarkdown(path, LegacyEncoding.IsChecked == true).ConfigureAwait(true);
+    private Task ReadMarkdown(string path, bool legacy) => loads.RunPathAsync(path,
+        Reader(legacy), ApplyMarkdown, IsMarkdownReadError, LoadError(legacy));
+    private static Func<string, MarkdownTextFile> Reader(bool legacy) => candidate => MarkdownTextFile.Read(candidate, legacy);
 
-    private void ShowMarkdown(MarkdownFile document)
-    {
-        if (IsLoaded) ApplyMarkdown(document);
-    }
+    private static string LoadError(bool legacy) => legacy ? "无法按 GB18030/BOM 打开文件" : "打开失败（要求有效 UTF-8/BOM；旧中文文档可选择 GB18030 重试）";
+    private static bool IsMarkdownReadError(Exception error) => UiOperation.IsFileError(error) || error is ArgumentException;
 
-    private void ApplyMarkdown(MarkdownFile document)
+    private void ApplyMarkdown(MarkdownTextFile document)
     {
-        AdoptPath(document.Path);
+        AdoptDocument(document);
         ReplaceEditorText(document.Text);
     }
 
-    private void AdoptPath(string path) => currentMdPath = path;
+    private void AdoptDocument(MarkdownTextFile document)
+    {
+        (currentMdPath, documentEncoding) = (document.FilePath, document.Encoding);
+    }
 
     private void ReplaceEditorText(string text)
     {
         Editor.Text = text;
-        RefreshPreview(); // A different file can have identical text but different relative images.
+        AcceptChanges();
     }
+
+    private void AcceptChanges()
+    {
+        MarkSaved();
+        RefreshPreview();
+    }
+
+    private void MarkSaved()
+    {
+        savedText = Editor.Text;
+        UpdateDocumentStatus();
+    }
+
+    private void OnEditorChanged()
+    {
+        loads.Invalidate();
+        UpdateDocumentStatus();
+    }
+
+    private void UpdateDocumentStatus() => DocumentStatus.Text = DocumentLabel(currentMdPath ?? "未命名.md");
+    private string DocumentLabel(string path) => $"{path} · {documentEncoding.WebName}{(IsDirty ? " · 未保存" : "")}";
+
+    internal bool ConfirmLeaveDocument() => !IsDirty || ConfirmDirtyDocument();
+
+    private bool ConfirmDirtyDocument() => ApplyLeaveChoice(AskToSave());
+
+    private static MessageBoxResult AskToSave() => MessageBox.Show("当前 Markdown 已修改。离开前保存？", "未保存编辑",
+        MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+
+    private bool ApplyLeaveChoice(MessageBoxResult choice) => choice switch
+    {
+        MessageBoxResult.Yes => SaveMarkdown(currentMdPath),
+        MessageBoxResult.No => true,
+        _ => false,
+    };
 
     private void SaveMd_Click(object sender, RoutedEventArgs e) => SaveMarkdown(currentMdPath);
+    private void SaveAsMd_Click(object sender, RoutedEventArgs e) => SaveMarkdown(null);
 
-    private void SaveMarkdown(string? path)
+    private bool SaveMarkdown(string? path)
     {
-        if (path is null) UiOperation.PickFile(CreateSaveMarkdownDialog(), SaveTo);
-        else SaveTo(path);
+        loads.Invalidate();
+        return ChooseDestination(path);
     }
+
+    private bool ChooseDestination(string? path) => path is null ? SaveAsUtf8(PickSavePath()) : TrySave(path, documentEncoding);
+    private bool SaveAsUtf8(string? path) => path is not null && TrySave(path, MarkdownTextFile.DefaultEncoding);
+    private static string? PickSavePath() => PickSavePath(CreateSaveMarkdownDialog());
+    private static string? PickSavePath(SaveFileDialog dialog) => dialog.ShowDialog() == true ? dialog.FileName : null;
 
     private static SaveFileDialog CreateSaveMarkdownDialog() => new()
     {
@@ -121,32 +162,36 @@ public partial class MarkdownToWordControl : UserControl
         FileName = "未命名.md",
     };
 
-    private void SaveTo(string path) => UiOperation.Run(() => WriteMarkdown(path), UiOperation.IsFileError, "保存失败");
+    private bool TrySave(string path, Encoding encoding) => TrySave(new MarkdownTextFile(path, Editor.Text, encoding));
+    private bool TrySave(MarkdownTextFile document) => OperationGuard.Run(() => WriteMarkdown(document), ReportSaveError);
 
-    private void WriteMarkdown(string path)
+    private static bool ReportSaveError(Exception error)
     {
-        AtomicOutput.Write(path, WriteEditorText);
-        CompleteSave(Path.GetFullPath(path));
+        return IsMarkdownReadError(error) ? ShowSaveFailure(error) : OperationGuard.Rethrow<bool>(error);
     }
 
-    private void WriteEditorText(string path) => File.WriteAllText(path, Editor.Text, Encoding.UTF8);
-
-    private void CompleteSave(string fullPath)
+    private static bool ShowSaveFailure(Exception error)
     {
-        SetSavedPath(fullPath);
-        MessageHelper.ShowInfo($"已保存：{fullPath}");
+        UiOperation.Report("保存失败（原文件未覆盖）", error);
+        return false;
     }
 
-    private void SetSavedPath(string fullPath)
+    private bool WriteMarkdown(MarkdownTextFile document)
     {
-        loads.Invalidate();
-        UpdateMarkdownPath(fullPath);
+        SaveDocument(document);
+        return true;
     }
 
-    private void UpdateMarkdownPath(string fullPath)
+    private void SaveDocument(MarkdownTextFile document)
     {
-        currentMdPath = fullPath;
-        RefreshPreview();
+        document.Save();
+        Saved(document);
+    }
+
+    private void Saved(MarkdownTextFile document)
+    {
+        AdoptDocument(document);
+        AcceptChanges();
     }
 
     private void ResetStyles_Click(object sender, RoutedEventArgs e) => ResetStyles(DocxStyleSettings.CreateDefault());
@@ -192,8 +237,6 @@ public partial class MarkdownToWordControl : UserControl
         Dispatcher.BeginInvoke(new Action(SaveSettings), DispatcherPriority.Background);
 
     private void SaveSettings() => DocxStyleSettingsStore.Save(settings);
-
-    private sealed record MarkdownFile(string Path, string Text);
 
     private const string DefaultSample =
         "# 示例标题\n\n这是正文，支持 **加粗**、*斜体* 与 `行内代码`。\n\n" +

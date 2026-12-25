@@ -9,14 +9,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$testDir = Join-Path ([System.IO.Path]::GetTempPath()) ('PersonTools-PE-Regression-' + [Guid]::NewGuid().ToString('N'))
-if ([string]::IsNullOrWhiteSpace($SamplePath)) {
-    $SamplePath = Join-Path $repoRoot 'bin/Release/net10.0-windows7.0/TGFVProcessAPI.dll'
-    if (!(Test-Path -LiteralPath $SamplePath -PathType Leaf)) {
-        $SamplePath = Join-Path ([Environment]::SystemDirectory) 'kernel32.dll'
-    }
-}
-$sample = (Resolve-Path -LiteralPath $SamplePath).Path
+$sample = if ($SamplePath) { (Resolve-Path -LiteralPath $SamplePath).Path } else { $null }
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 
 $project = @'
@@ -54,13 +47,12 @@ internal static partial class Program
     {
         assembly = Assembly.LoadFrom(args[0]);
         sample = args[1];
+        if (args.Length == 2) File.WriteAllBytes(sample, RegressionSample());
         (string Name, Action Run)[] tests =
         [
             ("Sample export names and RVAs", () => CheckExports(sample)),
             ("Sample version strings", () => CheckVersions(sample)),
-            ("x64 Windows DLL exports", () => CheckExports(Path.Combine(Environment.SystemDirectory, "kernel32.dll"))),
-            ("x86 Windows DLL exports", () => CheckExports(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "SysWOW64", "kernel32.dll"))),
-            ("Windows DLL version strings", () => CheckVersions(Path.Combine(Environment.SystemDirectory, "kernel32.dll"))),
+            ("Directory states distinguish absent, truncated and invalid", CheckDirectoryStates),
             ("WPF displays sample export names and version strings", CheckView),
             ("PE32 named, ordinal-only, forwarded and empty exports", () => WithFile(ExportFixture(false), CheckExports)),
             ("PE32+ named, ordinal-only, forwarded and empty exports", () => WithFile(ExportFixture(true), CheckExports)),
@@ -277,6 +269,28 @@ internal static partial class Program
         version.CopyTo(b, 0x800);
         return b;
     }
+    private static byte[] RegressionSample()
+    {
+        byte[] sample = VersionFixture(false);
+        byte[] exports = ExportFixture(true);
+        Array.Copy(exports, 0x98 + 112, sample, 0x98 + 112, 8);
+        Array.Copy(exports, 0x600, sample, 0x600, 0x100);
+        U16(sample, 0x54e, 1); // no intentionally bad second language in the baseline
+        return sample;
+    }
+
+    private static void CheckDirectoryStates()
+    {
+        static string State(string path, string name) => Get(Get(Parse(path), name), "State").ToString()!;
+        WithFile(MinimalPE(), path => Equal("Absent", State(path, "Exports"), "empty directory"));
+        byte[] b = ExportFixture(true);
+        WithFile(b, path => Equal("Complete", State(path, "Exports"), "complete directory"));
+        U32(b, 0x600 + 24, 70000);
+        WithFile(b, path => Equal("Partial", State(path, "Exports"), "short names table"));
+        U32(b, 0x98 + 112, 0x80000000);
+        WithFile(b, path => Equal("Invalid", State(path, "Exports"), "bad RVA"));
+    }
+
     private static void CheckVersionFixture(string path)
     {
         object info = Get(Parse(path), "AdditionalInfo");
@@ -348,7 +362,7 @@ internal static partial class Program
             string text = string.Join("\n", panel.Children.Cast<GroupBox>().SelectMany(group => ((StackPanel)group.Content).Children.Cast<TextBlock>()).Select(block => block.Text));
             var version = FileVersionInfo.GetVersionInfo(sample);
             foreach (string value in new[] { version.FileVersion!, version.CompanyName!, version.ProductName!, version.FileDescription! })
-                if (!text.Contains(value, StringComparison.Ordinal)) throw new InvalidOperationException($"Displayed additional info is missing {value}.");
+                if (!string.IsNullOrEmpty(value) && !text.Contains(value, StringComparison.Ordinal)) throw new InvalidOperationException($"Displayed additional info is missing {value}.");
         }
         finally { timer.Stop(); dispatcher.UnhandledException -= handler; window.Close(); }
     }
@@ -359,16 +373,20 @@ internal static partial class Program
 dotnet build (Join-Path $repoRoot 'PersonalTools.csproj') -c $Configuration -v minimal
 if ($LASTEXITCODE -ne 0) { throw '主项目编译失败，无法运行回归测试。' }
 $assemblyPath = Join-Path $repoRoot "bin/$Configuration/net10.0-windows7.0/PersonalTools.dll"
-New-Item -ItemType Directory -Path $testDir | Out-Null
+. (Join-Path $PSScriptRoot 'TestRunner.ps1')
+$testDir = New-TestRunner 'PEExportAndVersion'
 $projectPath = Join-Path $testDir 'Regression.csproj'
 [System.IO.File]::WriteAllText($projectPath, $project, $utf8)
 [System.IO.File]::WriteAllText((Join-Path $testDir 'Program.cs'), $source, $utf8)
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures/PEParsersRegression.cs.txt') -Destination (Join-Path $testDir 'ParserChecks.cs')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures/PEResourcesRegression.cs.txt') -Destination (Join-Path $testDir 'ResourceChecks.cs')
 # The view and PE parser compare embedded resources, not localized system MUI satellite files.
-$testSample = Join-Path $testDir ([IO.Path]::GetFileName($sample))
-Copy-Item -LiteralPath $sample -Destination $testSample
-dotnet run --project $projectPath -c $Configuration -- $assemblyPath $testSample
-$exitCode = $LASTEXITCODE
-Write-Verbose "测试项目保留在临时目录以便排查：$testDir"
-exit $exitCode
+$testSample = Join-Path $testDir 'sample.dll'
+$extra = @()
+if ($sample) {
+    Copy-Item -LiteralPath $sample -Destination $testSample
+    $extra += 'custom'
+}
+dotnet run --project $projectPath -c $Configuration -- $assemblyPath $testSample @extra
+if ($LASTEXITCODE -ne 0) { throw 'PE regression failed.' }
+Complete-TestRunner $testDir

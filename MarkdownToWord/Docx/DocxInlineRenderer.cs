@@ -22,9 +22,11 @@ namespace PersonalTools.MarkdownToWord.Docx
 
         internal void Render(IEnumerable<Inline>? nodes)
         {
-            if (nodes != null && depth <= DocxBlockRenderer.MaxNestingDepth) RenderChildren(nodes);
+            CheckInlineDepth(nodes);
+            if (nodes != null) RenderChildren(nodes);
         }
 
+        private void CheckInlineDepth(IEnumerable<Inline>? nodes) => DocxLimits.VerifyDepth(depth, nodes as ContainerInline);
         private void RenderChildren(IEnumerable<Inline> nodes) => RenderChildren(nodes, new DocxColorScope(style));
 
         private void RenderChildren(IEnumerable<Inline> nodes, DocxColorScope colors)

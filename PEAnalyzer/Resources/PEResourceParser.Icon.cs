@@ -17,10 +17,20 @@ internal static class PEResourceParserIcon
     private const long MaxOutputBytes = 256L * 1024 * 1024;
 
     internal static void ParseIconInfo(FileStream fs, BinaryReader reader, PEInfo peInfo)
-        => new IconCollector(new ResourceDirectoryReader(new PEImageReader(reader, peInfo)), peInfo.Icons).Collect();
+        => Collect(new ResourceDirectoryReader(new PEImageReader(reader, peInfo), peInfo.IconReport), peInfo);
+
+    private static void Collect(ResourceDirectoryReader resources, PEInfo info)
+    {
+        CollectImages(resources, info.Icons);
+        RecordCount(info);
+    }
+
+    private static void RecordCount(PEInfo info) => info.IconReport.RecordCount(info.Icons.Count);
+    private static void CollectImages(ResourceDirectoryReader resources, List<IconInfo> icons) => new IconCollector(resources, icons).Collect();
 
     private sealed class IconCollector(ResourceDirectoryReader resources, List<IconInfo> icons)
     {
+        private readonly HashSet<ResourceLeaf> consumed = [];
         private long outputBytes;
         private int groupEntriesRemaining = 65_536;
         private readonly Dictionary<uint, bool> namedIconMatches = [];
@@ -29,26 +39,16 @@ internal static class PEResourceParserIcon
 
         private void CollectFrom(ResourceLeaf[] candidates)
         {
-            if (!ReadGroups(candidates)) ReadUngrouped(candidates);
+            VisitGroupCandidates(candidates, MakeImageIndex(candidates));
+            ReadUngrouped(candidates);
         }
 
         private static bool IsIconType(uint type)
             => type is IconType or GroupType || ResourceDirectoryReader.IsNamed(type);
 
-        private bool ReadGroups(ResourceLeaf[] candidates)
-            => CollectGroups(candidates, MakeImageIndex(candidates), icons.Count);
-
         private static IconIndex MakeImageIndex(ResourceLeaf[] candidates) => new(candidates.Where(IsImageLeaf));
         private static bool IsImageLeaf(ResourceLeaf leaf) => leaf.Type == IconType;
         private static bool IsGroupLeaf(ResourceLeaf leaf) => leaf.Type == GroupType;
-
-        private bool CollectGroups(ResourceLeaf[] candidates, IconIndex images, int before)
-        {
-            VisitGroupCandidates(candidates, images);
-            return HasNewIcons(before);
-        }
-
-        private bool HasNewIcons(int before) => icons.Count > before;
 
         private void VisitGroupCandidates(IEnumerable<ResourceLeaf> candidates, IconIndex images)
             => VisitGroups(candidates.Where(IsGroupLeaf), images);
@@ -59,7 +59,8 @@ internal static class PEResourceParserIcon
         }
 
         private bool CanReadNextGroup(ResourceLeaf _) => CanReadGroupEntry;
-        private bool CanReadGroupEntry => !AtOutputLimit && groupEntriesRemaining > 0;
+        private bool CanReadGroupEntry => HasGroupRoom || resources.Report.Skip("分组图标超限", false);
+        private bool HasGroupRoom => !AtOutputLimit && groupEntriesRemaining > 0;
 
         private void ReadGroup(ResourceLeaf group, IconIndex images)
             => ReadGroup(resources.ReadData(group, DirectorySize + ushort.MaxValue * GroupEntrySize), group.Language, images);
@@ -83,6 +84,7 @@ internal static class PEResourceParserIcon
         private void AddGroupImage(ReadOnlySpan<byte> entry, uint language, IconIndex images)
         {
             if (FindGroupImage(entry, language, images) is { } leaf) AddGroupImage(leaf, entry[..8]);
+            else resources.Report.Warn("图标分组引用无效");
         }
 
         private static ResourceLeaf? FindGroupImage(ReadOnlySpan<byte> entry, uint language, IconIndex images)
@@ -95,19 +97,35 @@ internal static class PEResourceParserIcon
         private static bool IsIconByteCount(uint size) => size is > 0 and <= MaxIconBytes - DirectorySize - FileEntrySize;
 
         private void AddGroupImage(ResourceLeaf leaf, ReadOnlySpan<byte> directory)
-            => AddImage(resources.ReadData(leaf, MaxIconBytes), directory);
+        {
+            if (consumed.Add(leaf)) TryGroup(leaf, directory, icons.Count);
+        }
+
+        private void TryGroup(ResourceLeaf leaf, ReadOnlySpan<byte> directory, int before)
+        {
+            AddImage(ReadIcon(leaf), directory);
+            RetryIfUnused(leaf, before);
+        }
+
+        private byte[] ReadIcon(ResourceLeaf leaf) => resources.ReadData(leaf, MaxIconBytes);
+        private void RetryIfUnused(ResourceLeaf leaf, int before)
+        {
+            if (before == icons.Count) consumed.Remove(leaf);
+        }
 
         private void ReadUngrouped(IEnumerable<ResourceLeaf> candidates)
         {
             foreach (ResourceLeaf leaf in candidates.TakeWhile(CanAddAnotherIcon)) ReadUngrouped(leaf);
         }
 
-        private bool CanAddAnotherIcon(ResourceLeaf _) => !AtOutputLimit;
+        private bool CanAddAnotherIcon(ResourceLeaf _) => !AtOutputLimit || resources.Report.Skip("图标数量或大小超限", false);
 
         private void ReadUngrouped(ResourceLeaf leaf)
         {
-            if (IsImageLeaf(leaf) || IsNamedIcon(leaf)) ReadStandalone(resources.ReadData(leaf, MaxIconBytes));
+            if (IsStandalone(leaf) && consumed.Add(leaf)) ReadStandalone(resources.ReadData(leaf, MaxIconBytes));
         }
+
+        private bool IsStandalone(ResourceLeaf leaf) => IsImageLeaf(leaf) || IsNamedIcon(leaf);
 
         private bool IsNamedIcon(ResourceLeaf leaf)
             => ResourceDirectoryReader.IsNamed(leaf.Type) && (MatchesIconName(leaf.Type) || MatchesIconName(leaf.Name));
@@ -179,7 +197,8 @@ internal static class PEResourceParserIcon
 
         private void CountIconBytes(int size) => outputBytes += size;
 
-        private bool CanStoreIcon(int size) => size <= MaxIconBytes && size <= MaxOutputBytes - outputBytes;
+        private bool CanStoreIcon(int size) => Fits(size) || resources.Report.LimitReached("图标输出超限");
+        private bool Fits(int size) => size <= MaxIconBytes && size <= MaxOutputBytes - outputBytes;
         private bool AtOutputLimit => icons.Count >= MaxIcons || outputBytes >= MaxOutputBytes;
     }
 

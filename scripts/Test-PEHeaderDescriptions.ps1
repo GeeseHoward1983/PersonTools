@@ -29,8 +29,8 @@ foreach ($folder in $assets.packageFolders.PSObject.Properties.Name) {
     if (Test-Path -LiteralPath $candidate) { $analyzer = $candidate; break }
 }
 if ($null -eq $analyzer) { throw '找不到 .NET 代码指标程序集。' }
-$testDir = Join-Path ([IO.Path]::GetTempPath()) ('PersonTools-PEHeader-Regression-' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $testDir | Out-Null
+. (Join-Path $PSScriptRoot 'TestRunner.ps1')
+$testDir = New-TestRunner 'PEHeaderDescriptions'
 $utf8 = [Text.UTF8Encoding]::new($false)
 $escapedRoslyn = [Security.SecurityElement]::Escape($roslyn)
 $escapedAnalyzer = [Security.SecurityElement]::Escape($analyzer)
@@ -132,6 +132,6 @@ internal static class Program
 [IO.File]::WriteAllText((Join-Path $testDir 'Regression.csproj'), $project, $utf8)
 [IO.File]::WriteAllText((Join-Path $testDir 'Program.cs'), $source, $utf8)
 $reportPath = Join-Path $testDir 'PEHeaderDescriptions.metrics.json'
-Write-Host "Metrics report: $reportPath"
 dotnet run --project (Join-Path $testDir 'Regression.csproj') -c $Configuration -v:q -- $descriptionPath $MinimumMaintainability $reportPath $MetricsOnly.IsPresent
 if ($LASTEXITCODE -ne 0) { throw 'PE 头描述回归或可维护性检查失败。' }
+Complete-TestRunner $testDir

@@ -13,13 +13,18 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static string ResolveSectionSymbolName(ELFParser parser, ELFSymbol symbol, string name)
         {
             return string.IsNullOrEmpty(name) && IsOrdinarySectionSymbol(symbol)
-                ? ELFSymbolNameResolver.GetSectionName(parser, symbol.StShndx) : name;
+                ? ELFSymbolNameResolver.GetSectionName(parser, (int)symbol.SectionIndex) : name;
         }
 
         private static bool IsOrdinarySectionSymbol(ELFSymbol symbol)
         {
             return (symbol.StInfo & ELFConstants.ST_TYPE_MASK) == (byte)SymbolType.STT_SECTION
-                && symbol.StShndx > 0 && symbol.StShndx < ELFConstants.SHN_LORESERVE;
+                && HasSection(symbol);
+        }
+
+        private static bool HasSection(ELFSymbol symbol)
+        {
+            return symbol.IsExtended ? symbol.ExtendedIndex.HasValue : symbol.StShndx is > 0 and < ELFConstants.SHN_LORESERVE;
         }
 
     }

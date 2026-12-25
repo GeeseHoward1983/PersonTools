@@ -21,16 +21,21 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         internal static ELFDynamicStringData ReadString(ELFParser parser, ulong offset) => ReadString(StringTable(parser), offset);
 
-        private static ELFDynamicStringData ReadString(ReadOnlySpan<byte> table, ulong offset) =>
+        internal static ELFDynamicStringData ReadString(ReadOnlySpan<byte> table, ulong offset) =>
             new(!table.IsEmpty, offset < (ulong)table.Length ? ELFParserUtils.ReadCString(table[(int)offset..]) : string.Empty);
 
-        private static ReadOnlySpan<byte> StringTable(ELFParser parser) =>
-            ReadTable(parser, FindValue(parser, DynamicTag.DT_STRTAB), FindValue(parser, DynamicTag.DT_STRSZ));
+        internal static ReadOnlyMemory<byte> StringMemory(ELFParser parser) =>
+            StringMemory(parser, FindValue(parser, DynamicTag.DT_STRTAB), FindValue(parser, DynamicTag.DT_STRSZ));
 
-        private static ReadOnlySpan<byte> ReadTable(ELFParser parser, ulong? address, ulong? size) =>
-            address is ulong start && size is > 0 ? ReadTableAt(parser, start, size.Value) : [];
+        private static ReadOnlyMemory<byte> StringMemory(ELFParser parser, ulong? address, ulong? size) =>
+            address is ulong start && size is > 0 ? MapStrings(parser, start, size.Value) : default;
 
-        private static ReadOnlySpan<byte> ReadTableAt(ELFParser parser, ulong address, ulong size) =>
-            ELFVirtualAddressReader.ReadFileBytes(parser, address, size, SectionType.SHT_STRTAB);
+        private static ReadOnlyMemory<byte> MapStrings(ELFParser parser, ulong address, ulong size) =>
+            Slice(parser, ELFVirtualAddressReader.FindOffset(parser, address, size, SectionType.SHT_STRTAB), size);
+
+        private static ReadOnlyMemory<byte> Slice(ELFParser parser, ulong? offset, ulong size) =>
+            offset is ulong start ? parser.FileData.AsMemory((int)start, (int)size) : default;
+
+        private static ReadOnlySpan<byte> StringTable(ELFParser parser) => StringMemory(parser).Span;
     }
 }

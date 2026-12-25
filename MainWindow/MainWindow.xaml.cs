@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using PersonalTools.UserControls;
 using System.Windows;
 
@@ -13,6 +14,17 @@ namespace PersonalTools
             ConfigureAnalyzers();
         }
 
+        protected override void OnClosing(CancelEventArgs e)
+        {
+            base.OnClosing(e);
+            if (e is not null) CheckEditor(e);
+        }
+
+        private void CheckEditor(CancelEventArgs args)
+        {
+            if (!args.Cancel) args.Cancel = !MarkdownEditor.ConfirmLeaveDocument();
+        }
+
         private void ConfigureAnalyzers()
         {
             ConfigurePeHost();
@@ -22,7 +34,7 @@ namespace PersonalTools
         private void ConfigurePeHost() => PEHost.AnalyzerFactory = CreatePeAnalyzer;
         private void ConfigureElfHost() => ELFHost.AnalyzerFactory = CreateElfAnalyzer;
 
-        private static PEAnalyzerControl CreatePeAnalyzer() => new PEAnalyzerControl();
-        private static ELFAnalyzerControl CreateElfAnalyzer() => new ELFAnalyzerControl();
+        private static PEAnalyzerControl CreatePeAnalyzer() => new();
+        private static ELFAnalyzerControl CreateElfAnalyzer() => new();
     }
 }

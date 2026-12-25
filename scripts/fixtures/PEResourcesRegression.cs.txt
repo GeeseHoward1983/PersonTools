@@ -153,7 +153,10 @@ internal static partial class Program
 
     private static void CheckSingleIcon(string path, byte expectedBlue)
     {
-        object icon = GetIcons(path).Single();
+        var icons = GetIcons(path);
+        Equal(2, icons.Length, "grouped image and independent language variant");
+        Equal(2, icons.Select(x => ((byte[])Get(x, "Data"))[62]).Distinct().Count(), "deduplicated resource leaves");
+        object icon = icons[0];
         Equal(1, (int)Get(icon, "Width"), "Single icon width");
         Equal(expectedBlue, ((byte[])Get(icon, "Data"))[22 + 40], "Group image language or neutral fallback");
         var factory = assembly.GetType("PersonalTools.PEAnalyzer.IconImageFactory")!;

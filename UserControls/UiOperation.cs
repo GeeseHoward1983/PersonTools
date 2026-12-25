@@ -9,6 +9,23 @@ namespace PersonalTools.UserControls;
 
 internal static class UiOperation
 {
+    public static void WatchInputs(UIElement view, RoutedEventHandler handler)
+    {
+        WatchText(view, handler);
+        WatchSelection(view, handler);
+    }
+
+    private static void WatchText(UIElement view, RoutedEventHandler handler)
+    {
+        WatchRadio(view, handler);
+        WatchEditor(view, handler);
+    }
+
+    private static void WatchEditor(UIElement view, RoutedEventHandler handler) => view.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler(handler.Invoke));
+    private static void WatchRadio(UIElement view, RoutedEventHandler handler) => view.AddHandler(RadioButton.CheckedEvent, handler);
+    private static void WatchSelection(UIElement view, RoutedEventHandler handler) =>
+        view.AddHandler(ComboBox.SelectionChangedEvent, new SelectionChangedEventHandler(handler.Invoke));
+
     public static void PreviewFileDrag(object sender, DragEventArgs e)
     {
         SetDragEffect(e);

@@ -20,7 +20,26 @@ namespace PersonalTools.PEAnalyzer.Parsers
 
         private sealed class ClrDirectoryReader(PEImageReader image, PEInfo info)
         {
-            internal void ReadClrDirectory() => ReadClrHeader(image.MapDirectory(image.Directory(PEConstants.DirectoryClrHeader)));
+            internal void ReadClrDirectory()
+            {
+                BeginMetadata();
+                if (IsDeclared) ReadHeader();
+            }
+
+            private void BeginMetadata() => image.Begin(info.Managed, PEConstants.DirectoryClrHeader);
+            private bool IsDeclared => info.Managed.State != DirectoryState.Absent;
+
+            private void ReadHeader()
+            {
+                ReadClrHeader(HeaderRange);
+                CheckHeader();
+            }
+
+            private PEFileRange HeaderRange => image.MapDirectory(image.Directory(PEConstants.DirectoryClrHeader));
+            private void CheckHeader()
+            {
+                if (info.CLRInfo is null) info.Managed.Warn("CLR 头无效");
+            }
 
             private void ReadClrHeader(PEFileRange range)
             {
@@ -47,7 +66,8 @@ namespace PersonalTools.PEAnalyzer.Parsers
             private void ReadMetadata(PEFileRange range, uint size)
             {
                 if (size is > 0 and <= MaxMetadataBytes && range.Length == size)
-                    CollectPublicTypes(image.ReadBytes(range.Offset, (int)size), info.ExportFunctions);
+                    CollectPublicTypes(image.ReadBytes(range.Offset, (int)size), info);
+                else info.Managed.Warn("元数据范围无效或超限");
             }
         }
 
@@ -71,38 +91,65 @@ namespace PersonalTools.PEAnalyzer.Parsers
 
         private static bool HasDirectory(IMAGE_DATA_DIRECTORY directory) => directory.VirtualAddress != 0 && directory.Size != 0;
 
-        private static void CollectPublicTypes(byte[] bytes, List<ExportFunctionInfo> exports)
+        private static void CollectPublicTypes(byte[] bytes, PEInfo info)
         {
             using var provider = OpenMetadata(bytes);
-            AppendPublicTypes(exports, provider);
+            AppendPublicTypes(info, provider);
         }
 
         private static MetadataReaderProvider OpenMetadata(byte[] bytes)
             => MetadataReaderProvider.FromMetadataImage(ImmutableCollectionsMarshal.AsImmutableArray(bytes));
 
-        private static IEnumerable<ExportFunctionInfo> ReadPublicTypes(MetadataReader reader)
-            => PublicTypeCandidates(reader).OfType<ExportFunctionInfo>();
+        private static IEnumerable<ManagedPublicType> ReadPublicTypes(MetadataReader reader)
+            => PublicTypeCandidates(reader).OfType<ManagedPublicType>();
 
-        private static void AppendPublicTypes(List<ExportFunctionInfo> exports, MetadataReaderProvider provider)
-            => AppendPublicTypes(exports, provider.GetMetadataReader(MetadataReaderOptions.None));
+        private static void AppendPublicTypes(PEInfo info, MetadataReaderProvider provider)
+            => AppendPublicTypes(info, provider.GetMetadataReader(MetadataReaderOptions.None));
 
-        private static void AppendPublicTypes(List<ExportFunctionInfo> exports, MetadataReader reader)
-            => exports.AddRange(ReadPublicTypes(reader).ToArray());
+        private static void AppendPublicTypes(PEInfo info, MetadataReader reader)
+        {
+            CollectTypes(info, reader);
+            ReportMetadata(info, reader);
+        }
 
-        private static IEnumerable<ExportFunctionInfo?> PublicTypeCandidates(MetadataReader reader)
-            => LimitedTypeHandles(reader).Select(TypeExportFactory(reader));
+        private static void CollectTypes(PEInfo info, MetadataReader reader) => info.ManagedPublicTypes.AddRange(ReadPublicTypes(reader).ToArray());
 
-        private static Func<TypeDefinitionHandle, ExportFunctionInfo?> TypeExportFactory(MetadataReader reader)
-            => handle => MakeTypeExport(reader, handle);
+        private static void ReportMetadata(PEInfo info, MetadataReader reader)
+        {
+            CountPublicTypes(info);
+            CheckCount(info.Managed, DefinitionCount(reader));
+        }
+
+        private static void CountPublicTypes(PEInfo info) => info.Managed.RecordCount(info.ManagedPublicTypes.Count);
+        private static int DefinitionCount(MetadataReader reader) => reader.TypeDefinitions.Count;
+        private static void CheckCount(DirectoryReport report, int count)
+        {
+            if (count > PEConstants.MaxExportEntries) report.LimitReached("类型定义超过读取上限");
+        }
+
+        private static IEnumerable<ManagedPublicType?> PublicTypeCandidates(MetadataReader reader)
+            => LimitedTypeHandles(reader).Select(PublicTypeFactory(reader));
+
+        private static Func<TypeDefinitionHandle, ManagedPublicType?> PublicTypeFactory(MetadataReader reader)
+            => handle => ReadType(reader, handle);
+
+        private static ManagedPublicType? ReadType(MetadataReader reader, TypeDefinitionHandle handle)
+        {
+            Utils.BackgroundWork.CheckCancellation();
+            return MakePublicType(reader, handle);
+        }
 
         private static IEnumerable<TypeDefinitionHandle> LimitedTypeHandles(MetadataReader reader)
             => reader.TypeDefinitions.Take(PEConstants.MaxExportEntries);
 
-        private static ExportFunctionInfo? MakeTypeExport(MetadataReader reader, TypeDefinitionHandle handle)
-            => MakeTypeExport(handle, PublicName(reader, handle, MaxNestedTypeDepth));
+        private static ManagedPublicType? MakePublicType(MetadataReader reader, TypeDefinitionHandle handle)
+            => MakePublicType(handle, PublicName(reader, handle, MaxNestedTypeDepth));
 
-        private static ExportFunctionInfo? MakeTypeExport(TypeDefinitionHandle handle, string? name)
-            => string.IsNullOrEmpty(name) ? null : new() { Name = name, Ordinal = MetadataTokens.GetRowNumber(handle) - 1 };
+        private static ManagedPublicType? MakePublicType(TypeDefinitionHandle handle, string? name)
+            => string.IsNullOrEmpty(name) ? null : CreatePublicType(name, handle);
+
+        private static ManagedPublicType CreatePublicType(string name, TypeDefinitionHandle handle)
+            => new(name, MetadataTokens.GetToken(handle));
 
         private static string? PublicName(MetadataReader reader, TypeDefinitionHandle handle, int remainingDepth)
             => handle.IsNil || remainingDepth == 0 ? null : PublicName(reader, reader.GetTypeDefinition(handle), remainingDepth);
@@ -116,7 +163,13 @@ namespace PersonalTools.PEAnalyzer.Parsers
             };
 
         private static string? NestedName(MetadataReader reader, TypeDefinition type, int remainingDepth)
-            => PublicName(reader, type.GetDeclaringType(), remainingDepth - 1) is { } parent ? $"{parent}+{reader.GetString(type.Name)}" : null;
+            => DeclaringName(reader, type, remainingDepth) is { } parent ? NestedTypeName(reader, type, parent) : null;
+
+        private static string? DeclaringName(MetadataReader reader, TypeDefinition type, int remainingDepth)
+            => PublicName(reader, type.GetDeclaringType(), remainingDepth - 1);
+
+        private static string NestedTypeName(MetadataReader reader, TypeDefinition type, string parent)
+            => $"{parent}+{reader.GetString(type.Name)}";
 
         private static string Qualify(string ns, string name) => ns.Length == 0 ? name : $"{ns}.{name}";
     }

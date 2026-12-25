@@ -17,14 +17,18 @@ namespace PersonalTools.ELFAnalyzer.Presentation
             return section == null ? [] : FormatEntries(parser, section);
         }
 
-        private static List<ELFRelocationInfo> FormatEntries(ELFParser parser, ELFRelocationSectionData section)
+        internal static List<ELFRelocationInfo> FormatEntries(ELFParser parser, ELFRelocationSectionData section)
         {
             return section.Entries.ConvertAll(new RelocationFormatter(parser, section).Format);
         }
 
         private sealed record RelocationFormatter(ELFParser Parser, ELFRelocationSectionData Section)
         {
-            internal ELFRelocationInfo Format(ELFRelocationEntryData entry) => CreateInfo(Parser, Section, entry);
+            private string Target { get; } = Label(Parser, Section.Target);
+            private string Symbols { get; } = Label(Parser, Section.SymbolTable);
+            private static string Label(ELFParser parser, uint index) => index == 0 ? "—" : $"[{index}] {ELFSymbolNameResolver.GetSectionName(parser, (int)index)}";
+            internal ELFRelocationInfo Format(ELFRelocationEntryData entry) => CreateInfo(Parser, Section, entry) with
+            { SectionIndex = Section.Index, TargetSection = Target, SymbolTable = Symbols };
         }
 
         private static ELFRelocationInfo CreateInfo(ELFParser parser, ELFRelocationSectionData section, ELFRelocationEntryData entry)

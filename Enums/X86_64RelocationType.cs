@@ -45,6 +45,9 @@ namespace PersonalTools.Enums
         R_X86_64_TLSDESC_CALL = 35,    /* Marker for call through TLS descriptor. */
         R_X86_64_TLSDESC = 36,         /* TLS descriptor. */
         R_X86_64_IRELATIVE = 37,       /* Adjust indirectly by program base */
-        R_X86_64_RELATIVE64 = 38       /* 64-bit adjust by program base */
+        R_X86_64_RELATIVE64 = 38,      /* 64-bit adjust by program base */
+        // LLVM 20.1.8 BinaryFormat/ELFRelocs/x86_64.def: relaxable GOT loads.
+        R_X86_64_GOTPCRELX = 41,
+        R_X86_64_REX_GOTPCRELX = 42,
     }
 }

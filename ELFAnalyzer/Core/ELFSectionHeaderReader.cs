@@ -20,7 +20,7 @@ namespace PersonalTools.ELFAnalyzer.Core
         // 节标志位 → 字符（顺序与 readelf 一致）
         private static readonly (SectionAttributes Flag, char Char)[] s_sectionFlagChars = ELFLabelTable.SectionFlags(ELFSectionLabels.Flags);
 
-        public static string GetSectionFlags(ulong flags) => new(FlagChars(flags).ToArray());
+        public static string GetSectionFlags(ulong flags) => new([.. FlagChars(flags)]);
         private static IEnumerable<char> FlagChars(ulong flags) => MatchingFlags(flags).Select(FlagChar);
         private static IEnumerable<(SectionAttributes Flag, char Char)> MatchingFlags(ulong flags) => s_sectionFlagChars.Where(new FlagFilter(flags).Matches);
         private static char FlagChar((SectionAttributes Flag, char Char) item) => item.Char;
@@ -41,7 +41,7 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         internal static ELFSectionHeader ReadSectionZero(ELFParser parser) => ReadFirstEntry(parser, Layout(parser, 1));
         private static ELFSectionHeader ReadFirstEntry(ELFParser parser, ELFTableLayout table) => table.Count == 1 ? ReadEntry(parser, table, 0) : default;
-        private static ulong SectionCount(ELFParser parser) => parser.Header.e_shnum != 0 ? parser.Header.e_shnum : parser.SectionZero.sh_size;
+        private static ulong SectionCount(ELFParser parser) => parser.Header.E_shnum != 0 ? parser.Header.E_shnum : parser.SectionZero.sh_size;
 
         private sealed record TableReader(ELFParser Parser, ELFTableLayout Table)
         {
@@ -49,7 +49,7 @@ namespace PersonalTools.ELFAnalyzer.Core
         }
 
         private static ELFTableLayout Layout(ELFParser parser, ulong count) =>
-            ELFTableLayout.Create(parser.FileData, parser.Header.e_shoff, parser.Header.e_shentsize, count, RecordSize(parser));
+            ELFTableLayout.Create(parser.FileData, parser.Header.E_shoff, parser.Header.E_shentsize, count, RecordSize(parser));
 
         private static int RecordSize(ELFParser parser) => parser.Is64Bit ? ELFConstants.SectionHeaderSize64 : ELFConstants.SectionHeaderSize32;
 

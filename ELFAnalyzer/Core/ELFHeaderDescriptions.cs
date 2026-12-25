@@ -9,7 +9,7 @@ namespace PersonalTools.ELFAnalyzer.Core
     {
         internal static string GetArchitectureName(ELFHeader header)
         {
-            return ELFParserUtils.GetTypeName(typeof(EMachine), header.e_machine, "");
+            return ELFParserUtils.GetTypeName(typeof(EMachine), header.E_machine, "");
         }
 
         internal static string GetELFClassName(ELFHeader header)
@@ -24,7 +24,7 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         internal static string GetELFTypeName(ELFHeader header)
         {
-            return ELFParserUtils.GetTypeName(typeof(ELFType), header.e_type, "");
+            return ELFParserUtils.GetTypeName(typeof(ELFType), header.E_type, "");
         }
 
         // EI_OSABI 码 → 名称（数据表取代原 switch；未命中回退到 "OS/ABI Unknown"）
@@ -52,14 +52,14 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         internal static string GetMachineDescription(ELFHeader header)
         {
-            return s_machineDescriptions.TryGetValue((EMachine)header.e_machine, out string? description)
+            return s_machineDescriptions.TryGetValue((EMachine)header.E_machine, out string? description)
                 ? description
                 : GetArchitectureName(header);
         }
 
         internal static string GetFileTypeDescription(ELFHeader header)
         {
-            return (ELFType)header.e_type switch
+            return (ELFType)header.E_type switch
             {
                 ELFType.ET_NONE => "未指定类型",
                 ELFType.ET_REL => "可重定位文件",
@@ -72,12 +72,12 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         internal static string GetEntryPointAddress(ELFHeader header)
         {
-            return ELFParserUtils.FormatAddress(header.e_entry);
+            return ELFParserUtils.FormatAddress(header.E_entry);
         }
 
         internal static string GetHeaderSize(ELFHeader header)
         {
-            return $"{header.e_ehsize} (bytes)";
+            return $"{header.E_ehsize} (bytes)";
         }
 
         private static string GetMIPSArchitectureName(uint flags) => MipsArchitecture(flags & 0xF0000000);
@@ -147,7 +147,7 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static string? MemoryModel(uint flags) => (flags & 3) switch { 0 => "tso", 1 => "pso", 2 => "rmo", _ => null };
         private static IEnumerable<string> AppendLabel(IEnumerable<string> labels, string? label) => label == null ? labels : labels.Append(label);
 
-        internal static string GetFormattedELFFlags(ELFHeader header) => string.Join(", ", ArchitectureFlags(header.e_machine, header.e_flags));
+        internal static string GetFormattedELFFlags(ELFHeader header) => string.Join(", ", ArchitectureFlags(header.E_machine, header.E_flags));
         private static IEnumerable<string> ArchitectureFlags(ushort machine, uint flags) => machine switch
         {
             (ushort)EMachine.EM_MIPS => GetMIPSFormattedELFFlags(flags),

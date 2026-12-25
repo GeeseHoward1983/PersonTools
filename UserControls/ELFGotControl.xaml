@@ -9,7 +9,7 @@
     <GroupBox x:Name="GotGroupBox" Header="GOT 表" Margin="5">
         <DataGrid Name="ELFGotDataGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Margin="5">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="序号" Binding="{Binding Number}" Width="*"/>
+                <DataGridTextColumn Header="序号" Binding="{Binding Number}" SortMemberPath="NumericIndex" Width="*"/>
                 <DataGridTextColumn Header="GOT地址" Binding="{Binding Offset}" Width="2*"/>
                 <DataGridTextColumn Header="存储值" Binding="{Binding Value}" Width="2*"/>
                 <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="*"/>

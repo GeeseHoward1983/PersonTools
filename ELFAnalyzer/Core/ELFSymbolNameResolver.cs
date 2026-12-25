@@ -6,10 +6,10 @@ namespace PersonalTools.ELFAnalyzer.Core
     internal static class ELFSymbolNameResolver
     {
         internal static string GetSymbolName(ELFParser parser, ELFSymbol symbol, SectionType type, int index) =>
-            WithVersion(ReadName(parser, type, symbol.StName), parser, symbol, type, index);
+            WithVersion(ReadName(parser, type, symbol), parser, symbol, type, index);
 
-        private static string ReadName(ELFParser parser, SectionType type, uint offset) =>
-            ReadString(parser, parser.LinkedStrTabIdx.GetValueOrDefault(type), offset);
+        private static string ReadName(ELFParser parser, SectionType type, ELFSymbol symbol) =>
+            ReadString(parser, symbol.StringTable ?? parser.LinkedStrTabIdx.GetValueOrDefault(type), symbol.StName);
 
         private static string WithVersion(string name, ELFParser parser, ELFSymbol symbol, SectionType type, int index) =>
             name + (name.Length != 0 && type == SectionType.SHT_DYNSYM ? VersionSuffix(parser, symbol, index) : "");

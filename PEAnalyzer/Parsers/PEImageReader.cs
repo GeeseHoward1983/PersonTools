@@ -10,6 +10,31 @@ namespace PersonalTools.PEAnalyzer.Parsers
     internal sealed class PEImageReader(BinaryReader reader, PEInfo info)
     {
         private const int MaxNameBytes = 1024;
+        internal DirectoryReport Report => info.CurrentDirectory;
+        internal void Begin(DirectoryReport report, int index)
+        {
+            SetReport(report);
+            Inspect(Directory(index));
+        }
+
+        private void SetReport(DirectoryReport report) => info.CurrentDirectory = report;
+
+        private void Inspect(IMAGE_DATA_DIRECTORY directory)
+        {
+            Report.Declare(directory);
+            InspectDeclared(directory);
+        }
+
+        private void InspectDeclared(IMAGE_DATA_DIRECTORY directory)
+        {
+            if (Report.State != DirectoryState.Absent) ValidateRange(Report, directory);
+        }
+
+        private void ValidateRange(DirectoryReport report, IMAGE_DATA_DIRECTORY directory)
+        {
+            if (directory.Size == 0 || MapDirectory(directory).Length < directory.Size) report.Warn("目录范围无效或被截断");
+        }
+
         internal bool Is64Bit => PEParserUtils.Is64Bit(info.OptionalHeader);
         internal ulong ImageBase => info.OptionalHeader.ImageBase;
 
@@ -47,6 +72,12 @@ namespace PersonalTools.PEAnalyzer.Parsers
             => ReadAt(reader.BaseStream, offset, buffer);
 
         private static void ReadAt(Stream stream, long offset, Span<byte> buffer)
+        {
+            Utils.AnalysisBudget.Charge(buffer.Length);
+            ReadExact(stream, offset, buffer);
+        }
+
+        private static void ReadExact(Stream stream, long offset, Span<byte> buffer)
         {
             stream.Position = offset;
             stream.ReadExactly(buffer);

@@ -36,18 +36,47 @@ public partial class FileTabHostControl : UserControl
         if (dialog.ShowDialog() == true) OpenOrUpdateFiles(dialog.FileNames);
     }
 
-    private void Exit_Click(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+    private void Exit_Click(object sender, RoutedEventArgs e) => Application.Current.MainWindow?.Close();
     private void Host_PreviewDragOver(object sender, DragEventArgs e) => UiOperation.PreviewFileDrag(sender, e);
     private void Host_Drop(object sender, DragEventArgs e) => UiOperation.ForwardFileDrop(e, OpenOrUpdateFiles);
 
+    private const int TabLimit = 8;
     private void OpenOrUpdateFiles(IReadOnlyList<string> files)
     {
-        foreach (string file in files) OpenOrUpdate(file);
+        new OpenBatch(this).Open(files);
     }
 
-    private void OpenOrUpdate(string path) => UiOperation.Use(NormalizeFile(path), OpenNormalizedFile);
-    private static string? NormalizeFile(string path) => ExistingFile(TryFullPath(path));
-    private static string? ExistingFile(string? path) => File.Exists(path) ? path : null;
+    private sealed class OpenBatch(FileTabHostControl host)
+    {
+        private int skipped;
+        public void Open(IReadOnlyList<string> files)
+        {
+            foreach (string path in files) Visit(path);
+            ReportSkipped();
+        }
+
+        private void ReportSkipped()
+        {
+            if (skipped > 0) ReportLimit();
+        }
+
+        private void Visit(string path)
+        {
+            if (host.AtCapacity(path)) skipped++;
+            else host.OpenOrUpdate(path);
+        }
+
+        private void ReportLimit() => MessageHelper.ShowWarning($"每个分析器最多打开 {TabLimit} 个页签，已跳过 {skipped} 个文件。");
+    }
+
+    private bool AtCapacity(string file) => openTabs.Count >= TabLimit && !IsOpen(file);
+    private bool IsOpen(string file) => openTabs.ContainsKey(TryFullPath(file) ?? string.Empty);
+
+    private void OpenOrUpdate(string path) => UiOperation.Use(TryFullPath(path), OpenIfAvailable);
+    private void OpenIfAvailable(string path)
+    {
+        if (openTabs.ContainsKey(path) || File.Exists(path)) OpenNormalizedFile(path);
+    }
 
     private static string? TryFullPath(string path) => OperationGuard.Run(() => Path.GetFullPath(path), InvalidPath);
 
@@ -56,7 +85,8 @@ public partial class FileTabHostControl : UserControl
 
     private void OpenNormalizedFile(string path) => UiOperation.Use(GetOrCreate(path), LoadTab);
     private AnalysisTab? GetOrCreate(string path) => openTabs.TryGetValue(path, out var tab) ? tab : CreateTab(path, AnalyzerFactory);
-    private AnalysisTab? CreateTab(string path, Func<IFileAnalyzerView>? factory) => factory is null ? null : CreateTab(path, factory());
+    private AnalysisTab? CreateTab(string path, Func<IFileAnalyzerView>? factory) => factory is null ? null : CreateWithinLimit(path, factory);
+    private AnalysisTab? CreateWithinLimit(string path, Func<IFileAnalyzerView> factory) => openTabs.Count < TabLimit ? CreateTab(path, factory()) : null;
 
     private AnalysisTab CreateTab(string path, IFileAnalyzerView view)
     {

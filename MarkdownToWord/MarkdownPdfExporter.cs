@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.Web.WebView2.Core;
 
 namespace PersonalTools.MarkdownToWord;
@@ -8,39 +7,23 @@ internal sealed class MarkdownPdfExporter(CoreWebView2Environment environment, I
     private const double A4Width = 210.0 / 25.4;
     private const double A4Height = 297.0 / 25.4;
 
-    public Task ExportAsync(string path, string markdown, string? baseDirectory) =>
-        ExportAsync(path, markdown, baseDirectory, MarkdownPreviewFile.Create());
+    public async Task ExportAsync(string path, string markdown, string? baseDirectory) =>
+        await RenderAsync(path, await MakeSnapshot(markdown, baseDirectory).ConfigureAwait(true)).ConfigureAwait(true);
 
-    private async Task ExportAsync(string path, string markdown, string? baseDirectory, MarkdownPreviewFile snapshot)
+    private static Task<MarkdownPreviewPage> MakeSnapshot(string markdown, string? directory) =>
+        Task.Run(() => MarkdownPreviewPage.Create(markdown, directory));
+
+    private async Task RenderAsync(string path, MarkdownPreviewPage snapshot) =>
+        await PrintAsync(path, snapshot, await CreateController().ConfigureAwait(true)).ConfigureAwait(true);
+
+    private Task<CoreWebView2Controller> CreateController() => environment.CreateCoreWebView2ControllerAsync(parentWindow);
+
+    private async Task PrintAsync(string path, MarkdownPreviewPage snapshot, CoreWebView2Controller controller)
     {
-        using (snapshot) await RenderSnapshot(path, snapshot, markdown, baseDirectory);
+        using (var page = CreatePage(controller, snapshot)) await page.PrintAsync(path).ConfigureAwait(true);
     }
 
-    private ConfiguredTaskAwaitable RenderSnapshot(string path, MarkdownPreviewFile snapshot, string markdown, string? baseDirectory) =>
-        RenderAsync(path, snapshot, snapshot.WriteHtml(markdown, baseDirectory)).ConfigureAwait(true);
-
-    // A private controller keeps editor updates and other preview navigations out of the export.
-    private async Task RenderAsync(string path, MarkdownPreviewFile snapshot, string address) =>
-        await AwaitPage(path, address, await CreatePageAsync(snapshot).ConfigureAwait(true));
-
-    private Task<MarkdownPdfPage> CreatePageAsync(MarkdownPreviewFile snapshot) => CreatePageAsync(snapshot, PrintSettings());
-
-    private async Task<MarkdownPdfPage> CreatePageAsync(MarkdownPreviewFile snapshot, CoreWebView2PrintSettings settings) =>
-        new(await CreateController(), snapshot, settings);
-
-    private ConfiguredTaskAwaitable<CoreWebView2Controller> CreateController() =>
-        environment.CreateCoreWebView2ControllerAsync(parentWindow).ConfigureAwait(true);
-
-    private static ConfiguredTaskAwaitable AwaitPage(string path, string address, MarkdownPdfPage page) =>
-        RenderPageAsync(path, address, page).ConfigureAwait(true);
-
-    private static async Task RenderPageAsync(string path, string address, MarkdownPdfPage page)
-    {
-        using (page) await PrintPage(path, address, page);
-    }
-
-    private static ConfiguredTaskAwaitable PrintPage(string path, string address, MarkdownPdfPage page) =>
-        page.PrintAsync(path, address).ConfigureAwait(true);
+    private MarkdownPdfPage CreatePage(CoreWebView2Controller controller, MarkdownPreviewPage snapshot) => new(controller, snapshot, PrintSettings());
 
     private CoreWebView2PrintSettings PrintSettings() => A4(ColorPrint(environment.CreatePrintSettings()));
 

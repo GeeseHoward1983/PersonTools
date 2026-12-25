@@ -9,9 +9,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $project = Join-Path $root 'PersonalTools.csproj'
-$temp = Join-Path ([IO.Path]::GetTempPath()) ("PersonTools-$SourceDirectory-Metrics-" + [Guid]::NewGuid().ToString('N'))
 $utf8 = [Text.UTF8Encoding]::new($false)
-New-Item -ItemType Directory -Path $temp | Out-Null
+. (Join-Path $PSScriptRoot 'TestRunner.ps1')
+$temp = New-TestRunner "$SourceDirectory-Metrics"
 dotnet restore $project -v:q
 if ($LASTEXITCODE -ne 0) { throw 'Project restore failed.' }
 $inputJson = dotnet msbuild $project '-t:GenerateGlobalUsings,ResolveReferences' "-p:Configuration=$Configuration" '-getItem:Compile,ReferencePath' '-getProperty:DefineConstants,MSBuildToolsPath' -v:q
@@ -48,5 +48,5 @@ $report = Join-Path $temp 'metrics.json'
 $metricOptions = @()
 if ($IncludeFieldsAndTypes) { $metricOptions += '--include-fields-and-types' }
 dotnet run --project $runner -c $Configuration -- $inputFile (Join-Path $root $SourceDirectory) "$MinimumMaintainability" $report @metricOptions
-Write-Host "Report: $report"
 if ($LASTEXITCODE -ne 0) { throw "Metrics check failed." }
+Complete-TestRunner $temp

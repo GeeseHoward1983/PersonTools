@@ -8,9 +8,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $project = Join-Path $root 'PersonalTools.csproj'
-$temp = Join-Path ([IO.Path]::GetTempPath()) ('PersonTools-Utils-' + [Guid]::NewGuid().ToString('N'))
 $utf8 = [Text.UTF8Encoding]::new($false)
-New-Item -ItemType Directory -Path $temp | Out-Null
+. (Join-Path $PSScriptRoot 'TestRunner.ps1')
+$temp = New-TestRunner 'Utils'
 dotnet restore $project -v:q
 if ($LASTEXITCODE -ne 0) { throw 'Project restore failed.' }
 $inputJson = dotnet msbuild $project '-t:GenerateGlobalUsings,ResolveReferences' "-p:Configuration=$Configuration" '-getItem:Compile,ReferencePath' '-getProperty:DefineConstants,LangVersion,MSBuildToolsPath' -v:q
@@ -45,10 +45,9 @@ $runner = Join-Path $temp 'Metrics.csproj'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Utils.Metrics.cs.txt') -Destination (Join-Path $temp 'Program.cs')
 $report = Join-Path $temp 'metrics.json'
 dotnet run --project $runner -c $Configuration -- $inputFile (Join-Path $root 'Utils') "$MinimumMaintainability" $report
-Write-Host "Report: $report"
 if ($LASTEXITCODE -ne 0) { throw "Metrics check failed." }
 
-if ($MetricsOnly) { return }
+if ($MetricsOnly) { Complete-TestRunner $temp; return }
 $regressionDir = Join-Path $temp 'regression'
 New-Item -ItemType Directory -Path $regressionDir | Out-Null
 $regression = Join-Path $regressionDir 'Regression.csproj'
@@ -68,3 +67,4 @@ $sourceRoot = [Security.SecurityElement]::Escape($root)
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Utils.Regression.cs.txt') -Destination (Join-Path $regressionDir 'Program.cs')
 dotnet run --project $regression -c $Configuration
 if ($LASTEXITCODE -ne 0) { throw 'Utils regression failed.' }
+Complete-TestRunner $temp

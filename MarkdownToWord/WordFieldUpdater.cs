@@ -17,9 +17,18 @@ namespace PersonalTools.MarkdownToWord
         private const int WdAlertsNone = 0;
         private const int MsoAutomationSecurityForceDisable = 3;
         private static readonly TimeSpan WordTimeout = TimeSpan.FromSeconds(60);
+        internal static bool IsRefreshRunning => UpdateRequest.IsRunning;
 
         /// <summary>刷新正文、页眉页脚等域及目录，保存成功返回 true；失败保留原文件。</summary>
         public static bool TryUpdateFields(string docxPath) => TryOperation(() => UpdateFile(docxPath));
+
+        internal static bool TryUpdateExportedFields(string path, byte[] version) => TryOperation(() => UpdateExport(path, version));
+
+        private static bool UpdateExport(string path, byte[] version) =>
+            UpdateExport(Type.GetTypeFromProgID("Word.Application"), GetDocumentPath(path), version);
+
+        private static bool UpdateExport(Type? wordType, string path, byte[] version) =>
+            wordType != null && !new FileInfo(path).IsReadOnly && new UpdateSession(wordType, path, version).Run();
 
         private static bool UpdateFile(string docxPath) => UpdateExistingFile(GetDocumentPath(docxPath));
 
@@ -52,15 +61,15 @@ namespace PersonalTools.MarkdownToWord
 
         private static bool UpdateWorkingCopy(Type wordType, string fullPath) => new UpdateSession(wordType, fullPath).Run();
 
-        private sealed class UpdateSession(Type wordType, string path)
+        private sealed record UpdateSession(Type WordType, string Path, byte[]? Expected = null)
         {
             public bool Run()
             {
-                using CancellationTokenSource timeout = new();
-                return Update(timeout);
+                using CancellationTokenSource timeout = new(); return Update(timeout);
             }
 
-            private bool Update(CancellationTokenSource timeout) => UpdateWithTimeout(wordType, path, timeout, WordTimeout);
+            private bool Update(CancellationTokenSource timeout) => RunRequest(CreateRequest(timeout));
+            private UpdateRequest CreateRequest(CancellationTokenSource timeout) => new(WordType, Path, timeout, WordTimeout, Expected);
         }
 
         private static bool UpdateWithTimeout(Type wordType, string fullPath, CancellationTokenSource timeout, TimeSpan wait) =>
@@ -71,22 +80,32 @@ namespace PersonalTools.MarkdownToWord
             using (request) { return request.Run(); }
         }
 
-        private sealed class UpdateRequest(Type wordType, string source, CancellationTokenSource timeout, TimeSpan wait) : IDisposable
+        private sealed class UpdateRequest(Type wordType, string source, CancellationTokenSource timeout, TimeSpan wait, byte[]? expected = null) : IDisposable
         {
+            private static readonly SemaphoreSlim WorkerSlot = new(1, 1);
+            internal static bool IsRunning => WorkerSlot.CurrentCount == 0;
             private readonly CancellationToken token = timeout.Token;
-            private readonly byte[] version = WordFieldFile.Fingerprint(source);
+            private readonly byte[] version = ExpectedVersion(source, expected);
+            private static byte[] ExpectedVersion(string path, byte[]? supplied) => supplied ?? WordFieldFile.Fingerprint(path);
             private readonly string output = WordFieldFile.ReserveOutput(source);
             private Task<bool> worker = Task.FromResult(false);
+            private bool ownsSlot;
 
-            public bool Run()
+            public bool Run() => TryAcquire() && RunOwned();
+            private bool TryAcquire() => ownsSlot = WorkerSlot.Wait(0);
+
+            private bool RunOwned()
             {
                 worker = Launch();
                 return WaitAndCommit();
             }
 
-            private Task<bool> Launch() => StartUpdateTask(new Task<bool>(Refresh));
+            private Task<bool> Launch() => StartUpdateTask(CreateWorker());
+            private Task<bool> CreateWorker() => new(Refresh);
 
-            private bool WaitAndCommit() => WaitForUpdate(worker, timeout, wait) && WordFieldFile.Commit(source, output, version);
+            private bool WaitAndCommit() => CompletedInTime() && CommitVersion();
+            private bool CompletedInTime() => WaitForUpdate(worker, timeout, wait);
+            private bool CommitVersion() => WordFieldFile.Commit(source, output, version);
             private bool Refresh() => TryOperation(StartWord);
 
             private bool StartWord()
@@ -121,9 +140,12 @@ namespace PersonalTools.MarkdownToWord
             private FileStream OpenInput() => File.OpenRead(source);
 
             private object OpenVersion(dynamic documents, FileStream input) =>
-                IsExpectedVersion(input) ? OpenReadOnly(documents) : throw new IOException("Word 更新前源文件已变更。");
+                IsExpectedVersion(input) ? OpenReadOnly(documents) : throw SourceChanged();
 
-            private bool IsExpectedVersion(FileStream input) => version.AsSpan().SequenceEqual(SHA256.HashData(input));
+            private static IOException SourceChanged() => new("Word 更新前源文件已变更。");
+
+            private bool IsExpectedVersion(FileStream input) => MatchesVersion(SHA256.HashData(input));
+            private bool MatchesVersion(byte[] digest) => version.AsSpan().SequenceEqual(digest);
 
             private object OpenReadOnly(dynamic documents)
             {
@@ -154,11 +176,23 @@ namespace PersonalTools.MarkdownToWord
             // 超时的 SaveAs2 可能仍在使用输出路径；在工作线程结束后才可释放该路径。
             public void Dispose()
             {
-                if (worker.IsCompleted) DeleteOutput();
+                if (worker.IsCompleted) Finish();
                 else DeleteAfterWorker();
             }
 
-            private void DeleteAfterWorker() => _ = worker.ContinueWith(_ => DeleteOutput(), TaskScheduler.Default);
+            private void DeleteAfterWorker() => _ = worker.ContinueWith(FinishWorker, TaskScheduler.Default);
+            private void FinishWorker(Task<bool> _) => Finish();
+
+            private void Finish()
+            {
+                try { DeleteOutput(); }
+                finally { ReleaseSlot(); }
+            }
+
+            private void ReleaseSlot()
+            {
+                if (ownsSlot) WorkerSlot.Release();
+            }
 
             private void DeleteOutput() => TryCleanup(() => File.Delete(output));
         }

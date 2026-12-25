@@ -17,7 +17,20 @@ public partial class RsaEncryptionControl : UserControl
     public RsaEncryptionControl()
     {
         InitializeComponent();
-        UiOperation.SetSelection(RsaKeySizeComboBox, KeySizes(), 2);
+        Setup();
+    }
+
+    private void Setup()
+    {
+        BindKeySizes();
+        UiOperation.WatchInputs(this, InputChanged);
+    }
+
+    private void BindKeySizes() => UiOperation.SetSelection(RsaKeySizeComboBox, KeySizes(), 2);
+
+    private void InputChanged(object sender, RoutedEventArgs e)
+    {
+        InvalidateWork();
     }
 
     private static KeySizeOption[] KeySizes() => [Legacy512, Legacy1024, Recommended, Stronger, Largest];
@@ -47,9 +60,8 @@ public partial class RsaEncryptionControl : UserControl
     private void Decrypt(string input) => WithPrivateKey(key => Decrypt(input, key));
 
     private void Decrypt(string input, string key) =>
-        UiOperation.RunInput(() => ShowInput(DecryptText(input, key)), "RSA解密失败");
+        UiOperation.RunInput(() => ShowInput(RsaCryptoService.DecryptBytes(input, key)), "RSA解密失败");
 
-    private string DecryptText(string input, string key) => RsaCryptoService.Decrypt(input, key, TextMode);
 
     private void RsaSign_Click(object sender, RoutedEventArgs e) =>
         UiOperation.WithText(RsaInput, "请输入要签名的数据", Sign);
@@ -82,7 +94,11 @@ public partial class RsaEncryptionControl : UserControl
     private void WithPublicKey(Action<string> action) => UiOperation.WithText(RsaPublicKey, "请输入公钥", action);
     private void WithPrivateKey(Action<string> action) => UiOperation.WithText(RsaPrivateKey, "请输入私钥", action);
     private void ShowResult(string value) => RsaResult.Text = value;
-    private void ShowInput(string value) => RsaInput.Text = value;
+    private void ShowInput(byte[] bytes)
+    {
+        if (TextMode && !ConvertUtils.RequiresHex(bytes)) RsaInput.Text = ConvertUtils.OutputString(bytes, false);
+        else ShowFileHex(Convert.ToHexString(bytes));
+    }
 
     private void RsaGenerateKeyPair_Click(object sender, RoutedEventArgs e)
     {
@@ -124,7 +140,11 @@ public partial class RsaEncryptionControl : UserControl
         Title = title,
     };
 
-    private void ReadKey(string path, KeyTarget target) => UseKey(File.ReadAllText(path), target);
+    private async void ReadKey(string path, KeyTarget target) => await ImportAsync(path, target).ConfigureAwait(true);
+    private Task ImportAsync(string path, KeyTarget target) => keyGeneration.RunFileAsync(path, ReadPem, Importer(target), target.ErrorContext);
+    private Action<string> Importer(KeyTarget target) => pem => UseKey(pem, target);
+
+    private static string ReadPem(string path) => System.Text.Encoding.UTF8.GetString(FileDropHelper.ReadDisplayBytes(path)).TrimStart('\uFEFF');
 
     private void UseKey(string pem, KeyTarget target)
     {

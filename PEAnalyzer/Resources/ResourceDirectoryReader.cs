@@ -5,8 +5,20 @@ using System.Text;
 namespace PersonalTools.PEAnalyzer.Resources;
 
 /// <summary>目录、名称和数据描述符相对资源根寻址；只有实际数据使用 RVA。</summary>
-internal sealed class ResourceDirectoryReader(PEImageReader image)
+internal sealed class ResourceDirectoryReader(PEImageReader image, DirectoryReport report)
 {
+    internal DirectoryReport Report { get; } = Begin(image, report);
+    private static DirectoryReport Begin(PEImageReader image, DirectoryReport report)
+    {
+        image.Begin(report, PEConstants.DirectoryResource);
+        return Reset(report);
+    }
+
+    private static DirectoryReport Reset(DirectoryReport report)
+    {
+        report.ResetPresence();
+        return report;
+    }
     private const int DirectoryHeaderSize = 16;
     private const int EntrySize = 8;
     private const uint DirectoryFlag = 0x80000000;
@@ -22,7 +34,13 @@ internal sealed class ResourceDirectoryReader(PEImageReader image)
         => FindTypes(matchesType).SelectMany(ReadType);
 
     private IEnumerable<IMAGE_RESOURCE_DIRECTORY_ENTRY> FindTypes(Func<uint, bool> matchesType)
-        => ReadEntries(0).Where(TypeFilter(matchesType));
+        => ReadEntries(0).Where(TypeFilter(matchesType)).Select(MarkFound);
+
+    private IMAGE_RESOURCE_DIRECTORY_ENTRY MarkFound(IMAGE_RESOURCE_DIRECTORY_ENTRY entry)
+    {
+        Report.Found();
+        return entry;
+    }
 
     private static Func<IMAGE_RESOURCE_DIRECTORY_ENTRY, bool> TypeFilter(Func<uint, bool> matchesType)
         => entry => matchesType(entry.NameOrId);
@@ -63,8 +81,9 @@ internal sealed class ResourceDirectoryReader(PEImageReader image)
     private IEnumerable<int> EntryIndices(uint first, int declared)
         => Enumerable.Range(0, BoundedEntryCount(first, declared)).TakeWhile(HasEntryBudget);
 
-    private int BoundedEntryCount(uint first, int declared) => (int)Math.Min(declared, (root.Length - first) / EntrySize);
-    private bool HasEntryBudget(int _) => entriesRemaining > 0;
+    private int BoundedEntryCount(uint first, int declared) => Bound(declared, (root.Length - first) / EntrySize);
+    private int Bound(int declared, long available) => declared <= available ? declared : Report.Skip("资源目录截断", (int)available);
+    private bool HasEntryBudget(int _) => entriesRemaining > 0 || Report.Skip("资源条目超限", false);
 
     private Func<int, IMAGE_RESOURCE_DIRECTORY_ENTRY> EntryReader(uint first)
         => index => ReadEntryAt(first, index);
@@ -101,14 +120,14 @@ internal sealed class ResourceDirectoryReader(PEImageReader image)
     private string DecodeName(uint start, int size) => Encoding.Unicode.GetString(image.ReadBytes(root.Offset + start, size));
 
     private byte[] ReadPayload(IMAGE_RESOURCE_DATA_ENTRY entry, int maximumBytes)
-        => CanReadPayload(entry.Size, maximumBytes) ? ReadMappedPayload(entry) : [];
+        => CanReadPayload(entry.Size, maximumBytes) ? ReadMappedPayload(entry) : Report.Skip("资源大小超限", Array.Empty<byte>());
 
     private bool CanReadPayload(uint size, int maximumBytes) => size <= maximumBytes && size <= bytesRemaining;
 
     private byte[] ReadMappedPayload(IMAGE_RESOURCE_DATA_ENTRY entry)
         => ReadMappedPayload(image.Map(entry.OffsetToData).GetOffset(entry.Size), entry.Size);
 
-    private byte[] ReadMappedPayload(long offset, uint size) => offset < 0 ? [] : ReadPayloadBytes(offset, (int)size);
+    private byte[] ReadMappedPayload(long offset, uint size) => offset < 0 ? Report.Skip("资源范围无效", Array.Empty<byte>()) : ReadPayloadBytes(offset, (int)size);
 
     private void ConsumeBytes(int size) => bytesRemaining -= size;
 

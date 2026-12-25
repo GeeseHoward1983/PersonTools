@@ -14,6 +14,7 @@ internal static class Regression
     {
         Conversion();
         AesKnownAnswers();
+        GcmEnvelope();
         RsaOperations();
         CrcKnownAnswers();
         ShaKnownAnswers();
@@ -46,6 +47,33 @@ internal static class Regression
         for (int bit = 0; bit < Math.Clamp(width, 0, 32); bit++)
             reversed = (reversed << 1) | ((value >> bit) & 1);
         return reversed;
+    }
+
+    private static void GcmEnvelope()
+    {
+        byte[] key = new byte[16];
+        byte[] data = [0, 0xff, 0xfe, 1];
+        // Independent Node/OpenSSL aes-128-gcm fixture: zero key, nonce 00..0b, AAD 01.
+        const string referenceFrame = "01000102030405060708090A0B33228DED3F49755283596D33B3A89D4884A8E00A";
+        Equal(true, data.SequenceEqual(AuthenticatedAes.Decrypt(referenceFrame, key)), "OpenSSL GCM v1 interoperability");
+        var frame = Convert.FromHexString(AuthenticatedAes.Encrypt(data, key));
+        Equal((byte)1, frame[0], "GCM version");
+        byte[] actual = new byte[data.Length];
+        using var reference = new AesGcm(key, 16);
+        reference.Decrypt(frame.AsSpan(1, 12), frame.AsSpan(13, data.Length), frame.AsSpan(^16), actual, new byte[] { 1 });
+        Equal(true, data.SequenceEqual(actual), "GCM envelope layout");
+        Equal(true, data.SequenceEqual(AuthenticatedAes.Decrypt(Convert.ToHexString(frame), key)), "GCM round trip");
+        foreach (int index in new[] { 0, 1, 13, frame.Length - 1 })
+        {
+            frame[index] ^= 1;
+            Throws<CryptographicException>(() => AuthenticatedAes.Decrypt(Convert.ToHexString(frame), key));
+            frame[index] ^= 1;
+        }
+        Equal(true, ConvertUtils.RequiresHex(data), "lossless binary fallback");
+        Throws<DecoderFallbackException>(() => ConvertUtils.OutputString(data, false));
+        Equal(0, ConvertUtils.InputBytes("", true).Length, "empty hex data");
+        Equal(0, ConvertUtils.InputBytes("", false).Length, "empty string data");
+        Throws<ArgumentException>(() => ConvertUtils.InputBytes("F", true));
     }
 
     private static void AesKnownAnswers()
