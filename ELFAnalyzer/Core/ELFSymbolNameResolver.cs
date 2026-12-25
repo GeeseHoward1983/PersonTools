@@ -12,16 +12,27 @@ namespace PersonalTools.ELFAnalyzer.Core
             ReadString(parser, symbol.StringTable ?? parser.LinkedStrTabIdx.GetValueOrDefault(type), symbol.StName);
 
         private static string WithVersion(string name, ELFParser parser, ELFSymbol symbol, SectionType type, int index) =>
-            name + (name.Length != 0 && type == SectionType.SHT_DYNSYM ? VersionSuffix(parser, symbol, index) : "");
+            type == SectionType.SHT_DYNSYM ? VersionedName(name, parser, symbol, index) : name;
 
-        private static string VersionSuffix(ELFParser parser, ELFSymbol symbol, int index) =>
-            (uint)index < parser.VersionSymbols.Length ? FormatVersion(parser, symbol, parser.VersionSymbols[index]) : "";
+        private static string VersionedName(string name, ELFParser parser, ELFSymbol symbol, int index) =>
+            HasVersion(name, parser, index) ? FormatVersion(name, parser, symbol, parser.VersionSymbols[index]) : name;
 
-        private static string FormatVersion(ELFParser parser, ELFSymbol symbol, ushort raw) =>
-            VersionIndex(raw) < 2 ? "" : Separator(symbol, raw) + VersionName(parser, VersionIndex(raw));
+        private static bool HasVersion(string name, ELFParser parser, int index) =>
+            name.Length != 0 && (uint)index < parser.VersionSymbols.Length;
 
         internal static ushort VersionIndex(ushort raw) => (ushort)(raw & 0x7fff);
-        private static string Separator(ELFSymbol symbol, ushort raw) => symbol.StShndx != 0 && (raw & 0x8000) == 0 ? "@@" : "@";
+
+        private static string FormatVersion(string name, ELFParser parser, ELFSymbol symbol, ushort raw) =>
+            FormatVersion(name, parser, symbol, raw, VersionIndex(raw));
+
+        private static string FormatVersion(string name, ELFParser parser, ELFSymbol symbol, ushort raw, ushort index) =>
+            index < 2 ? name : AppendVersion(name, VersionName(parser, index), IsDefault(parser, symbol, raw));
+
+        private static string AppendVersion(string name, string version, bool isDefault) =>
+            name == version ? name : name + (isDefault ? "@@" : "@") + version;
+
+        private static bool IsDefault(ELFParser parser, ELFSymbol symbol, ushort raw) =>
+            symbol.StShndx != 0 && parser.VersionDefinitions.ContainsKey(raw); // 隐藏位未清除时不匹配默认定义。
 
         internal static string VersionName(ELFParser parser, ushort index) => parser.VersionDefinitions.GetValueOrDefault(index)
             ?? parser.VersionDependencies.GetValueOrDefault(index) ?? $"VER_{index}";

@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace PersonalTools.Utils.Hash
 {
     /// <summary>CRC 算法参数。</summary>
@@ -83,6 +85,39 @@ namespace PersonalTools.Utils.Hash
         }
 
         public static uint Compute(byte[] data, CrcAlgorithm algo) => Finalize(Accumulate(data, ValidateAlgorithm(algo)), algo);
+
+        // 分块之间只传递寄存器，反转及最后的异或仅在流结束时执行一次。
+        internal static uint Compute(Stream input, CrcAlgorithm algo) =>
+            Finalize(new StreamAccumulator(ValidateAlgorithm(algo)).Read(input), algo);
+
+        private sealed class StreamAccumulator(CrcAlgorithm algorithm)
+        {
+            private readonly Register register = new(algorithm);
+            private readonly byte[] buffer = new byte[32768];
+            private uint crc = algorithm.InitialValue;
+
+            internal uint Read(Stream input)
+            {
+                ReadChunks(input);
+                return crc;
+            }
+
+            private void ReadChunks(Stream input)
+            {
+                while (input.Read(buffer) is > 0 and var count) Append(count);
+            }
+
+            private void Append(int count)
+            {
+                BackgroundWork.CheckCancellation();
+                Update(buffer.AsSpan(0, count));
+            }
+
+            private void Update(ReadOnlySpan<byte> chunk)
+            {
+                foreach (byte value in chunk) crc = register.UpdateByte(crc, value);
+            }
+        }
 
         private static CrcAlgorithm ValidateAlgorithm(CrcAlgorithm algo)
         {

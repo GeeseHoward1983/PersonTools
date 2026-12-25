@@ -43,8 +43,11 @@ public partial class FileTabHostControl : UserControl
     private const int TabLimit = 8;
     private void OpenOrUpdateFiles(IReadOnlyList<string> files)
     {
+        ClearFailures();
         new OpenBatch(this).Open(files);
     }
+
+    private void ClearFailures() => OpenFailures.Text = string.Empty;
 
     private sealed class OpenBatch(FileTabHostControl host)
     {
@@ -88,11 +91,31 @@ public partial class FileTabHostControl : UserControl
     private AnalysisTab? CreateTab(string path, Func<IFileAnalyzerView>? factory) => factory is null ? null : CreateWithinLimit(path, factory);
     private AnalysisTab? CreateWithinLimit(string path, Func<IFileAnalyzerView> factory) => openTabs.Count < TabLimit ? CreateTab(path, factory()) : null;
 
-    private AnalysisTab CreateTab(string path, IFileAnalyzerView view)
+    private AnalysisTab CreateTab(string path, IFileAnalyzerView view) => AttachTab(CreateTabModel(path, view));
+
+    private AnalysisTab AttachTab(AnalysisTab tab)
     {
-        RegisterFileDrops(view);
-        return RegisterTab(CreateTabModel(path, view));
+        RegisterCallbacks(tab);
+        return RegisterTab(tab);
     }
+
+    private void RegisterCallbacks(AnalysisTab tab)
+    {
+        RegisterFileDrops(tab.View);
+        RegisterFailureHandler(tab);
+    }
+
+    private void RegisterFailureHandler(AnalysisTab tab) => tab.View.InitialFailure = FailureHandler(tab.Path);
+
+    private Action<string> FailureHandler(string path) => message => OpenFailed(path, message);
+
+    private void OpenFailed(string path, string message)
+    {
+        CloseTab(path);
+        AppendFailure(path, message);
+    }
+
+    private void AppendFailure(string path, string message) => OpenFailures.Text += $"{path}：{message}\n";
 
     private void RegisterFileDrops(IFileAnalyzerView view) => view.FilesDropped = OpenOrUpdateFiles;
 
@@ -153,11 +176,17 @@ public partial class FileTabHostControl : UserControl
 
     private static void Deactivate(IFileAnalyzerView view)
     {
-        UnregisterFileDrops(view);
+        UnregisterCallbacks(view);
         view.InvalidatePendingLoad();
     }
 
     private static void UnregisterFileDrops(IFileAnalyzerView view) => view.FilesDropped = null;
+
+    private static void UnregisterCallbacks(IFileAnalyzerView view)
+    {
+        UnregisterFileDrops(view);
+        view.InitialFailure = null;
+    }
 
     private void RemoveTabItem(TabItem item)
     {

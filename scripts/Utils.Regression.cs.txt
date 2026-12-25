@@ -115,7 +115,7 @@ internal static class Regression
 
     private static void RsaOperations()
     {
-        var keys = new[] { RsaCryptoService.GenerateKeyPair(2048), RsaCryptoService.GenerateKeyPair(2048) };
+        var keys = new[] { 2048, 3072, 4096 }.Select(RsaCryptoService.GenerateKeyPair).ToArray();
         foreach (var pair in keys)
         {
             Equal(true, RsaCryptoService.IsValidPem(pair.PublicKey), "RSA public PEM");
@@ -124,6 +124,14 @@ internal static class Regression
             Equal(true, RsaCryptoService.IsValidPem(pair.PrivateKey, privateKey: true), "private import accepts private PEM");
             Equal(false, RsaCryptoService.IsValidPem(pair.PrivateKey, privateKey: false), "public import rejects private material");
             Equal(false, RsaCryptoService.IsValidPem(pair.PublicKey, privateKey: true), "private import rejects public PEM");
+        }
+        var boundary = new string('a', 190);
+        string atLimit = RsaCryptoService.Encrypt(boundary, keys[0].PublicKey, true);
+        Equal(boundary, RsaCryptoService.Decrypt(atLimit, keys[0].PrivateKey, true), "OAEP-SHA256 byte boundary");
+        foreach (var (value, text) in new[] { (new string('字', 64), true), (new string('A', 384), false) })
+        {
+            try { RsaCryptoService.Encrypt(value, keys[0].PublicKey, text); throw new Exception("Oversized RSA input accepted"); }
+            catch (CryptographicException error) when (error.Message.Contains("190") && error.Message.Contains("192")) { }
         }
         Equal(false, RsaCryptoService.IsValidPem("not a PEM"), "RSA malformed PEM");
         Throws<ArgumentException>(() => RsaCryptoService.CheckKeySize(511));
@@ -159,6 +167,13 @@ internal static class Regression
         {
             CrcAlgorithm algorithm = CrcCalculator.Algorithms[i];
             Equal(expected[i], CrcCalculator.Compute("123456789"u8.ToArray(), algorithm), algorithm.Name);
+            foreach (int size in new[] { 0, 1, 32768, 131089 })
+            {
+                byte[] bytes = new byte[size];
+                new Random(81).NextBytes(bytes);
+                using var stream = new MemoryStream(bytes, false);
+                Equal(CrcCalculator.Compute(bytes, algorithm), CrcCalculator.Compute(stream, algorithm), algorithm.Name + " streamed");
+            }
         }
         foreach (int width in new[] { 7, 33 })
             Throws<ArgumentOutOfRangeException>(() => CrcCalculator.Compute([], new CrcAlgorithm { Name = "custom", PolynomialFormula = "", Width = width }));

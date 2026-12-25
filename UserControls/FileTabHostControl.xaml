@@ -22,6 +22,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- 菜单栏 -->
@@ -41,5 +42,8 @@
                        HorizontalAlignment="Center" VerticalAlignment="Center"
                        Foreground="Gray" FontSize="14" IsHitTestVisible="False"/>
         </Grid>
+        <ScrollViewer Grid.Row="2" MaxHeight="85" VerticalScrollBarVisibility="Auto">
+            <TextBlock x:Name="OpenFailures" Foreground="DarkRed" TextWrapping="Wrap"/>
+        </ScrollViewer>
     </Grid>
 </UserControl>

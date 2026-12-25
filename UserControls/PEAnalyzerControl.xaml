@@ -113,7 +113,8 @@
                                             </Style>
                                         </DataGridTextColumn.ElementStyle>
                                     </DataGridTextColumn>
-                                    <DataGridTextColumn Header="导入类型" Binding="{Binding IsOrdinalImport}" Width="80"/>
+                                    <DataGridTextColumn Header="Hint" Binding="{Binding Hint}" SortMemberPath="Hint" Width="80"/>
+                                    <DataGridTextColumn Header="导入类型" Binding="{Binding ImportType}" Width="80"/>
                                     <DataGridTextColumn Header="延迟加载" Binding="{Binding IsDelayLoaded}" Width="80"/>
                                 </DataGrid.Columns>
                             </DataGrid>

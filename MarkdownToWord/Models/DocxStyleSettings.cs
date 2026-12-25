@@ -14,6 +14,8 @@ namespace PersonalTools.MarkdownToWord.Models
         /// <summary>是否在文档开头生成目录（需求 5，默认开启）。</summary>
         public bool GenerateToc { get; set; } = true;
 
+        public bool StripHeadingNumbers { get; set; }
+
         /// <summary>缺失类别时使用该类别的默认设置，不借用其他行。</summary>
         public ContentStyleRow For(ContentCategory category) => Lookup(category) ?? DefaultRow(category);
 
@@ -24,13 +26,19 @@ namespace PersonalTools.MarkdownToWord.Models
         public ContentStyleRow ForHeading(int level) => For(HeadingCategory(level));
         private static ContentCategory HeadingCategory(int level) => (ContentCategory)(Math.Clamp(level, 1, 4) - 1);
 
-        public DocxStyleSettings Snapshot() => FromRows(ClonedRows(), GenerateToc);
+        public DocxStyleSettings Snapshot() => FromRows(ClonedRows(), GenerateToc).WithNumbering(StripHeadingNumbers);
         private IEnumerable<ContentStyleRow> ClonedRows() => Rows.Select(row => row.Clone());
 
         public static DocxStyleSettings CreateDefault() => FromRows(Enum.GetValues<ContentCategory>().Select(DefaultRow), true);
 
         internal static DocxStyleSettings FromRows(IEnumerable<ContentStyleRow> rows, bool toc) =>
             new() { Rows = new ObservableCollection<ContentStyleRow>(rows), GenerateToc = toc };
+
+        internal DocxStyleSettings WithNumbering(bool stripNumbers)
+        {
+            StripHeadingNumbers = stripNumbers;
+            return this;
+        }
 
         private static ContentStyleRow DefaultRow(ContentCategory category) => category switch
         {

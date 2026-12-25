@@ -101,12 +101,14 @@ namespace PersonalTools.MarkdownToWord.Models
         // 仅含可编辑字段的持久化 DTO
         private sealed class PersistedSettings
         {
+            public bool StripHeadingNumbers { get; set; }
             public bool GenerateToc { get; set; } = true;
             public Dictionary<string, PersistedRow>? Rows { get; set; }
 
             internal static PersistedSettings From(DocxStyleSettings settings) => new()
             {
                 GenerateToc = settings.GenerateToc,
+                StripHeadingNumbers = settings.StripHeadingNumbers,
                 Rows = MapRows(settings),
             };
 
@@ -114,7 +116,7 @@ namespace PersonalTools.MarkdownToWord.Models
 
             internal DocxStyleSettings ToSettings()
             {
-                return DocxStyleSettings.FromRows(DocxStyleSettings.CreateDefault().Rows.Select(RestoreRow), GenerateToc);
+                return DocxStyleSettings.FromRows(DocxStyleSettings.CreateDefault().Rows.Select(RestoreRow), GenerateToc).WithNumbering(StripHeadingNumbers);
             }
 
             private ContentStyleRow RestoreRow(ContentStyleRow row) => Rows?.GetValueOrDefault(CategoryName(row))?.Merge(row) ?? row;
@@ -136,7 +138,9 @@ namespace PersonalTools.MarkdownToWord.Models
                 (OrDefault(ChineseFont, row.ChineseFont), OrDefault(WesternFont, row.WesternFont), OrDefault(FontSizeName, row.FontSizeName));
 
             private (bool Bold, bool Underline, double Indent) Layout(ContentStyleRow row) =>
-                (Bold ?? row.Bold, Underline ?? row.Underline, FirstLineIndentChars ?? row.FirstLineIndentChars);
+                (Bold ?? row.Bold, Underline ?? row.Underline, Indentation(row));
+
+            private double Indentation(ContentStyleRow row) => row.Category == ContentCategory.Body ? FirstLineIndentChars ?? row.FirstLineIndentChars : 0;
 
             private static ContentStyleRow Apply(ContentCategory category, (string Chinese, string Western, string Size) fonts,
                 (bool Bold, bool Underline, double Indent) layout) => new(category)

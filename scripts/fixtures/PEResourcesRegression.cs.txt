@@ -149,6 +149,40 @@ internal static partial class Program
     {
         WithFile(IconGroupFixture(48, 0x804), path => CheckSingleIcon(path, 42));
         WithFile(IconGroupFixture(48, 0x409), path => CheckSingleIcon(path, 17));
+        WithFile(TwoEntryIconGroup(), path =>
+        {
+            var colors = GetIcons(path).Select(icon => ((byte[])Get(icon, "Data"))[22 + 40]);
+            Equal("9,8,7", string.Join(",", colors), "Both 14-byte group entries must precede the ungrouped image");
+        });
+    }
+
+    private static byte[] TwoEntryIconGroup()
+    {
+        byte[] b = MinimalPE();
+        U32(b, ResourceDirectorySizeField - 4, 0x1300);
+        U32(b, ResourceDirectorySizeField, 0x140);
+        WriteResourceNode(b, 0, (3, 0x80000030), (14, 0x800000B0));
+        WriteResourceNode(b, 0x30, (7, 0x80000058), (8, 0x80000078), (9, 0x80000098));
+        for (int i = 0; i < 3; i++)
+        {
+            int leaf = 0x100 + i * 16;
+            WriteResourceNode(b, 0x58 + i * 32, (0, (uint)leaf));
+            WriteResourcePayload(b, leaf, 0x800 + i * 64, IconDib((byte)(7 + i)));
+        }
+        WriteResourceNode(b, 0xB0, (1, 0x800000D0));
+        WriteResourceNode(b, 0xD0, (0, 0x130));
+        // A fallback scan would produce 7,8,9 (or 9,7,8 if only the first entry worked).
+        byte[] group = new byte[6 + 2 * 14];
+        U16(group, 2, 1); U16(group, 4, 2);
+        for (int i = 0; i < 2; i++)
+        {
+            int offset = 6 + i * 14;
+            group[offset] = group[offset + 1] = 1;
+            U16(group, offset + 4, 1); U16(group, offset + 6, 32);
+            U32(group, offset + 8, 48); U16(group, offset + 12, (ushort)(9 - i));
+        }
+        WriteResourcePayload(b, 0x130, 0x8C0, group);
+        return b;
     }
 
     private static void CheckSingleIcon(string path, byte expectedBlue)

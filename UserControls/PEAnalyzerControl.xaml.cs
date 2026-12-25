@@ -25,6 +25,7 @@ public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
 
     private AnalysisView CreateView() => new(AnalysisTabs, LoadStatus);
 
+    Action<string>? IFileAnalyzerView.InitialFailure { set => analysis.InitialFailure = value; }
     public Action<IReadOnlyList<string>>? FilesDropped { get; set; }
 
     private void Grid_PreviewDragOver(object sender, DragEventArgs e) => UiOperation.PreviewFileDrag(sender, e);
@@ -56,22 +57,14 @@ public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
 
     private DependencyNode? rootNode;
     private Task BeginAnalysis(string filePath) =>
-        analysis.LoadAsync(LatestOperation.Bind(filePath, ReadDisplay), ShowFile, DependencyNode.IsParseError);
+        analysis.LoadAsync(LatestOperation.Bind(filePath, ReadDisplay), ApplyDisplay, DependencyNode.IsParseError);
 
-    private static PeDisplay ReadDisplay(string path) => new(path, PEParser.ParsePEFile(path));
-
-    private void ShowFile(PeDisplay file)
-    {
-        if (file.Info is null) ShowInvalidFile(file.Path);
-        else ApplyDisplay(file);
-    }
-
-    private static void ShowInvalidFile(string path) => MessageHelper.ShowWarning($"无法将文件解析为有效的 PE 文件：{path}");
+    private static PeDisplay ReadDisplay(string path) => new(PEParser.ParsePEFile(path) ?? throw new BadImageFormatException("无效的 PE 文件。"));
 
     private void ApplyDisplay(PeDisplay file)
     {
         ShowDetails(file);
-        ShowDependencies(file.Info!);
+        ShowDependencies(file.Info);
     }
 
     private void ShowDetails(PeDisplay file)
@@ -248,12 +241,11 @@ public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
         Foreground = Brushes.Gray,
     };
 
-    private sealed class PeDisplay(string path, PEInfo? info)
+    private sealed class PeDisplay(PEInfo info)
     {
-        public string Path { get; } = path;
-        public PEInfo? Info { get; } = info;
-        public List<Section> Header { get; } = info is null ? [] : PEHeaderPresenter.BuildHeaderSections(info);
-        public List<Section> Additional { get; } = info is null ? [] : PEHeaderPresenter.BuildAdditionalSections(info);
+        public PEInfo Info { get; } = info;
+        public List<Section> Header { get; } = PEHeaderPresenter.BuildHeaderSections(info);
+        public List<Section> Additional { get; } = PEHeaderPresenter.BuildAdditionalSections(info);
         public IEnumerable<IconViewModel> Icons { get; } = ReadIcons(info);
 
         private static IconViewModel[] ReadIcons(PEInfo? info) => info?.Icons is { } icons ? ReadIcons(icons) : [];

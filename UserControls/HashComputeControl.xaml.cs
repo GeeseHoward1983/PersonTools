@@ -127,7 +127,25 @@ public partial class HashComputeControl : UserControl
     }
 
     private Task ComputeHashesAsync(string path) => drops.LoadFileAsync(path, ReadFile, ShowFile);
-    private FileHashes ReadFile(string path) => ReadFile(File.OpenRead(path), path);
+    private FileHashes ReadFile(string path) => ReadFile(new HashFileStream(path), path);
+
+    // 平台哈希函数自己拉取数据；在两种同步读取入口都响应当前任务的取消请求。
+    private sealed class HashFileStream(string path) : FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
+    {
+        public override int Read(Span<byte> buffer)
+        {
+            BackgroundWork.CheckCancellation();
+            return base.Read(buffer);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            BackgroundWork.CheckCancellation();
+            return base.Read(buffer, offset, count);
+        }
+    }
+
+    private void CancelFile_Click(object sender, RoutedEventArgs e) => drops.Invalidate();
 
     private FileHashes ReadFile(FileStream stream, string path)
     {

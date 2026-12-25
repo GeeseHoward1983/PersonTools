@@ -29,8 +29,8 @@ internal sealed class ElfDisplayData(Analyzer analyzer)
     public List<ELFGotInfo> GotPlt { get; } = GotHelper.GetGotInfoList(analyzer.Parser, ".got.plt");
     public List<ELFGotInfo> Got { get; } = GotHelper.GetGotInfoList(analyzer.Parser, ".got");
     public string NoteInfo { get; } = analyzer.GetFormattedNotesInfo();
-    public string AttributeInfo { get; } = AttributesHelper.GetAttributeInfo(analyzer.Parser);
-    public string ExidxInfo { get; } = ExidxInfoHelper.GetExidxInfo(analyzer.Parser);
+    public string AttributeInfo { get; } = ELFAttributeInfo.JoinSections(analyzer.Parser);
+    public string ExidxInfo { get; } = ELFExidxInfo.FormatEntries(analyzer.Parser);
 
     private static List<ELFSymbolTableInfo> ReadSymbols(ELFParser parser, SectionType type) => SymbolTableHelper.GetSymbolTableInfoList(parser, type);
 

@@ -43,8 +43,8 @@ namespace PersonalTools.ELFAnalyzer.Presentation
                 _ => $"0x{value:x}"
             };
 
-        private static string Flags(ulong value) => ELFDynamicInfo.GetDynamicFlagDescription((uint)value);
-        private static string Flags1(ulong value) => ELFDynamicInfo.GetDynamicFlag1Description((uint)value);
+        private static string Flags(ulong value) => ELFDynamicInfo.GetDynamicFlagDescription(value);
+        private static string Flags1(ulong value) => ELFDynamicInfo.GetDynamicFlag1Description(value);
 
         private static string FormatStringValue(ELFDynamicStringData value, ulong offset)
         {

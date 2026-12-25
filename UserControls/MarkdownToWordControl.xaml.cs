@@ -44,7 +44,7 @@ public partial class MarkdownToWordControl : UserControl
     private void BindSettings()
     {
         BindStyleRows();
-        SetTocCheckBox();
+        RefreshOptions();
     }
 
     private void BindStyleRows() => StyleGrid.ItemsSource = settings.Rows;
@@ -146,8 +146,10 @@ public partial class MarkdownToWordControl : UserControl
     private bool SaveMarkdown(string? path)
     {
         loads.Invalidate();
-        return ChooseDestination(path);
+        return ChooseDestination(WritablePath(path));
     }
+
+    private static string? WritablePath(string? path) => path != null && MarkdownTextFile.IsMarkdownPath(path) ? path : null;
 
     private bool ChooseDestination(string? path) => path is null ? SaveAsUtf8(PickSavePath()) : TrySave(path, documentEncoding);
     private bool SaveAsUtf8(string? path) => path is not null && TrySave(path, MarkdownTextFile.DefaultEncoding);
@@ -156,7 +158,7 @@ public partial class MarkdownToWordControl : UserControl
 
     private static SaveFileDialog CreateSaveMarkdownDialog() => new()
     {
-        Filter = "Markdown 文件 (*.md)|*.md|所有文件 (*.*)|*.*",
+        Filter = "Markdown 文件 (*.md;*.markdown)|*.md;*.markdown",
         DefaultExt = ".md",
         AddExtension = true,
         FileName = "未命名.md",
@@ -205,6 +207,12 @@ public partial class MarkdownToWordControl : UserControl
     private void ReplaceSettings(DocxStyleSettings defaults)
     {
         ReplaceStyleRows(defaults);
+        ResetOptions(defaults);
+    }
+
+    private void ResetOptions(DocxStyleSettings defaults)
+    {
+        SetNumbering(defaults.StripHeadingNumbers);
         SetGenerateToc(defaults.GenerateToc);
     }
 
@@ -222,10 +230,24 @@ public partial class MarkdownToWordControl : UserControl
     private void SetGenerateToc(bool generate)
     {
         settings.GenerateToc = generate;
+        RefreshOptions();
+    }
+
+    private void RefreshOptions()
+    {
         SetTocCheckBox();
+        SetNumberingCheckBox();
     }
 
     private void SetTocCheckBox() => GenerateTocCheckBox.IsChecked = settings.GenerateToc;
+    private void SetNumberingCheckBox() => StripNumbers.IsChecked = settings.StripHeadingNumbers;
+    private void SetNumbering(bool strip) => settings.StripHeadingNumbers = strip;
+
+    private void StripNumbers_Click(object sender, RoutedEventArgs e)
+    {
+        SetNumbering(StripNumbers.IsChecked == true);
+        SaveSettings();
+    }
 
     private void GenerateToc_Click(object sender, RoutedEventArgs e)
     {

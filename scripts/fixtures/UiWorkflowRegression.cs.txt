@@ -18,6 +18,7 @@ internal static class Program
         CheckLatestOperation();
         CheckExclusiveOperation();
         CheckFileTabs();
+        CheckDependencyLimits();
         CheckBase64Display();
         CheckToolEdits();
         CheckFileConversion();
@@ -90,12 +91,64 @@ internal static class Program
         Call(host, "OpenOrUpdate", path);
         Require(tabs.Items.Count == 1 && !ReferenceEquals(first, tabs.SelectedItem), "A closed path must be reopenable.");
         Call(host, "CloseTab", path);
+        string invalid = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(invalid, "not an executable");
+            Call(host, "OpenOrUpdateFiles", (object)new[] { path, invalid, typeof(object).Assembly.Location });
+            Pump(WaitForResults());
+            Require(tabs.Items.Count == 2, "Failed initial open kept a tab or stopped the batch");
+            Require(((TextBlock)host.FindName("OpenFailures")).Text.Contains(invalid), "Missing failed file path");
+        }
+        finally { File.Delete(invalid); }
+        async Task WaitForResults()
+        {
+            while (tabs.Items.Cast<TabItem>().Any(tab => ((TextBlock)((PEAnalyzerControl)tab.Content).FindName("LoadStatus")).Text.Contains("加载中")))
+                await Task.Delay(10);
+        }
+    }
+
+    private static void CheckDependencyLimits()
+    {
+        const string Node = "UserControls.DependencyNode";
+        var pe = new PEAnalyzerControl();
+        var kind = MainAssembly.GetType("PersonalTools." + Node + "+NodeKind", true)!;
+        string a = MainAssembly.Location, b = typeof(object).Assembly.Location;
+        object BranchAt(string path, int depth, params string[] ancestors)
+        {
+            var paths = new HashSet<string>(ancestors, StringComparer.OrdinalIgnoreCase);
+            var location = New(Node + "+Location", Path.GetFileName(path), path, paths, depth, Enum.Parse(kind, "Resolved"), null);
+            return New(Node + "+Branch", location, true, (ushort)0x8664);
+        }
+        CheckTerminal(BranchAt(b, 1, a), a, "Cyclic"); // A -> B -> A
+        CheckTerminal(BranchAt(a, 15), b, "Resolved"); // Max depth reached
+
+        void CheckTerminal(object parent, string path, string expectedKind)
+        {
+            object location = Call(parent, "Child", Path.GetFileName(path), path)!;
+            Require(location.GetType().GetProperty("Kind")!.GetValue(location)!.ToString() == expectedKind, "Dependency kind");
+            object node = New(Node, location);
+            Pump((Task)Call(node, "EnsureLoadedAsync")!);
+            Pump((Task)Call(pe, "LoadSelectedDependencyAsync", node)!);
+            Require(!(bool)node.GetType().GetProperty("IsLoaded")!.GetValue(node)!, "Expanded or double-clicked a terminal dependency");
+        }
     }
 
     private static void CheckBase64Display()
     {
         var requiresHex = typeof(Base64EncoderDecoderControl).GetMethod("RequiresHex", BindingFlags.Static | BindingFlags.NonPublic)!;
         bool Decide(byte[] bytes) => (bool)requiresHex.Invoke(null, [bytes])!;
+        var control = new Base64EncoderDecoderControl();
+        var input = (TextBox)control.FindName("Base64Input");
+        var result = (TextBox)control.FindName("Base64Result");
+        var hex = (RadioButton)control.FindName("Base64HexInputRadio");
+        foreach (var (encoded, expected, isHex) in new[] { ("/w==", "FF", true), ("AA==", "00", true), ("SGk=", "Hi", false) })
+        {
+            Pump((Task)Call(control, "DecodeAsync", encoded)!);
+            Require(input.Text == expected && hex.IsChecked == isHex, "Base64 display mode: " + encoded);
+            Pump((Task)Call(control, "EncodeAsync", input.Text, hex.IsChecked == true)!);
+            Require(result.Text == encoded, "Base64 round trip: " + encoded);
+        }
         Require(!Decide(Encoding.UTF8.GetBytes("中文\t\r\n")), "Valid UTF-8 should remain text.");
         Require(Decide([0xC0, 0xAF]) && Decide([0, 1]) && Decide([127]), "Invalid UTF-8 or hidden control bytes must be shown as hex.");
     }
@@ -161,6 +214,8 @@ internal static class Program
         var aes = new AesEncryptionControl();
         Require(!((TextBox)aes.FindName("AesIV")).IsEnabled && !((ComboBox)aes.FindName("AesPaddingComboBox")).IsEnabled, "GCM mode defaults");
         var rsa = new RsaEncryptionControl();
+        var keySizes = ((ComboBox)rsa.FindName("RsaKeySizeComboBox")).Items.Cast<object>();
+        Require(keySizes.Select(o => (int)o.GetType().GetProperty("KeySize")!.GetValue(o)!).SequenceEqual([2048, 3072, 4096]), "RSA generation options");
         var crc = new CrcComputeControl();
         var hash = new HashComputeControl();
         void EditDuringWork(object owner, string name, Action edit)
@@ -177,6 +232,8 @@ internal static class Program
         }
         EditDuringWork(aes, "transforms", () => ((TextBox)aes.FindName("AesKey")).Text = "new");
         EditDuringWork(rsa, "keyGeneration", () => ((TextBox)rsa.FindName("RsaPrivateKey")).Text = "new");
+        EditDuringWork(crc, "drops", () => ((TextBox)crc.FindName("CRCInputTextBox")).Text = "now editing");
+        EditDuringWork(hash, "drops", () => Call(hash, "CancelFile_Click", hash, new System.Windows.RoutedEventArgs()));
         EditDuringWork(crc, "calculations", () => ((ComboBox)crc.FindName("CRCAlgorithmComboBox")).SelectedIndex = 1);
         var row = ((Array)hash.GetType().GetField("hashRows", Instance)!.GetValue(hash)!).GetValue(0)!;
         var text = row.GetType().GetProperty("InputText")!;
@@ -232,9 +289,63 @@ internal static class Program
             ConvertFile(encoded, decoded, false);
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             Require(allocated < 1024 * 1024, "Stream buffers must not scale with input size");
-            Console.WriteLine($"8 MiB Base64 roundtrip: {allocated} managed bytes allocated on the worker thread.");
+            Console.WriteLine($"8 MiB Base64 roundtrip: {allocated} managed bytes allocated on the calling thread.");
+            using (var output = File.Open(source, FileMode.Append)) output.WriteByte(1);
+            CheckFileResults(source, decoded);
         }
         finally { folder.Delete(true); }
+    }
+
+    private static void CheckFileResults(string path, string small)
+    {
+        var crc = new CrcComputeControl();
+        var algorithms = (ComboBox)crc.FindName("CRCAlgorithmComboBox");
+        algorithms.SelectedItem = algorithms.Items.Cast<object>().Single(o => (string)o.GetType().GetProperty("Name")!.GetValue(o)! == "CRC-32");
+        var result = (TextBlock)crc.FindName("CrcFileResult");
+        var input = (TextBox)crc.FindName("CRCInputTextBox");
+        input.Text = "manual";
+        var hash = new HashComputeControl();
+        // Apply the WPF templates so the SHA3 button inherits the disabled GroupBox state.
+        hash.Measure(new System.Windows.Size(900, 700));
+        hash.Arrange(new System.Windows.Rect(0, 0, 900, 700));
+        var rows = ((ItemsControl)hash.FindName("HashItemsControl")).Items.Cast<object>().ToArray();
+        string FileResult(int i) => (string)rows[i].GetType().GetProperty("FileResult")!.GetValue(rows[i])!;
+        var sha3 = (TextBox)hash.FindName("SHA3InputTextBox");
+        var label = (Label)hash.FindName("SHA3ResultLabel");
+        File.WriteAllText(small, "abc");
+        Pump((Task)Call(hash, "ComputeHashesAsync", small)!);
+        Require(FileResult(0).EndsWith("900150983CD24FB0D6963F7D28E17F72", StringComparison.OrdinalIgnoreCase) && sha3.Text == "616263", "Small file hash/preview");
+        if (sha3.IsEnabled) label.Content = "previous";
+
+        // The last byte (after 8 MiB of zeros) distinguishes a full read from a preview or truncated file.
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        int ticks = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(10) };
+        timer.Tick += (_, _) => ticks++;
+        timer.Start();
+        try
+        {
+            Call(crc, "LoadFile", path);
+            Pump(Task.WhenAll((Task)Call(hash, "ComputeHashesAsync", path)!, AwaitCrc()));
+        }
+        finally { timer.Stop(); }
+        process.Refresh();
+        Console.WriteLine($"8 MiB + 1 CRC/hash: {ticks} dispatcher ticks; UI runner peak working set: {process.PeakWorkingSet64} bytes.");
+        Require(result.Text.Contains(path) && result.Text.EndsWith("A3A9B8B8") && input.Text == "manual", "Full CRC-32, not truncated or part of the text input");
+        input.Text = "edited";
+        Require(!result.Text.Contains(path), "Editing must invalidate the file CRC");
+        using var stream = File.OpenRead(path);
+        string sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
+        Require(FileResult(3).Contains(Path.GetFileName(path)) && FileResult(3).EndsWith(sha256, StringComparison.OrdinalIgnoreCase), "Full file SHA-256");
+        Require(sha3.Text == "" && !Equals(label.Content, "previous"), "Large file retained stale SHA3 data");
+        Call(hash, "DisableSha3");
+        Require(!((Button)hash.FindName("CalculateSHA3Button")).IsEnabled, "Unsupported SHA3 button still enabled");
+        Require(label.Content.ToString()!.Contains("不支持"), "Missing SHA3 explanation");
+
+        async Task AwaitCrc()
+        {
+            while (result.Text.Contains("正在计算")) await Task.Delay(10);
+        }
     }
 
     private static void CheckPreviewPage()
@@ -256,7 +367,15 @@ internal static class Program
         var editor = (TextBox)control.FindName("Editor");
         var dirty = control.GetType().GetProperty("IsDirty", Instance)!;
         Require(!(bool)dirty.GetValue(control)!, "Initial sample is clean");
-        string temp = Path.GetTempFileName();
+        var grid = (DataGrid)control.FindName("StyleGrid");
+        var indent = grid.Columns.Single(c => Equals(c.Header, "首行缩进(字)"));
+        foreach (object row in grid.Items)
+        {
+            bool body = row.GetType().GetProperty("Category")!.GetValue(row)!.ToString() == "Body";
+            var cell = new DataGridCell { DataContext = row, Style = indent.CellStyle };
+            Require(cell.IsEnabled == body, "Only body indentation is editable");
+        }
+        string temp = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".md");
         try
         {
             File.WriteAllText(temp, "loaded");
@@ -342,6 +461,7 @@ internal static class Program
     {
         var pe = new PEAnalyzerControl();
         Check(pe, "ImportFunctionsGrid", "Ordinal", i => New("PEAnalyzer.Models.ImportFunctionInfo"));
+        Check(pe, "ImportFunctionsGrid", "Hint", i => New("PEAnalyzer.Models.ImportFunctionInfo"));
         Check(pe, "ExportFunctionsGrid", "Ordinal", i => New("PEAnalyzer.Models.ExportFunctionInfo"));
         Check(new ELFGotControl(), "ELFGotDataGrid", "NumericIndex", i => New("ELFAnalyzer.Models.ELFGotInfo", i.ToString(), "", "", "", "", ""));
         Check(new ELFSymbolTableControl(), "ELFSymbolTableDataGrid", "NumericSize", Symbol);
@@ -355,7 +475,7 @@ internal static class Program
             int[] values = [10, 100, 2];
             var rows = values.Select(create).ToArray();
             var property = rows[0].GetType().GetProperty(key)!;
-            for (int i = 0; i < rows.Length; i++) property.SetValue(rows[i], Convert.ChangeType(values[i], property.PropertyType));
+            for (int i = 0; i < rows.Length; i++) property.SetValue(rows[i], Convert.ChangeType(values[i], Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType));
             grid.ItemsSource = rows;
             grid.Items.SortDescriptions.Add(new(sort, System.ComponentModel.ListSortDirection.Ascending));
             Require(grid.Items.Cast<object>().Select(row => Convert.ToInt32(property.GetValue(row))).SequenceEqual([2, 10, 100]), "Numeric sort: " + name);

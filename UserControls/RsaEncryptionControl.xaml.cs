@@ -26,16 +26,14 @@ public partial class RsaEncryptionControl : UserControl
         UiOperation.WatchInputs(this, InputChanged);
     }
 
-    private void BindKeySizes() => UiOperation.SetSelection(RsaKeySizeComboBox, KeySizes(), 2);
+    private void BindKeySizes() => UiOperation.SetSelection(RsaKeySizeComboBox, KeySizes());
 
     private void InputChanged(object sender, RoutedEventArgs e)
     {
         InvalidateWork();
     }
 
-    private static KeySizeOption[] KeySizes() => [Legacy512, Legacy1024, Recommended, Stronger, Largest];
-    private static KeySizeOption Legacy512 => new("512 (仅签名，不支持 OAEP-SHA256 加密)", 512);
-    private static KeySizeOption Legacy1024 => new("1024 (不推荐)", 1024);
+    private static KeySizeOption[] KeySizes() => [Recommended, Stronger, Largest];
     private static KeySizeOption Recommended => new("2048 (推荐)", 2048);
     private static KeySizeOption Stronger => new("3072", 3072);
     private static KeySizeOption Largest => new("4096", 4096);

@@ -33,13 +33,19 @@ internal static partial class Program
         {
             object info = Parse(path);
             var imports = ((IEnumerable)Get(info, "ImportFunctions")).Cast<object>().ToArray();
-            string Dump(object entry) => $"{Get(entry, "DllName")}:{Get(entry, "FunctionName")}:{Get(entry, "Ordinal")}:{Get(entry, "IsDelayLoaded")}:{Get(entry, "IsOrdinalImport")}";
+            string Dump(object entry) => $"{Get(entry, "DllName")}:{Get(entry, "FunctionName")}:{Get(entry, "ImportOrdinal")}:{Get(entry, "Hint")}:{Get(entry, "IsDelayLoaded")}:{Get(entry, "ImportType")}";
             string[] expected =
             [
-                .. boundWithoutLookup ? Array.Empty<string>() : ["normal.dll:NormalName:17:False:False"],
-                "delay.dll:DelayName:29:True:False", "delay.dll:#33:33:True:True"
+                .. boundWithoutLookup ? Array.Empty<string>() : ["normal.dll:NormalName::17:False:名称"],
+                "delay.dll:DelayName::29:True:名称", "delay.dll:#33:33::True:序号"
             ];
             Equal(string.Join(";", expected), string.Join(";", imports.Select(Dump)), "import functions");
+            foreach (object entry in imports)
+            {
+                bool byOrdinal = (bool)Get(entry, "IsOrdinalImport");
+                Equal(byOrdinal ? 33 : 0, (int)Get(entry, "Ordinal"), "Legacy ordinal must not contain hint");
+                Equal(byOrdinal ? "33 (0x0021)" : "", (string)Get(entry, "OrdinalDisplay"), "Displayed ordinal");
+            }
             var dependencies = ((IEnumerable)Get(info, "Dependencies")).Cast<object>().Select(d => Get(d, "Name"));
             Equal("normal.dll;delay.dll", string.Join(";", dependencies), "import dependencies");
         });
@@ -327,4 +333,7 @@ internal sealed class ParserFixtureInternal
 {
     public sealed class HiddenByParent;
 }
-public sealed class ParserFixtureGamma;
+public sealed class ParserFixtureGamma
+{
+    public sealed class Nested;
+}

@@ -9,7 +9,7 @@
     <ApplicationIcon>88524ce5e9c852_Icon.ico</ApplicationIcon>
     <EnableDefaultPageItems>false</EnableDefaultPageItems>
     <!-- 默认 glob 排除 scripts 子项目（其 obj 生成的 Checks.AssemblyInfo.cs 会导致程序集特性重复 CS0579） -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);scripts/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);scripts/**;tests/**</DefaultItemExcludes>
     <AnalysisLevel>latest-all</AnalysisLevel>
     <NeutralLanguage>zh-CN</NeutralLanguage>
     <EnforceCodeStyleInBuild>True</EnforceCodeStyleInBuild>

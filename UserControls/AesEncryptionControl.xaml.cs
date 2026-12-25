@@ -143,7 +143,7 @@ public partial class AesEncryptionControl : UserControl
     private byte[] KeyBytes() => ConvertUtils.InputBytes(AesKey.Text, AesKeyStringRadio.IsChecked != true);
 
     private static byte[]? ValidateKey(byte[] key) => key.Length is 16 or 24 or 32
-        ? key : Missing<byte[]>("密钥长度不正确。支持16、24或32字节密钥。");
+        ? key : Missing<byte[]>($"密钥应为 16、24 或 32 字节，实际为 {key.Length} 字节。");
 
     private byte[]? ReadIv(CipherMode? mode) => NeedsIv(mode) ? ReadRequiredIv() : null;
 
@@ -155,7 +155,7 @@ public partial class AesEncryptionControl : UserControl
 
     private byte[] IvBytes() => ConvertUtils.InputBytes(AesIV.Text, AesIVStringRadio.IsChecked != true);
 
-    private static byte[]? ValidateIv(byte[] iv) => iv.Length == 16 ? iv : Missing<byte[]>("IV向量长度不正确。应为16字节");
+    private static byte[]? ValidateIv(byte[] iv) => iv.Length == 16 ? iv : Missing<byte[]>($"IV 应为 16 字节，实际为 {iv.Length} 字节。");
 
     private static T? Missing<T>(string message) where T : class
     {

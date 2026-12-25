@@ -407,7 +407,7 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "dyn_symbol@@API_2",
+      "Name": "dyn_symbol@API_2",
       "NumericSize": 4
     },
     {
@@ -1860,7 +1860,7 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "dyn_symbol@@API_2",
+      "Name": "dyn_symbol@API_2",
       "NumericSize": 4
     },
     {
@@ -3313,7 +3313,7 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "dyn_symbol@@API_2",
+      "Name": "dyn_symbol@API_2",
       "NumericSize": 4
     },
     {
@@ -4766,7 +4766,7 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "dyn_symbol@@API_2",
+      "Name": "dyn_symbol@API_2",
       "NumericSize": 4
     },
     {
@@ -6219,7 +6219,7 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "dyn_symbol@@API_2",
+      "Name": "dyn_symbol@API_2",
       "NumericSize": 4
     },
     {
@@ -7672,7 +7672,7 @@
       "Bind": "LOCAL",
       "Vis": "DEFAULT",
       "Ndx": "ABS",
-      "Name": "dyn_symbol@@API_2",
+      "Name": "dyn_symbol@API_2",
       "NumericSize": 4
     },
     {

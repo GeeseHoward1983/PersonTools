@@ -13,7 +13,7 @@ namespace PersonalTools.ELFAnalyzer.Core
         private readonly record struct NoteHeader(uint NameSize, uint DescriptionSize, uint Type);
         private readonly record struct NoteLayout(ulong Description, ulong Next);
 
-        internal static string GetFormattedNotesInfo(ELFParser parser) => FormatRanges(parser, SelectRanges(parser));
+        internal static string GetFormattedNotesInfo(ELFParser parser) => JoinRanges(parser, SelectRanges(parser));
 
         private static List<NoteRange> SelectRanges(ELFParser parser) => PreferSections(SectionRanges(parser), parser);
         private static List<NoteRange> PreferSections(List<NoteRange> sections, ELFParser parser) => sections.Count > 0 ? sections : SegmentRanges(parser);
@@ -25,9 +25,6 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static NoteRange SegmentRange(ELFProgramHeader header) => new(header.p_offset, header.p_filesz, Alignment(header.p_align));
         private static ulong Alignment(ulong alignment) => alignment == 8 ? 8UL : 4;
 
-        private static string FormatRanges(ELFParser parser, List<NoteRange> ranges) =>
-            ranges.Count == 0 ? "No note segments or sections found." + Environment.NewLine : JoinRanges(parser, ranges);
-
         private static string JoinRanges(ELFParser parser, List<NoteRange> ranges) => ELFSequence.Join(ranges, new NoteFormatter(parser).Format);
 
         private sealed record NoteFormatter(ELFParser Parser)
@@ -36,7 +33,10 @@ namespace PersonalTools.ELFAnalyzer.Core
         }
 
         private static string FormatRange(ELFParser parser, NoteRange range) =>
-            Title(range) + FormatNotes(ELFParserUtils.FileRange(parser.FileData, range.Offset, range.Size), parser.Header, range.Alignment) + Environment.NewLine;
+            FormatRange(range, FormatNotes(ELFParserUtils.FileRange(parser.FileData, range.Offset, range.Size), parser.Header, range.Alignment));
+
+        private static string FormatRange(NoteRange range, string records) =>
+            records.Length == 0 ? string.Empty : Title(range) + records + Environment.NewLine;
 
         private static string Title(NoteRange range) => FormattableString.Invariant($"Displaying notes found at file offset 0x{range.Offset:x8} with length 0x{range.Size:x8}:{Environment.NewLine}  Owner             Data size            Description{Environment.NewLine}");
 

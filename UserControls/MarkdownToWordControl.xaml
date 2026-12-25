@@ -26,6 +26,8 @@
             <Button Content="导出 PDF" Click="ExportPdf_Click" Padding="12,4" Margin="0,0,6,0"/>
             <Button Content="重置 Word 样式" Click="ResetStyles_Click" Padding="12,4" Margin="0,0,16,0"/>
             <CheckBox x:Name="GenerateTocCheckBox" Content="生成 Word 目录" VerticalAlignment="Center" Click="GenerateToc_Click"/>
+            <CheckBox x:Name="StripNumbers" Content="去除手写章节编号" Click="StripNumbers_Click" Margin="8,0,0,0"
+                      ToolTip="只处理 Word 自动编号的标题，如 1.、1.2；封面及降级标题保留原文。" VerticalAlignment="Center"/>
             <CheckBox x:Name="UpdateFields" Content="调用 Word 刷新域" Margin="8,0,0,0" VerticalAlignment="Center"/>
         </WrapPanel>
 
@@ -41,7 +43,20 @@
                     <DataGridComboBoxColumn x:Name="FontSizeColumn" Header="字号" SelectedItemBinding="{Binding FontSizeName}" Width="80"/>
                     <DataGridCheckBoxColumn Header="加粗" Binding="{Binding Bold}" Width="50"/>
                     <DataGridCheckBoxColumn Header="下划线" Binding="{Binding Underline}" Width="60"/>
-                    <DataGridTextColumn Header="首行缩进(字)" Binding="{Binding FirstLineIndentChars}" Width="100"/>
+                    <DataGridTextColumn Header="首行缩进(字)" Binding="{Binding FirstLineIndentChars}" Width="100">
+                        <DataGridTextColumn.CellStyle>
+                            <Style TargetType="DataGridCell">
+                                <Setter Property="IsEnabled" Value="False"/>
+                                <Setter Property="ToolTip" Value="只有正文支持首行缩进"/>
+                                <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Category}" Value="Body">
+                                        <Setter Property="IsEnabled" Value="True"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGridTextColumn.CellStyle>
+                    </DataGridTextColumn>
                 </DataGrid.Columns>
             </DataGrid>
         </Expander>

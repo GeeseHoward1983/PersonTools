@@ -11,6 +11,7 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <GroupBox Grid.Row="0" Header="待计算文本" Margin="0,0,0,5">
@@ -25,8 +26,10 @@
             <Button Content="清空" Click="ClearCRC_Click" Padding="10,3" Margin="0,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
 
-        <GroupBox Grid.Row="2" Header="计算结果" Margin="0,5,0,0">
+        <GroupBox Grid.Row="2" Header="文本计算结果" Margin="0,5,0,0">
             <Label Name="CRCResultLabel" Content="等待计算..." Padding="5" Background="White" BorderBrush="Gray" BorderThickness="1" VerticalContentAlignment="Top" MinHeight="30"/>
         </GroupBox>
+        <TextBlock Grid.Row="3" Name="CrcFileResult" Margin="5" TextWrapping="Wrap"
+                   Text="拖入文件，按所选算法计算完整文件的 CRC。清空或改变输入可取消。"/>
     </Grid>
 </UserControl>

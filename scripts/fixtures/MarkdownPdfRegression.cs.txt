@@ -54,21 +54,22 @@ internal static class MarkdownPdfRegression
         CreateSwatch(Path.Combine(directory, "swatch.png"));
         var control = new MarkdownToWordControl();
         var browserExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var window = new Window { Content = control, Width = 680, Height = 560, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+        var tabs = new TabControl { Items = { new TabItem { Content = control }, new TabItem() }, SelectedIndex = 0 };
+        var window = new Window { Content = tabs, Width = 680, Height = 560, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
         try
         {
             window.Show();
-            await CheckWindow(directory, control, new WindowInteropHelper(window).Handle);
+            await CheckWindow(directory, control, tabs, new WindowInteropHelper(window).Handle);
             // Wait for the browser that owns this isolated test profile, not just the WPF window.
             var view = (WebView2)control.FindName("Preview");
             view.CoreWebView2!.Environment.BrowserProcessExited += (_, _) => browserExited.TrySetResult();
         }
         finally { window.Close(); }
         await browserExited.Task.WaitAsync(TimeSpan.FromSeconds(15));
-        Console.WriteLine("PASS: actual preview/PDF foreground and background colors, default code and table backgrounds, relative image, independent export snapshot, atomic failure.");
+        Console.WriteLine("PASS: actual tab reload, preview/PDF foreground and background colors, default code and table backgrounds, relative image, independent export snapshot, atomic failure.");
     }
 
-    private static async Task CheckWindow(string directory, MarkdownToWordControl control, IntPtr handle)
+    private static async Task CheckWindow(string directory, MarkdownToWordControl control, TabControl tabs, IntPtr handle)
     {
         var view = (WebView2)control.FindName("Preview");
         var editor = (TextBox)control.FindName("Editor");
@@ -79,6 +80,13 @@ internal static class MarkdownPdfRegression
         Require(colors.SequenceEqual(["rgb(33, 83, 165)", "rgb(220, 80, 115)", "rgb(246, 248, 250)", "rgb(240, 240, 240)", "rgb(207, 34, 46)"]),
             "Wrong preview colors: " + string.Join(", ", colors));
 
+        // Leave during the debounce interval. Returning without typing must show the pending edit.
+        editor.Text = Sample + "\nLast edit before switching tabs";
+        tabs.SelectedIndex = 1;
+        await Task.Delay(400);
+        Require(!control.IsLoaded, "Tab switch did not unload the preview");
+        tabs.SelectedIndex = 0;
+        await WaitForLastEdit(view);
         string path = Path.Combine(directory, "out.pdf");
         File.WriteAllText(path, "replace me only on success");
         var exporterType = typeof(MarkdownToWordControl).Assembly.GetType("PersonalTools.MarkdownToWord.MarkdownPdfExporter", throwOnError: true)!;
@@ -109,6 +117,16 @@ internal static class MarkdownPdfRegression
         }
         Require(File.ReadAllText(path) == original, "Failed export modified the original file.");
         Require(before.ToHashSet().SetEquals(Directory.GetFiles(directory)), "Failed export left temporary output.");
+    }
+
+    private static async Task WaitForLastEdit(WebView2 view)
+    {
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            await Task.Delay(100);
+            if (await view.CoreWebView2!.ExecuteScriptAsync("document.body?.innerText.includes('Last edit before switching tabs')") == "true") return;
+        }
+        throw new TimeoutException("Reopening the tab did not display the last edit");
     }
 
     private static async Task<string[]> WaitForPreview(WebView2 view)

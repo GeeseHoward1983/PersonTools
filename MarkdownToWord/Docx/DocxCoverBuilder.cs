@@ -26,9 +26,12 @@ namespace PersonalTools.MarkdownToWord.Docx
 
         private static Paragraph WriteTitle(HeadingBlock h1, Paragraph p, DocxRenderContext ctx)
         {
-            DocxBlockRenderer.RenderTitle(h1, p, TitleStyle, ctx);
+            RenderCoverText(h1, p, ctx);
             return p;
         }
+
+        private static void RenderCoverText(HeadingBlock heading, Paragraph title, DocxRenderContext context) =>
+            DocxInlineRenderer.RenderInlines(heading.Inline, title, TitleStyle, context);
 
         private static DocxRunStyle TitleStyle => DocxRunStyle.For(CoverStyle);
 

@@ -20,6 +20,7 @@ public partial class ELFAnalyzerControl : UserControl, IFileAnalyzerView
 
     private AnalysisView CreateView() => new(AnalysisTabs, LoadStatus);
 
+    Action<string>? IFileAnalyzerView.InitialFailure { set => analysis.InitialFailure = value; }
     public Action<IReadOnlyList<string>>? FilesDropped { get; set; }
 
     private void Grid_PreviewDragOver(object sender, DragEventArgs e) => UiOperation.PreviewFileDrag(sender, e);
@@ -165,10 +166,7 @@ public partial class ELFAnalyzerControl : UserControl, IFileAnalyzerView
     private void SetNotes(string text) => SetTextTab(ELFNoteInfoTabItem, ELFNoteInfoControl.SetNoteInfo, text);
     private void SetAttributes(string text) => SetTextTab(ELFAttributeInfoTabItem, ELFAttributeInfoControl.SetAttributeInfo, text);
 
-    private void ShowExceptionIndex(string text) => SetTab(ELFExidxInfoTabItem, ELFExidxInfoControl.SetExidxInfo, text, HasExceptionIndex(text));
-
-    private static bool HasExceptionIndex(string text) => !string.IsNullOrEmpty(text) && !IsMissingExceptionIndex(text);
-    private static bool IsMissingExceptionIndex(string text) => text.Contains("There are no exception index entries", StringComparison.Ordinal);
+    private void ShowExceptionIndex(string text) => SetTextTab(ELFExidxInfoTabItem, ELFExidxInfoControl.SetExidxInfo, text);
 
     private static void SetTextTab(TabItem tab, Action<string> show, string text) => SetTab(tab, show, text, !string.IsNullOrEmpty(text));
     private static void SetListTab<T>(TabItem tab, Action<List<T>> show, List<T> values) => SetTab(tab, show, values, values.Count > 0);

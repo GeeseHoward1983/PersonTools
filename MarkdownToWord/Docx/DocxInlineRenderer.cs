@@ -61,13 +61,16 @@ namespace PersonalTools.MarkdownToWord.Docx
         {
             switch (inline)
             {
-                case MathInline math: RenderCode($"${math.Content}$"); break;
+                case MathInline math: RenderCode(MathSource(math)); break;
                 case CodeInline code: RenderInlineCode(code); break;
                 case FootnoteLink note: RenderFootnote(note); break;
                 case LineBreakInline { IsHard: true }: parent.Append(WordElements.LineBreak()); break;
                 default: AppendText(parent, PlainText(inline), style); break;
             }
         }
+
+        private static string MathSource(MathInline math) => MathSource(math.Content.ToString(), new string(math.Delimiter, math.DelimiterCount));
+        private static string MathSource(string content, string delimiter) => delimiter + content + delimiter;
 
         private void RenderInlineCode(CodeInline code) => AppendText(parent, code.Content, style.AsInlineCode());
 
@@ -80,8 +83,11 @@ namespace PersonalTools.MarkdownToWord.Docx
             AbbreviationInline abbreviation => abbreviation.Abbreviation.Label,
             TaskList task => task.Checked ? "☑ " : "☐ ",
             LineBreakInline => " ",
-            _ => null,
+            HtmlInline => null,
+            _ => UnsupportedInline(inline),
         };
+
+        private static string UnsupportedInline(Inline inline) => $"[未支持的行内内容：{inline.GetType().Name}]";
 
         private void RenderFootnote(FootnoteLink note)
         {

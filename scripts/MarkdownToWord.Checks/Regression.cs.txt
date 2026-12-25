@@ -52,6 +52,14 @@ internal static class Regression
             MarkdownTextFile.Read(path, encoding.CodePage == 936).Save();
             Require(bytes.SequenceEqual(File.ReadAllBytes(path)), "Encoding round-trip " + encoding.WebName);
         }
+        File.WriteAllBytes(path, [0x41, 0x00, 0x42]);
+        try { MarkdownTextFile.Read(path, false); throw new Exception("Binary content accepted"); }
+        catch (IOException) { }
+        string other = Path.Combine(dir, "source.txt");
+        File.WriteAllText(other, "original");
+        try { new MarkdownTextFile(other, "new", MarkdownTextFile.DefaultEncoding).Save(); throw new Exception("Non-Markdown overwrite"); }
+        catch (IOException) { }
+        Require(File.ReadAllText(other) == "original", "Non-Markdown input changed");
         File.WriteAllBytes(path, [0xff]);
         try { MarkdownTextFile.Read(path, false); throw new Exception("Invalid UTF-8 accepted"); }
         catch (System.Text.DecoderFallbackException) { }
@@ -171,6 +179,15 @@ internal static class Regression
 
             ## 1. First
 
+            ### 2026. 年度报告
+
+            ###### 1. 型号
+
+            - [ ] pending
+            - [x] done
+
+            Equation $x+y$
+
             [first](https://example.org) and [again](https://example.org), `code`, &copy; and 😀.
 
             > quotation
@@ -203,6 +220,8 @@ internal static class Regression
         File.WriteAllBytes(Path.Combine(docs,"pixel.bin"),asset);
         var ast = MarkdownService.Parse(markdown);
         var settings = DocxStyleSettings.CreateDefault();
+        settings.StripHeadingNumbers = true;
+        settings.For(ContentCategory.Body).FirstLineIndentChars = 2;
         var path = Path.Combine(dir, "export.docx");
         var title = (LiteralInline)((HeadingBlock)ast[0]).Inline!.FirstChild!;
         DocxWriter.Write(ast, settings, path, docs);
@@ -210,10 +229,14 @@ internal static class Regression
         using var package = WordprocessingDocument.Open(path, false);
         Validate(package);
         var main = package.MainDocumentPart!;
+        var styles = main.StyleDefinitionsPart!.Styles!.Elements<Style>();
+        int? Indent(string id) => styles.Single(s => s.StyleId == id).StyleParagraphProperties?.Indentation?.FirstLineChars?.Value;
+        Require(Indent("Normal") == 200 && Indent("Heading1") == 0, "First-line indent must apply to body text only.");
         var body = main.Document!.Body!;
         var texts = body.Descendants<Paragraph>().Select(p => string.Concat(p.Descendants<Text>().Select(t => t.Text))).ToArray();
-        foreach (var expected in new[]{"Cover","First","3. three","4. four","表 1","图 1 A & B","图 2 again","[图片未嵌入: ../pixel.bin]"})
+        foreach (var expected in new[]{"1. Cover","First","2026. 年度报告","1. 型号","3. three","4. four","表 1","图 1 A & B","图 2 again","[图片未嵌入: ../pixel.bin]"})
             Require(texts.Contains(expected), "Missing paragraph: " + expected + " in " + string.Join('|',texts));
+        Require(body.InnerText.Contains("☐") && body.InnerText.Contains("☑") && body.InnerText.Contains("©") && body.InnerText.Contains("$x+y$"), "Missing inline content");
         Require(main.ImageParts.Count()==2 && main.HyperlinkRelationships.Count()==1,"Image or hyperlink relationship mismatch.");
         Require(body.Elements<Paragraph>().Count(p => p.ParagraphProperties?.KeepNext != null && p.Descendants<Drawing>().Any()) == 2,
             "Embedded figures should keep their captions with them.");
@@ -270,7 +293,7 @@ internal static class Regression
         Require(rows[0].Descendants<VerticalMerge>().Single().Val!.Value == MergedCellValues.Restart && rows[1].Descendants<VerticalMerge>().Single().Val!.Value == MergedCellValues.Continue, "Lost vertical merge.");
         var p = body.Elements<Paragraph>().ToArray();
         Require(p.Any(x => x.InnerText == "2024 report" && x.ParagraphProperties?.ParagraphStyleId?.Val == "Heading1") &&
-                p.Any(x => x.InnerText == "Details" && x.ParagraphProperties?.ParagraphStyleId?.Val == "Heading2"), "No-cover heading mapping incorrect.");
+                p.Any(x => x.InnerText == "1.2. Details" && x.ParagraphProperties?.ParagraphStyleId?.Val == "Heading2"), "No-cover heading mapping incorrect.");
         Require(p.Any(x => x.InnerText.Contains("1. Note")) && p.Any(x => x.InnerText.Contains("☑ ")), "Lost footnote or task marker.");
         var clean = DocxInlineRenderer.TextRun("a\u001b😀\ud800\uffffb", DocxRunStyle.For(settings.For(ContentCategory.Body)));
         Require(clean.InnerText == "a😀b", "XML sanitization changed valid Unicode or left illegal characters.");
@@ -364,7 +387,9 @@ internal static class Regression
         File.WriteAllText(Path.Combine(dir, "md2word-style.json"), """{"GenerateToc":false,"Rows":{"Heading1":{"WesternFont":"Arial"},"Body":null}}""");
         var restored = store.Read();
         Require(File.Exists(current) && !restored.GenerateToc && restored.ForHeading(1).Bold && restored.ForHeading(1).WesternFont == "Arial", "Partial legacy JSON lost fields or did not migrate.");
+        restored.StripHeadingNumbers = true;
         restored.ForHeading(1).Bold = false; store.Write(restored);
+        Require(store.Read().Snapshot().StripHeadingNumbers, "Numbering option lost");
         Require(!store.Read().ForHeading(1).Bold, "Explicit false not persisted.");
         File.WriteAllText(current, """{"Rows":null}""");
         Require(store.Read().Rows.Count == 6, "Null rows not handled.");

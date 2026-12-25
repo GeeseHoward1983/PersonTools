@@ -13,7 +13,7 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         public static string GetFormattedAttributeInfo(ELFParser parser) => WithFallback(JoinSections(parser));
         private static string WithFallback(string text) => text.Length == 0 ? NoAttributes + Environment.NewLine : text;
-        private static string JoinSections(ELFParser parser) => ELFSequence.Join(Sections(parser), new SectionFormatter(parser).Format);
+        internal static string JoinSections(ELFParser parser) => ELFSequence.Join(Sections(parser), new SectionFormatter(parser).Format);
         private sealed record SectionFormatter(ELFParser Parser)
         {
             internal string Format(ELFSectionHeader section) => FormatSection(Parser, section);

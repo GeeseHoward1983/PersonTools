@@ -173,7 +173,7 @@ namespace PersonalTools.PEAnalyzer.Parsers
                 => CreateNamedImport(dllName, module.DelayLoaded, ReadImportName(value, module.UsesVirtualAddresses));
 
             private static ImportFunctionInfo CreateNamedImport(string dllName, bool delayLoaded, (string Name, ushort Hint) entry)
-                => new() { DllName = dllName, FunctionName = entry.Name, Ordinal = entry.Hint, IsDelayLoaded = delayLoaded };
+                => new() { DllName = dllName, FunctionName = entry.Name, Hint = entry.Hint, IsDelayLoaded = delayLoaded };
 
             private (string, ushort) ReadImportName(ulong value, bool usesVirtualAddresses)
                 => value <= int.MaxValue ? ReadHintName(NameRva((uint)value, usesVirtualAddresses), value) : InvalidRva(value);

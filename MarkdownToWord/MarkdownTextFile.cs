@@ -43,12 +43,30 @@ internal sealed record MarkdownTextFile(string Path, string Text, Encoding Encod
     private static Encoding SelectEncoding(bool legacy) => legacy ? LegacyEncoding() : NoBomUtf8;
     private static Encoding LegacyEncoding() => CodePagesEncodingProvider.Instance.GetEncoding(54936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!;
     private static MarkdownTextFile Decode(string path, byte[] bytes, Encoding encoding) =>
-        new(path, encoding.GetString(bytes.AsSpan(encoding.Preamble.Length)), encoding);
+        new(path, RequireText(encoding.GetString(bytes.AsSpan(encoding.Preamble.Length))), encoding);
+
+    private static string RequireText(string text) => text.Any(IsBinaryControl)
+        ? throw new IOException("检测到非文本内容，无法作为 Markdown 编辑。") : text;
+
+    private static bool IsBinaryControl(char value) => char.IsControl(value) && value is not ('\t' or '\n' or '\r' or '\f');
+
+    internal static bool IsMarkdownPath(string path) => System.IO.Path.GetExtension(path).ToUpperInvariant() is ".MD" or ".MARKDOWN";
+
+    private void CheckDestination()
+    {
+        if (!IsMarkdownPath(Path)) throw new IOException("请另存为 .md 或 .markdown 文件。");
+    }
 
     internal void Save()
     {
-        CheckSize();
+        ValidateSave();
         AtomicOutput.Write(Path, WriteText);
+    }
+
+    private void ValidateSave()
+    {
+        CheckDestination();
+        CheckSize();
     }
 
     private void CheckSize() => VerifySize(Encoding.GetByteCount(Text), Encoding.Preamble.Length);

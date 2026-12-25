@@ -8,6 +8,7 @@ internal sealed class AnalysisView(TabControl data, TextBlock status)
 {
     private readonly LatestOperation loads = new();
     private int revision;
+    internal Action<string>? InitialFailure { get; set; }
     public void Cancel() => loads.Invalidate();
 
     public Task LoadAsync<T>(Func<T> read, Action<T> show, Func<Exception, bool> handles)
@@ -28,8 +29,21 @@ internal sealed class AnalysisView(TabControl data, TextBlock status)
         Complete();
     }
 
-    private void Complete() => SetState(true, $"第 {revision} 次加载成功 · {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-    private void Failed(Exception error) => SetState(false, $"第 {revision} 次加载失败，旧结果已隐藏：{error.Message}");
+    private void Complete()
+    {
+        InitialFailure = null;
+        ShowSuccess();
+    }
+
+    private void ShowSuccess() => SetState(true, $"第 {revision} 次加载成功 · {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+
+    private void Failed(Exception error)
+    {
+        if (InitialFailure is { } report) report(error.Message);
+        else ShowError(error.Message);
+    }
+
+    private void ShowError(string message) => SetState(false, $"第 {revision} 次加载失败，旧结果已隐藏：{message}");
 
     private void ShowData(bool visible) => data.Visibility = UiOperation.VisibleWhen(visible);
 

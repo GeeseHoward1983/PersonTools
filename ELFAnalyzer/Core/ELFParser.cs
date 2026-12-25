@@ -43,6 +43,9 @@ namespace PersonalTools.ELFAnalyzer.Core
         private readonly Dictionary<int, List<ELFSymbol>> _parsedSymbolCache = [];
         private readonly Dictionary<int, ELFRelocationSectionData> relocationCache = [];
 
+        private ILookup<ulong, ELFRelocationReference>? relocationIndex;
+        internal ILookup<ulong, ELFRelocationReference> RelocationIndex => relocationIndex ??= ELFGotReader.BuildIndex(this);
+
         internal ELFRelocationSectionData GetRelocations(int index) => GetCached(relocationCache, index, RelocationFactory(index));
         private Func<ELFRelocationSectionData> RelocationFactory(int index) => () => ReadRelocations(index);
         private ELFRelocationSectionData ReadRelocations(int index) => ELFRelocationReader.ReadByIndex(this, index);
@@ -78,30 +81,7 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static bool HasFileContent(in ELFSectionHeader section) =>
             section.sh_type is not ((uint)SectionType.SHT_NOBITS or (uint)SectionType.SHT_NULL);
 
-        public ELFParser(string filePath) : this(ReadFile(filePath)) { }
-
-        private static byte[] ReadFile(string path)
-        {
-            using var input = File.OpenRead(path);
-            return ReadFile(input);
-        }
-
-        private static byte[] ReadFile(Stream input)
-        {
-            Utils.AnalysisBudget.CheckFile(input.Length);
-            return ReadExactly(input);
-        }
-
-        private static byte[] ReadExactly(Stream input) => ReadBytes(input, new byte[input.Length]);
-        private static ValueTask Fill(Stream input, byte[] bytes) => input.ReadExactlyAsync(bytes, Utils.BackgroundWork.CurrentToken);
-
-        private static void ReadFully(Stream input, byte[] bytes) => WaitForRead(Fill(input, bytes));
-        private static void WaitForRead(ValueTask completion) => completion.AsTask().GetAwaiter().GetResult();
-        private static byte[] ReadBytes(Stream input, byte[] bytes)
-        {
-            ReadFully(input, bytes);
-            return bytes;
-        }
+        public ELFParser(string filePath) : this(ElfFileInput.ReadFile(filePath)) { }
 
         public ELFParser(byte[] fileData) : this(new FileHeader(fileData, ELFHeaderInfo.ReadELFHeader(fileData))) { }
 
@@ -139,6 +119,32 @@ namespace PersonalTools.ELFAnalyzer.Core
             ELFSymbolTableReader.ReadSymbolTables(this);
             ELFDynamicReader.ReadDynamicEntries(this);
             VersionSymbolParser.ReadVersionInformation(this);
+        }
+    }
+
+    internal static class ElfFileInput
+    {
+        internal static byte[] ReadFile(string path)
+        {
+            using var input = File.OpenRead(path);
+            return ReadFile(input);
+        }
+
+        private static byte[] ReadFile(Stream input)
+        {
+            Utils.AnalysisBudget.CheckFile(input.Length);
+            return ReadExactly(input);
+        }
+
+        private static byte[] ReadExactly(Stream input) => ReadBytes(input, new byte[input.Length]);
+        private static ValueTask Fill(Stream input, byte[] bytes) => input.ReadExactlyAsync(bytes, Utils.BackgroundWork.CurrentToken);
+
+        private static void ReadFully(Stream input, byte[] bytes) => WaitForRead(Fill(input, bytes));
+        private static void WaitForRead(ValueTask completion) => completion.AsTask().GetAwaiter().GetResult();
+        private static byte[] ReadBytes(Stream input, byte[] bytes)
+        {
+            ReadFully(input, bytes);
+            return bytes;
         }
     }
 }

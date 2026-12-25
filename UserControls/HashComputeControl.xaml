@@ -99,6 +99,7 @@
                        Foreground="Gray" 
                        Margin="0,20,0,0" 
                        Name="FileDropHint"/>
+            <Button Content="取消文件计算" Click="CancelFile_Click" HorizontalAlignment="Center" Padding="10,3"/>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

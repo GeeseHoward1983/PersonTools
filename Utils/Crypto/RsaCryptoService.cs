@@ -25,7 +25,32 @@ namespace PersonalTools.Utils.Crypto
 
         private static string Encrypt(RSA rsa, Request input) => ConvertUtils.ToHexString(Encrypt(rsa, input.ReadBytes()));
 
-        private static byte[] Encrypt(RSA rsa, byte[] input) => rsa.Encrypt(input, RSAEncryptionPadding.OaepSHA256);
+        private static byte[] Encrypt(RSA rsa, byte[] input) =>
+            rsa.Encrypt(CheckedPlaintext(rsa, input), RSAEncryptionPadding.OaepSHA256);
+
+        private static byte[] CheckedPlaintext(RSA rsa, byte[] input)
+        {
+            CheckPlaintext(input.Length, OaepCapacity(rsa));
+            return input;
+        }
+
+        private static int OaepCapacity(RSA rsa) => rsa.GetMaxOutputSize() - 2 * SHA256.HashSizeInBytes - 2;
+
+        private static void CheckPlaintext(int length, int capacity)
+        {
+            if (length > capacity) throw new PlaintextLengthException(LengthMessage(length, capacity));
+        }
+
+        private static string LengthMessage(int length, int capacity) => capacity < 1
+            ? "此密钥过短，不能使用 OAEP-SHA256 加密。"
+            : $"当前 RSA 密钥使用 OAEP-SHA256 最多加密 {capacity} 字节，实际为 {length} 字节。";
+
+        private sealed class PlaintextLengthException : CryptographicException
+        {
+            public PlaintextLengthException() { }
+            public PlaintextLengthException(string message) : base(message) { }
+            public PlaintextLengthException(string message, Exception innerException) : base(message, innerException) { }
+        }
 
         private static byte[] Decrypt(RSA rsa, Request input) =>
             Decrypt(rsa, ConvertUtils.HexStringToByteArray(input.Text));
@@ -73,7 +98,7 @@ namespace PersonalTools.Utils.Crypto
 
             private void InvokeCore() => _result = operation();
 
-            private bool CaptureInputError(Exception error) => IsInputError(error) && Remember(error);
+            private bool CaptureInputError(Exception error) => error is not PlaintextLengthException && IsInputError(error) && Remember(error);
 
             private bool Remember(Exception error)
             {

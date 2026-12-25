@@ -124,6 +124,10 @@ internal static class ELFCoreRegression
         file.Text(780, "GNU\0xyz");
         var parser = file.Parse();
         Equal(0, parser.SectionHeaders.Count, "sectionless ELF");
+        Equal("", ELFAttributeInfo.JoinSections(parser), "no attribute rows");
+        Equal("", ELFExidxInfo.FormatEntries(parser), "no exception rows");
+        Equal("BIND_NOW, 0x20", ELFDynamicInfo.GetDynamicFlagDescription(0x28), "independent DT_FLAGS");
+        Equal("NOW, 0x100000000", ELFDynamicInfo.GetDynamicFlag1Description(0x100000001), "preserve unrecognized DT_FLAGS_1 bits");
         Equal("libx", ELFDynamicTableReader.ReadString(parser, 1).Value, "PT_DYNAMIC and PT_LOAD fallback");
         Contains(ELFNoteInfo.GetFormattedNotesInfo(parser), "Build ID: 78797a", "PT_NOTE fallback and build-id length");
         file.Program(2, 4, 0x1300, 768, 16, 8);
@@ -156,6 +160,14 @@ internal static class ELFCoreRegression
         Equal("foo@@V_DEF", ELFSymbolNameResolver.GetSymbolName(parser, symbols[1], SectionType.SHT_DYNSYM, 1), "default defined version");
         Equal("foo@V_NEED", ELFSymbolNameResolver.GetSymbolName(parser, symbols[2], SectionType.SHT_DYNSYM, 2), "undefined symbol version");
         Contains(VersionSymbolFormatter.GetFormattedVersionDefinitionInfo(parser), "0x0020: Rev: 1", "real variable-length record offset");
+        parser.VersionSymbols[1] = 0x8002;
+        Equal("foo@V_DEF", ELFSymbolNameResolver.GetSymbolName(parser, symbols[1], SectionType.SHT_DYNSYM, 1), "hidden definition");
+        parser.VersionSymbols[1] = 3;
+        Equal("foo@V_NEED", ELFSymbolNameResolver.GetSymbolName(parser, symbols[1], SectionType.SHT_DYNSYM, 1), "defined symbol linked to version need");
+        parser.VersionSymbols[1] = 2;
+        parser.VersionDefinitions[2] = "foo";
+        Equal("foo", ELFSymbolNameResolver.GetSymbolName(parser, symbols[1], SectionType.SHT_DYNSYM, 1), "version name is not duplicated");
+        Equal("", ELFNoteInfo.GetFormattedNotesInfo(parser), "no note rows");
         file.Write(needOffset + 8, 32, 4);
         Equal(0, file.Parse().VersionDependencies.Count, "vernaux is bounded by its section");
     }
@@ -176,7 +188,11 @@ internal static class ELFCoreRegression
         file.Section(4, 4, 11, 0, 500, (ulong)(2 * stride), link: 3, stride: (ulong)stride);
         file.Fill(500, (file.W, 0x1000), (file.W, info), (file.W, unchecked((ulong)-5L)));
         file.Fill(500 + stride, (file.W, 0x2000), (file.W, info), (file.W, unchecked((ulong)-7L)));
-        var table = ELFRelocationReader.ReadSection(file.Parse(), ".rela.test")!;
+        var parsed = file.Parse();
+        var table = ELFRelocationReader.ReadSection(parsed, ".rela.test")!;
+        Equal(true, ReferenceEquals(table, parsed.GetRelocations(4)), "one relocation table per section");
+        Equal(true, ReferenceEquals(table, parsed.RelocationIndex[0x1000].Single().Section), "GOT shares relocation objects");
+        Equal(true, ReferenceEquals(parsed.RelocationIndex, parsed.RelocationIndex), "single address index");
         Equal(2, table.Entries.Count, "padded relocation table");
         Equal(0x2000UL, table.Entries[1].Offset, "relocation stride");
         Equal(1u, table.Entries[1].SymbolIndex, "relocation symbol index");
@@ -209,6 +225,7 @@ internal static class ELFCoreRegression
         VerifyAttributeDialect(243, "riscv", [4, 16, 6, 1], "Tag_RISCV_stack_align: 16-bytes", "Tag_RISCV_unaligned_access: Unaligned access");
         VerifyAttributeDialect(8, "gnu", [4, 3, 8, 1], "Tag_GNU_MIPS_ABI_FP: Soft float", "Tag_GNU_MIPS_ABI_MSA: 128-bit MSA");
         VerifyAttributeDialect(21, "gnu", [4, 9, 8, 2], "Tag_GNU_Power_ABI_FP: hard float, 64-bit long double", "Tag_GNU_Power_ABI_Vector: AltiVec");
+        VerifyAttributeDialect(40, "aeabi", [5, 0xe4, 0xb8, 0xad, 0, 6, 10], "中", "Tag_CPU_arch: v7");
         VerifyAttributeDialect(40, "aeabi", [5, 65, 0, 7, 65, 6, 10], "Tag_CPU_name: \"A\"", "Tag_CPU_arch_profile: Application", "Tag_CPU_arch: v7");
     }
 
@@ -255,6 +272,10 @@ internal static class ELFCoreRegression
             string text = ELFExidxInfo.GetFormattedExidxInfo(file.Parse());
             Contains(text, "0xff0: @0x1 (cantunwind)", "negative PREL31 and cantunwind");
             Contains(text, "vsp = vsp + 1032", "multibyte ULEB128 unwind operand");
+            file.Fill(412, (4, 0x80b8d0b0));
+            string vfp = ELFExidxInfo.GetFormattedExidxInfo(file.Parse());
+            Equal(3, vfp.Split("D8").Length, "B8 and D0 each pop D8");
+            NotContains(vfp, "vsp = r", "VFP is not a core register assignment");
         }
     }
 

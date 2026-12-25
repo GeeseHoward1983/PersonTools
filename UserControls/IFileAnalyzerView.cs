@@ -9,6 +9,9 @@ namespace PersonalTools.UserControls
         /// <summary>加载并展示指定文件的分析结果。</summary>
         void LoadFile(string filePath);
 
+        /// <summary>首次成功前的加载失败由宿主显示，不保留空页。</summary>
+        Action<string>? InitialFailure { set; }
+
         /// <summary>关闭页签时忽略尚未完成的分析。</summary>
         void InvalidatePendingLoad();
 

@@ -6,7 +6,7 @@ namespace PersonalTools.ELFAnalyzer.Core
     {
         private const int MaxGotEntries = 2_000_000;
         private sealed record GotContext(ELFParser Parser, ELFSectionHeader Section, string Name,
-            Dictionary<ulong, ELFRelocationReference> Relocations)
+            TargetFilter Relocations)
         {
             internal ELFGotEntryData Read(int index) => ReadEntry(this, index);
         }
@@ -18,35 +18,33 @@ namespace PersonalTools.ELFAnalyzer.Core
         }
 
         private static List<ELFGotEntryData> ReadSection(ELFParser parser, string name, int index) => index < 0 ? [] :
-            ReadEntries(new GotContext(parser, parser.SectionHeaders[index], name, BuildRelocationMap(parser, index)));
+            ReadEntries(new GotContext(parser, parser.SectionHeaders[index], name, new TargetFilter(parser, index)));
 
-        private static Dictionary<ulong, ELFRelocationReference> BuildRelocationMap(ELFParser parser, int index) =>
-            ReferencesForTarget(parser, index).Aggregate(new Dictionary<ulong, ELFRelocationReference>(), StoreRelocation);
+        // 两个 GOT 共用每文件一份地址索引。REL 优先于 RELA，重复槽保留最后一个符合目标节的记录。
+        internal static ILookup<ulong, ELFRelocationReference> BuildIndex(ELFParser parser) =>
+            OrderedSections(parser).SelectMany(References).ToLookup(Offset);
 
-        private static IEnumerable<ELFRelocationReference> ReferencesForTarget(ELFParser parser, int index) =>
-            new TargetFilter(parser, index).Sections().SelectMany(References);
+        private static IEnumerable<ELFRelocationSectionData> OrderedSections(ELFParser parser) =>
+            ELFRelocationReader.ReadAll(parser).OrderBy(RelOrder(parser));
+
+        private static Func<ELFRelocationSectionData, bool> RelOrder(ELFParser parser) => section => IsRel(parser, section);
+
+        private static bool IsRel(ELFParser parser, ELFRelocationSectionData section) =>
+            parser.SectionHeaders[section.Index].sh_type == (uint)Enums.SectionType.SHT_REL;
 
         private sealed record TargetFilter(ELFParser Parser, int Index)
         {
-            internal IEnumerable<ELFRelocationSectionData> Sections() => MatchingSections().OrderBy(IsRel);
-            private IEnumerable<ELFRelocationSectionData> MatchingSections() => ELFRelocationReader.ReadAll(Parser).Where(Matches);
-            // When both formats describe one slot, preserve REL precedence over RELA.
-            private bool IsRel(ELFRelocationSectionData section) => Parser.SectionHeaders[section.Index].sh_type == (uint)Enums.SectionType.SHT_REL;
-            private bool Matches(ELFRelocationSectionData section) => section.Target == Index || Global(section.Target);
-            private bool Global(uint target) => target == 0 && !IsRelocatable(Parser);
+            internal ELFRelocationReference? Find(ulong address) => LastMatch(Parser.RelocationIndex[address]);
+            private ELFRelocationReference? LastMatch(IEnumerable<ELFRelocationReference> entries) =>
+                AsNullable(entries.LastOrDefault(Matches));
+            private static ELFRelocationReference? AsNullable(ELFRelocationReference entry) => entry.Section == null ? null : entry;
+            private bool Matches(ELFRelocationReference entry) => MatchesSection(entry.Section);
+            private bool MatchesSection(ELFRelocationSectionData section) =>
+                section.Index < Parser.SectionHeaders.Count && MatchesTarget(section.Target);
+            private bool MatchesTarget(uint target) => target == Index || (target == 0 && !IsRelocatable(Parser));
         }
 
         private static bool IsRelocatable(ELFParser parser) => parser.Header.E_type == (ushort)Enums.ELFType.ET_REL;
-
-        private static Dictionary<ulong, ELFRelocationReference> StoreRelocation(Dictionary<ulong, ELFRelocationReference> map,
-            ELFRelocationReference relocation)
-        {
-            // 与原顺序一致：重复地址的最后一个条目覆盖前面的条目。
-            StoreRelocation(map, Offset(relocation), relocation);
-            return map;
-        }
-
-        private static void StoreRelocation(Dictionary<ulong, ELFRelocationReference> map, ulong offset, ELFRelocationReference relocation) => map[offset] = relocation;
         private static ulong Offset(ELFRelocationReference relocation) => relocation.Entry.Offset;
 
         private static IEnumerable<ELFRelocationReference> References(ELFRelocationSectionData section) =>
@@ -90,16 +88,11 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         private static ELFGotEntryData ReadEntry(GotContext context, int index, GotSlot slot)
         {
-            return CreateEntry(context, index, slot, FindRelocation(context.Relocations, RelocationKey(context, slot)));
+            return CreateEntry(context, index, slot, context.Relocations.Find(RelocationKey(context, slot)));
         }
 
         private static ulong RelocationKey(GotContext context, GotSlot slot) =>
             IsRelocatable(context.Parser) ? slot.Address - context.Section.sh_addr : slot.Address;
-
-        private static ELFRelocationReference? FindRelocation(Dictionary<ulong, ELFRelocationReference> relocations, ulong address)
-        {
-            return relocations.TryGetValue(address, out ELFRelocationReference entry) ? entry : null;
-        }
 
         private static ELFGotEntryData CreateEntry(GotContext context, int index, GotSlot slot, ELFRelocationReference? relocation)
         {

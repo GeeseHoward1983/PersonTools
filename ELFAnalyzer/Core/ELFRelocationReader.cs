@@ -25,7 +25,7 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         internal static ELFRelocationSectionData? ReadSection(ELFParser parser, string name)
         {
-            return ReadSectionAtIndex(parser, FindRelocationSection(parser, name), name);
+            return ReadSectionAtIndex(parser, FindRelocationSection(parser, name));
         }
 
         private static int FindRelocationSection(ELFParser parser, string sectionName)
@@ -48,9 +48,9 @@ namespace PersonalTools.ELFAnalyzer.Core
             return section.sh_type is ((uint)SectionType.SHT_RELA) or ((uint)SectionType.SHT_REL);
         }
 
-        private static ELFRelocationSectionData? ReadSectionAtIndex(ELFParser parser, int index, string name)
+        private static ELFRelocationSectionData? ReadSectionAtIndex(ELFParser parser, int index)
         {
-            return index >= 0 && parser.SectionHeaders[index].sh_entsize != 0 ? ReadSectionData(CreateContext(parser, index, name)) : null;
+            return index >= 0 && parser.SectionHeaders[index].sh_entsize != 0 ? parser.GetRelocations(index) : null;
         }
 
         private static RelocationContext CreateContext(ELFParser parser, int index, string name)

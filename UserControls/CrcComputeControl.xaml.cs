@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using System.Windows.Controls;
 using PersonalTools.Utils;
 using PersonalTools.Utils.Hash;
@@ -31,7 +32,7 @@ namespace PersonalTools.UserControls
 
         private void InputChanged(object sender, System.Windows.RoutedEventArgs e)
         {
-            drops.Invalidate();
+            ResetFile();
             InvalidateResult();
         }
 
@@ -53,7 +54,7 @@ namespace PersonalTools.UserControls
         private async void StartCalculation(string input, CrcAlgorithm algorithm) => await StartAsync(input, algorithm).ConfigureAwait(true);
         private Task StartAsync(string input, CrcAlgorithm algorithm)
         {
-            drops.Invalidate();
+            ResetFile();
             return Compute(input, algorithm);
         }
 
@@ -65,15 +66,26 @@ namespace PersonalTools.UserControls
 
         private sealed record CrcInput(string Text, bool Hex, CrcAlgorithm Algorithm)
         {
-            public string Compute() => Format(CrcCalculator.Compute(ConvertUtils.InputBytes(Text, Hex), Algorithm));
-            private string Format(uint crc) => crc.ToString(WidthFormat(Algorithm.Width), CultureInfo.InvariantCulture);
-            private static string WidthFormat(int width) => width <= 8 ? "X2" : WordFormat(width);
-            private static string WordFormat(int width) => width <= 16 ? "X4" : "X8";
+            public string Compute() => Format(CrcCalculator.Compute(ConvertUtils.InputBytes(Text, Hex), Algorithm), Algorithm);
         }
+
+        private sealed record CrcFileInput(string Path, CrcAlgorithm Algorithm)
+        {
+            public string Compute()
+            {
+                using (FileStream input = File.OpenRead(Path)) return Describe(CrcCalculator.Compute(input, Algorithm));
+            }
+
+            private string Describe(uint crc) => $"{Algorithm.Name} · {Path}：{Format(crc, Algorithm)}";
+        }
+
+        private static string Format(uint crc, CrcAlgorithm algorithm) => crc.ToString(WidthFormat(algorithm.Width), CultureInfo.InvariantCulture);
+        private static string WidthFormat(int width) => width <= 8 ? "X2" : WordFormat(width);
+        private static string WordFormat(int width) => width <= 16 ? "X4" : "X8";
 
         private void ClearCRC_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            drops.Invalidate();
+            ResetFile();
             ClearCalculation();
         }
 
@@ -93,17 +105,33 @@ namespace PersonalTools.UserControls
 
         private void Grid_PreviewDragOver(object sender, System.Windows.DragEventArgs e) => UiOperation.PreviewFileDrag(sender, e);
 
-        private async void LoadFile(string path)
+        private void LoadFile(string path)
         {
-            InvalidateResult();
-            await ReadFile(path).ConfigureAwait(true);
+            if (CRCAlgorithmComboBox.SelectedItem is CrcAlgorithm algorithm) StartFile(new CrcFileInput(path, algorithm));
         }
 
-        private Task ReadFile(string path) => drops.LoadHexAsync(path, ShowFile);
-        private void ShowFile(string hex)
+        private async void StartFile(CrcFileInput input)
         {
-            ClearCalculation();
-            UiOperation.ShowHex(CRCInputTextBox, CRCHexInputRadio, hex);
+            PrepareFile();
+            await ComputeFileAsync(input).ConfigureAwait(true);
+        }
+
+        private void PrepareFile()
+        {
+            InvalidateResult();
+            ShowFile("正在计算文件…");
+        }
+
+        private Task ComputeFileAsync(CrcFileInput input) =>
+            drops.RunReportingAsync(input.Compute, ShowFile, UiOperation.IsFileError, FileError);
+
+        private void FileError(Exception error) => ShowFile($"文件计算失败：{error.Message}");
+        private void ShowFile(string message) => CrcFileResult.Text = message;
+
+        private void ResetFile()
+        {
+            drops.Invalidate();
+            ShowFile("拖入文件，按所选算法计算完整文件的 CRC。清空或改变输入可取消。");
         }
     }
 }

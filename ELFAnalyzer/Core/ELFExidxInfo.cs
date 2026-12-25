@@ -18,13 +18,14 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         private sealed record ExidxState(StringBuilder Output, Context Context, ulong Start);
 
-        internal static string GetFormattedExidxInfo(ELFParser parser) => Format(parser, Sections(parser));
+        internal static string GetFormattedExidxInfo(ELFParser parser) => Fallback(FormatEntries(parser));
+        internal static string FormatEntries(ELFParser parser) => Format(parser, Sections(parser));
         private static ELFSectionHeader[] Sections(ELFParser parser) => parser.Header.E_machine == (ushort)EMachine.EM_ARM
             ? parser.SectionHeaders.Where(IsExidx).ToArray() : [];
         private static bool IsExidx(ELFSectionHeader section) => section.sh_type == (uint)SectionType.SHT_ARM_EXIDX;
-        private static string Format(ELFParser parser, ELFSectionHeader[] sections) => sections.Length == 0 ? NoNotes() : Format(new Context(parser, SortedSymbols(parser)), sections);
+        private static string Format(ELFParser parser, ELFSectionHeader[] sections) => sections.Length == 0 ? string.Empty : Format(new Context(parser, SortedSymbols(parser)), sections);
         private static string NoNotes() => NoEntries + Environment.NewLine;
-        private static string Format(Context context, ELFSectionHeader[] sections) => Fallback(ELFSequence.Join(sections, context.Format));
+        private static string Format(Context context, ELFSectionHeader[] sections) => ELFSequence.Join(sections, context.Format);
         private static string Fallback(string text) => text.Length == 0 ? NoNotes() : text;
         private static string FormatSection(Context context, ELFSectionHeader section) => FormatSection(context, section.sh_addr, context.Parser.SectionBytes(section));
         private static string FormatSection(Context context, ulong address, ReadOnlySpan<byte> bytes) => FormatEntries(new ExidxState(new StringBuilder(), context, address), bytes);
