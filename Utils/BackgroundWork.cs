@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.CompilerServices;
 
 namespace PersonalTools.Utils;
@@ -15,6 +16,14 @@ internal static class BackgroundWork
 
     internal static Task<T>? TryRunAsync<T>(Func<T> work, CancellationToken token) =>
         Capacity.Wait(0, token) ? new Job<T>(work, token).QueueAsync() : null;
+
+    // Keep existing file-error handlers compatible, but distinguish rejection before any I/O.
+    internal sealed class QueueFullException : IOException
+    {
+        public QueueFullException() : this("后台任务队列已满，请稍后重试。") { }
+        public QueueFullException(string message) : base(message) { }
+        public QueueFullException(string message, Exception innerException) : base(message, innerException) { }
+    }
 
     private readonly struct Permit(SemaphoreSlim semaphore) : IDisposable
     {

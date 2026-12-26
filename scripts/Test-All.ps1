@@ -8,6 +8,7 @@ $oldKeep = $env:PERSONTOOLS_KEEP_RUNNERS
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     if ($KeepArtifacts) { $env:PERSONTOOLS_KEEP_RUNNERS = '1' }
+    & (Join-Path $PSScriptRoot 'Test-NuGetAssets.ps1')
     dotnet build PersonalTools.csproj -c $Configuration -v:minimal
     if ($LASTEXITCODE) { throw 'Application build failed.' }
     $checks = @('ProjectMetrics','PEParserMetrics','ELFAnalyzerMetrics','Utils','ConstString','UiWorkflows',

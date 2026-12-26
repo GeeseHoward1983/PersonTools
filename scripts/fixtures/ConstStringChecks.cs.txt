@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -15,9 +16,15 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--culture", var culture])
+        {
+            CheckQueryCulture(culture);
+            return 0;
+        }
         int status = CheckMetrics(args).GetAwaiter().GetResult();
         CheckCatalogs();
         CheckWpfQueries();
+        foreach (string name in new[] { "en-US", "zh-CN", "zh-TW" }) RunQueryCulture(name);
         return status;
     }
 
@@ -139,6 +146,50 @@ internal static class Program
             actual["1422"].Contains(manyRows[column - 1], StringComparison.Ordinal), $"Oracle -1422 is wrong in column {column}.");
     }
 
+    // Catalogs and GlobalState cache the first UI culture. Isolate actual startup in a new process.
+    private static void RunQueryCulture(string culture)
+    {
+        var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true };
+        start.ArgumentList.Add(typeof(Program).Assembly.Location);
+        start.ArgumentList.Add("--culture");
+        start.ArgumentList.Add(culture);
+        using var child = Process.Start(start)!;
+        Require(child.WaitForExit(30000) && child.ExitCode == 0, $"Query UI failed: {culture}");
+        Console.WriteLine($"Query UI {culture}: captions, hit, empty, invalid and missing passed.");
+    }
+
+    private static void CheckQueryCulture(string culture)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var view = new ErrorCodeQueryControl();
+        var item = (ErrorCodeQueryItem)view.FindName("HttpStatusCodeQueryItem");
+        var button = (Button)item.FindName("QueryButton");
+        var header = (GroupBox)item.FindName("ResultGroupBox");
+        var (caption, title, hit, empty, invalid, missing) = culture switch
+        {
+            "en-US" => ("Search", "Error message", "Error code: 100\nError message: Continue", "Enter an error code.",
+                "Enter a valid number.", "No information found for error code 9999."),
+            "zh-CN" => ("查询", "错误信息", "错误码: 100\n错误信息: 继续", "请输入错误码",
+                "输入的不是有效的数字", "未找到错误码 9999 的相关信息"),
+            "zh-TW" => ("查詢", "錯誤訊息", "錯誤碼: 100\n錯誤訊息: 繼續", "請輸入錯誤碼",
+                "輸入的不是有效的數字", "未找到錯誤碼 9999 的相關資訊"),
+            _ => throw new ArgumentOutOfRangeException(nameof(culture))
+        };
+        Require(Equals(button.Content, caption) && Equals(header.Header, title), $"Wrong captions for {culture}");
+        Check("100", hit);
+        Check("  ", empty);
+        Check("abc", invalid);
+        Check("9999", missing);
+
+        void Check(string input, string expected)
+        {
+            ((TextBox)item.FindName("ErrorCodeInput")).Text = input;
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            string actual = ((TextBox)item.FindName("ResultTextBox")).Text.ReplaceLineEndings("\n");
+            Require(actual == expected, $"{culture} '{input}': expected '{expected}', actual '{actual}'.");
+        }
+    }
+
     private static void CheckWpfQueries()
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-TW");
@@ -154,17 +205,17 @@ internal static class Program
         ExpectQuery(view, "MacErrnoQueryItem", "100", "協議錯誤");
         ExpectQuery(view, "WindowsSystemErrorQueryItem", "100", "系統信號量");
         ExpectQuery(view, "MySqlQueryItem", "100", "Linux 系統 errno");
-        ExpectQuery(view, "SqlServerQueryItem", "100", "未找到错误码");
+        ExpectQuery(view, "SqlServerQueryItem", "100", "未找到錯誤碼");
         ExpectQuery(view, "LinuxErrnoQueryItem", "11", "資源暫時無法使用");
         ExpectQuery(view, "LinuxErrnoQueryItem", "25", "ioctl");
         ExpectQuery(view, "MacErrnoQueryItem", "107", "能力不足");
         ExpectQuery(view, "WindowsErrnoQueryItem", "100", "位址已在使用");
         ExpectQuery(view, "SqlServerQueryItem", "102", "語法不正確");
         ExpectQuery(view, "SqlServerQueryItem", "150", "MAX_DURATION");
-        ExpectQuery(view, "SqlServerQueryItem", "170", "未找到错误码");
+        ExpectQuery(view, "SqlServerQueryItem", "170", "未找到錯誤碼");
         ExpectQuery(view, "SqlServerQueryItem", "15601", "全文");
-        ExpectQuery(view, "SqlServerQueryItem", "10060", "未找到错误码");
-        ExpectQuery(view, "WindowsSystemErrorQueryItem", "10060", "错误信息:");
+        ExpectQuery(view, "SqlServerQueryItem", "10060", "未找到錯誤碼");
+        ExpectQuery(view, "WindowsSystemErrorQueryItem", "10060", "錯誤訊息:");
         ExpectQuery(view, "MySqlQueryItem", "120", "HA_ERR_KEY_NOT_FOUND");
         ExpectQuery(view, "MySqlQueryItem", "1062", "ER_DUP_ENTRY");
         ExpectQuery(view, "MySqlQueryItem", "1886", "ER_MISSING_KEY");
@@ -177,9 +228,9 @@ internal static class Program
         ExpectQuery(view, "OdbcQueryItem", "hy010", "函式呼叫順序錯誤");
         ExpectQuery(view, "OdbcQueryItem", "S1010", "函數序列錯誤");
         ExpectQuery(view, "OdbcQueryItem", "IM006", "SQLSetConnectAttr");
-        ExpectQuery(view, "OdbcQueryItem", "100", "未找到错误码");
-        ExpectQuery(view, "OdbcQueryItem", "ABCDE", "未找到错误码");
-        ExpectQuery(view, "OracleQueryItem", "-1", "错误信息: ORA-00001");
+        ExpectQuery(view, "OdbcQueryItem", "100", "未找到錯誤碼");
+        ExpectQuery(view, "OdbcQueryItem", "ABCDE", "未找到錯誤碼");
+        ExpectQuery(view, "OracleQueryItem", "-1", "錯誤訊息: ORA-00001");
         ExpectQuery(view, "OracleQueryItem", "1", "SQLCODE 也可能為 +1");
         ExpectQuery(view, "OracleQueryItem", "100", "NO_DATA_FOUND", "TOO_MANY_ROWS");
         ExpectQuery(view, "OracleQueryItem", "+100", "傳回 0 列");
@@ -188,24 +239,24 @@ internal static class Program
         ExpectQuery(view, "OracleQueryItem", "-1422", "TOO_MANY_ROWS", "NO_DATA_FOUND");
         ExpectQuery(view, "OracleQueryItem", "1422", "SQLCODE -1422");
         ExpectQuery(view, "OracleQueryItem", " ora-01422 ", "傳回多列");
-        ExpectQuery(view, "OracleQueryItem", "ORA-1422", "输入的不是有效的数字");
-        ExpectQuery(view, "OracleQueryItem", "ORA-01X22", "输入的不是有效的数字");
-        ExpectQuery(view, "OracleQueryItem", "ORA-0142\0", "输入的不是有效的数字");
+        ExpectQuery(view, "OracleQueryItem", "ORA-1422", "輸入的不是有效的數字");
+        ExpectQuery(view, "OracleQueryItem", "ORA-01X22", "輸入的不是有效的數字");
+        ExpectQuery(view, "OracleQueryItem", "ORA-0142\0", "輸入的不是有效的數字");
         ExpectQuery(view, "OracleQueryItem", "-6502", "PL/SQL 數值或值錯誤");
-        ExpectQuery(view, "SqlServerQueryItem", "ORA-01422", "输入的不是有效的数字");
-        ExpectQuery(view, "OracleQueryItem", "-100", "未找到错误码");
+        ExpectQuery(view, "SqlServerQueryItem", "ORA-01422", "輸入的不是有效的數字");
+        ExpectQuery(view, "OracleQueryItem", "-100", "未找到錯誤碼");
         ExpectQuery(view, "OracleQueryItem", "0", "成功（無例外）");
-        ExpectQuery(view, "OracleQueryItem", long.MinValue.ToString(CultureInfo.InvariantCulture), "未找到错误码");
-        ExpectQuery(view, "OracleQueryItem", "0xFFFFFFFFFFFFFFFF", "输入的不是有效的数字");
+        ExpectQuery(view, "OracleQueryItem", long.MinValue.ToString(CultureInfo.InvariantCulture), "未找到錯誤碼");
+        ExpectQuery(view, "OracleQueryItem", "0xFFFFFFFFFFFFFFFF", "輸入的不是有效的數字");
         ExpectQuery(view, "WindowsSystemErrorQueryItem", "1938", "變更密碼");
         ExpectQuery(view, "WindowsSystemErrorQueryItem", "1939", "限制登入", "變更密碼");
         ExpectQuery(view, "WindowsSystemErrorQueryItem", "0x80070005", "常規存取被拒絕錯誤");
         ExpectQuery(view, "WindowsSystemErrorQueryItem", "-2147024891", "常規存取被拒絕錯誤");
         ExpectQuery(view, "WindowsSystemErrorQueryItem", "2147942405", "常規存取被拒絕錯誤");
-        ExpectQuery(view, "WindowsSystemErrorQueryItem", "-2147483649", "未找到错误码");
-        ExpectQuery(view, "WindowsErrnoQueryItem", "-1", "未找到错误码");
-        ExpectQuery(view, "WindowsErrnoQueryItem", "0x 5", "输入的不是有效的数字");
-        ExpectQuery(view, "WindowsErrnoQueryItem", " ", "请输入错误码");
+        ExpectQuery(view, "WindowsSystemErrorQueryItem", "-2147483649", "未找到錯誤碼");
+        ExpectQuery(view, "WindowsErrnoQueryItem", "-1", "未找到錯誤碼");
+        ExpectQuery(view, "WindowsErrnoQueryItem", "0x 5", "輸入的不是有效的數字");
+        ExpectQuery(view, "WindowsErrnoQueryItem", " ", "請輸入錯誤碼");
         var map = ((ErrorCodeQueryItem)view.FindName("WindowsSystemErrorQueryItem")).ErrorCodeMap!;
         Require(map is not IDictionary<long, string> mutable || mutable.IsReadOnly, "A shared error-code map is writable.");
         Console.WriteLine("WPF query regression checks passed.");

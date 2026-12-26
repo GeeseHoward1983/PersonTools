@@ -6,7 +6,7 @@ using PersonalTools.ELFAnalyzer.Models;
 using PersonalTools.Enums;
 
 // Construct and parse complete ELF files; do not populate parser tables by hand.
-internal static class ELFCoreRegression
+internal static partial class ELFCoreRegression
 {
     internal static void Verify()
     {
@@ -17,8 +17,12 @@ internal static class ELFCoreRegression
             VerifySectionless(wide, little);
             VerifyVersions(wide, little);
             VerifyRelocations(wide, little);
+            VerifyRelr(wide, little);
+            VerifyParents(wide, little);
         }
         VerifyMetadata();
+        VerifyMachineLabels();
+        VerifyRepeatedRelocations();
         VerifyAttributes();
         VerifyUnwind();
         VerifyInvalidHeaders();
@@ -101,6 +105,14 @@ internal static class ELFCoreRegression
         file.Program(0, 1, 0x400, 0, 1000, 4);
         file.Program(1, 2, 0x700, 500, (ulong)(10 * file.W), 4);
         var parser = file.Parse();
+        string header = PersonalTools.ELFAnalyzer.UIHelper.ELFHeaderHelper.GetFormattedELFHeaderInfo(parser);
+        Contains(header, "程序头数量:       65535 (2)", "extended program count in header");
+        Contains(header, "节头数量:         0 (5)", "extended section count in header");
+        Contains(header, "字符串表索引节头: 65535 (1)", "extended string index in header");
+        file.Section(0, 0, 0, 0, 0, 65537, link: 1, info: 65536);
+        var declared = PersonalTools.ELFAnalyzer.UIHelper.ELFHeaderHelper.GetFormattedELFHeaderInfo(file.Parse());
+        Contains(declared, "0 (65537)", "declared section count not truncated to rows read");
+        Contains(declared, "65535 (65536)", "declared program count not truncated to rows read");
         Equal(5, parser.SectionHeaders.Count, "extended section count");
         Equal(2, parser.ProgramHeaders!.Count, "extended program count");
         Equal(500UL, parser.ProgramHeaders[1].p_offset, "program stride and layout");
@@ -123,6 +135,9 @@ internal static class ELFCoreRegression
         file.Fill(768, (4, 4), (4, 3), (4, 3));
         file.Text(780, "GNU\0xyz");
         var parser = file.Parse();
+        var header = PersonalTools.ELFAnalyzer.UIHelper.ELFHeaderHelper.GetFormattedELFHeaderInfo(parser);
+        Contains(header, "节头数量:         0" + Environment.NewLine, "no extended count without section table");
+        Contains(header, "程序头数量:       3" + Environment.NewLine, "ordinary program count");
         Equal(0, parser.SectionHeaders.Count, "sectionless ELF");
         Equal("", ELFAttributeInfo.JoinSections(parser), "no attribute rows");
         Equal("", ELFExidxInfo.FormatEntries(parser), "no exception rows");
@@ -244,6 +259,11 @@ internal static class ELFCoreRegression
         file.Section(1, (uint)SectionType.SHT_GNU_ATTRIBUTES, 0, 0, start, (ulong)length);
         string text = ELFAttributeInfo.GetFormattedAttributeInfo(file.Parse());
         foreach (string item in expected) Contains(text, item, $"attribute catalog for {machine}/{vendor}");
+        if (machine is not (40 or 243)) return;
+        file.Section(1, 0x70000003, 0, 0, start, (ulong)length);
+        var snapshot = Snapshot(file);
+        Equal(machine == 40 ? "SHT_ARM_ATTRIBUTES" : "SHT_RISCV_ATTRIBUTES", snapshot.SectionHeaders[1].Type, "processor-specific attribute type");
+        foreach (string item in expected) Contains(snapshot.AttributeInfo, item, "processor-specific attribute payload");
     }
 
     private static void VerifyAttributes()
@@ -265,6 +285,7 @@ internal static class ELFCoreRegression
     {
         foreach (bool little in new[] { false, true })
         {
+            VerifyObjectUnwind(little);
             var file = new Fixture(false, little);
             file.Header(2, 0, 0, 40);
             file.Section(1, 0x70000001, 0, 0x1000, 400, 16);

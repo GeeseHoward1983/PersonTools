@@ -87,6 +87,7 @@ internal static class MarkdownPdfRegression
         Require(!control.IsLoaded, "Tab switch did not unload the preview");
         tabs.SelectedIndex = 0;
         await WaitForLastEdit(view);
+        await CheckPreviewReuse(directory, control, tabs, view);
         string path = Path.Combine(directory, "out.pdf");
         File.WriteAllText(path, "replace me only on success");
         var exporterType = typeof(MarkdownToWordControl).Assembly.GetType("PersonalTools.MarkdownToWord.MarkdownPdfExporter", throwOnError: true)!;
@@ -97,6 +98,32 @@ internal static class MarkdownPdfRegression
         await job;
         await CheckPdf(path);
         await CheckLockedDestination(directory, exporter, export);
+    }
+
+    private static async Task CheckPreviewReuse(string directory, MarkdownToWordControl control, TabControl tabs, WebView2 view)
+    {
+        var core = view.CoreWebView2!;
+        string original = core.Source;
+        int navigations = 0;
+        core.NavigationStarting += (_, _) => navigations++;
+        tabs.SelectedIndex = 1;
+        await Task.Delay(100);
+        tabs.SelectedIndex = 0;
+        await Task.Delay(600);
+        Require(navigations == 0 && core.Source == original, "Unchanged preview navigated on tab return");
+        string path = Path.Combine(directory, "swatch.png");
+        CreateSwatch(path, 42);
+        typeof(MarkdownToWordControl).GetMethod("RefreshPreview_Click", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(control, [control, new RoutedEventArgs()]);
+        for (int i = 0; i < 100; i++)
+        {
+            await Task.Delay(100);
+            if (core.Source == original || await core.ExecuteScriptAsync("document.images[0]?.naturalWidth") != "42") continue;
+            Require(navigations == 1, "Explicit refresh must issue one navigation");
+            CreateSwatch(path);
+            return;
+        }
+        throw new TimeoutException("Explicit refresh did not reload the updated local image");
     }
 
     private static async Task CheckLockedDestination(string directory, object exporter, MethodInfo export)
@@ -140,9 +167,8 @@ internal static class MarkdownPdfRegression
         throw new TimeoutException("Preview did not finish rendering the colored document and relative image.");
     }
 
-    private static void CreateSwatch(string path)
+    private static void CreateSwatch(string path, int size = 40)
     {
-        const int size = 40;
         byte[] pixels = Enumerable.Repeat(new byte[] { 79, 147, 17, 255 }, size * size).SelectMany(pixel => pixel).ToArray();
         var bitmap = BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
         var encoder = new PngBitmapEncoder();

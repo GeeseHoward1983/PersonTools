@@ -43,7 +43,16 @@
                        Foreground="Gray" FontSize="14" IsHitTestVisible="False"/>
         </Grid>
         <ScrollViewer Grid.Row="2" MaxHeight="85" VerticalScrollBarVisibility="Auto">
-            <TextBlock x:Name="OpenFailures" Foreground="DarkRed" TextWrapping="Wrap"/>
+            <StackPanel>
+                <TextBlock x:Name="OpenFailures" Foreground="DarkRed" TextWrapping="Wrap"/>
+                <StackPanel x:Name="DeferredPanel" Visibility="Collapsed">
+                    <DockPanel>
+                        <Button x:Name="RetryDeferred" DockPanel.Dock="Right" Click="RetryDeferred_Click" Content="重试候补" Padding="8,2"/>
+                        <TextBlock Text="以下文件因页签上限暂未打开。首次加载失败时将按顺序补位，也可关闭页签后重试。" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <TextBlock x:Name="DeferredFiles" TextWrapping="Wrap"/>
+                </StackPanel>
+            </StackPanel>
         </ScrollViewer>
     </Grid>
 </UserControl>

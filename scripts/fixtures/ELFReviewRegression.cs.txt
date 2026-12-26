@@ -1,0 +1,239 @@
+using System.ComponentModel;
+using System.IO;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Markup;
+using System.Xml.Linq;
+using PersonalTools.ELFAnalyzer.Core;
+using PersonalTools.ELFAnalyzer.Models;
+using PersonalTools.ELFAnalyzer.Presentation;
+using PersonalTools.Enums;
+using PersonalTools.UserControls;
+using PersonalTools.Utils;
+
+internal static partial class ELFCoreRegression
+{
+    private static ElfDisplayData Snapshot(Fixture file) => new(new PersonalTools.ELFAnalyzer.ELFAnalyzer(file.Bytes));
+
+    private static void VerifyMachineLabels()
+    {
+        foreach (ushort machine in new ushort[] { 8, 10, 21, 40, 62, 243 })
+        {
+            var file = new Fixture(true, true);
+            file.Header(3, 3, 0, machine);
+            file.Program(0, 1, 0, 0, 32, 4);
+            file.Program(1, 0x70000001, 0, 0, 32, 4);
+            file.Program(2, 0x70000003, 0, 0, 32, 4);
+            file.Section(1, 1, 0, 0, 400, 8);
+            file.Write(Fixture.SectionOffset + file.SectionStride + 8, 0x20000002, 8);
+            file.Section(2, 6, 0, 0, 512, 64, stride: 16);
+            file.Dynamic(512, (DynamicTag.DT_NEEDED, 1), ((DynamicTag)0x70000001, 0x1234),
+                ((DynamicTag)0x70000002, 0x40), (DynamicTag.DT_NULL, 0));
+            var data = Snapshot(file);
+            bool mips = machine is 8 or 10;
+            Equal("PT_LOAD", data.ProgramHeaders[0].Type, "generic segment");
+            Equal(machine == 40 ? "PT_EXIDX" : mips ? "PT_MIPS_RTPROC" : "UNKNOWN(1879048193)", data.ProgramHeaders[1].Type, "segment by machine");
+            Equal(machine == 243 ? "PT_RISCV_ATTRIBUTES" : "UNKNOWN(1879048195)", data.ProgramHeaders[2].Type, "attributes segment");
+            Equal(machine == 40 ? "Ay" : mips ? "A (SHF_MIPS_MERGE)" : "A (0x20000000)", data.SectionHeaders[1].Flags, "processor flags");
+            var tags = data.DynamicSection;
+            Equal("DT_NEEDED", tags[0].Type, "generic tag");
+            Equal(machine == 21 ? "DT_PPC64_OPD" : mips ? "DT_MIPS_RLD_VERSION" : "UNKNOWN(1879048193)", tags[1].Type, "address tag");
+            Equal(machine == 21 ? "DT_PPC64_OPDSZ" : mips ? "DT_MIPS_TIME_STAMP" : "UNKNOWN(1879048194)", tags[2].Type, "size tag");
+            Equal("0x0000000070000001", tags[1].Tag, "raw processor tag");
+            Equal("0x0000000070000002", tags[2].Tag, "raw processor tag");
+            Equal("0x1234", tags[1].Value, "raw address");
+            Equal("0x40", tags[2].Value, "raw size");
+        }
+    }
+
+    private static void VerifyRelr(bool wide, bool little)
+    {
+        var f = new Fixture(wide, little);
+        ulong w = (ulong)f.W;
+        f.Header(4, 0, 1);
+        f.Text(256, "\0.relr.dyn\0.rela.dyn\0.got\0");
+        f.Section(1, 3, 0, 0, 256, 26);
+        f.Section(2, 19, 1, 0x2000, 400, 2*w, stride: w);
+        f.Fill(400, (f.W, 0x1000), (f.W, 0xb));
+        f.Section(3, 6, 0, 0, 512, 8*w, stride: 2*w);
+        f.Dynamic(512, ((DynamicTag)35, 2*w), ((DynamicTag)36, 0x2000), ((DynamicTag)37, w), (DynamicTag.DT_NULL, 0));
+        var snapshot = Snapshot(f);
+        Equal("SHT_RELR", snapshot.SectionHeaders[2].Type, "RELR type");
+        Equal("DT_RELRSZ,DT_RELR,DT_RELRENT,DT_NULL", string.Join(',', snapshot.DynamicSection.Select(x => x.Type)), "RELR tags");
+        Equal(3, snapshot.RelaDyn.Count, "RELR alone opens the relocation tab");
+        Assert(snapshot.RelaDyn.All(x => x.Type == "RELR" && x.Info == "" && x.Symbol == "" && x.SymbolValue == "" && x.NumericAddend == null), "no fabricated r_info or symbol");
+        var table = ELFRelocationReader.ReadSection(f.Parse(), ".relr.dyn")!;
+        Assert(table.Entries.Select(x => x.Offset).SequenceEqual(new ulong[] { 0x1000, 0x1000+w, 0x1000+3*w }), "class-specific RELR slots");
+        f.Header(6, 0, 1);
+        f.Section(4, 4, 11, 0, 640, 3*w, stride: 3*w);
+        f.Fill(640, (f.W, 0x3000), (f.W, 8), (f.W, 1));
+        f.Section(5, 1, 21, 0x1000, 720, 4*w);
+        snapshot = Snapshot(f);
+        Equal(4, snapshot.RelaDyn.Count, "RELR and RELA coexist");
+        Equal(1L, snapshot.RelaDyn.Last().NumericAddend, "ordinary RELA unaffected");
+        Equal("RELR", snapshot.Got[0].Type, "GOT uses implicit relative type");
+        f.Section(2, 19, 1, 0, 400, 6*w, stride: w);
+        ulong last = wide ? ulong.MaxValue - 7 : uint.MaxValue - 3;
+        f.Fill(400, (f.W, 3), (f.W, 0x1000), (f.W, 1), (f.W, 3), (f.W, last), (f.W, 3));
+        Assert(f.Parse().GetRelocations(2).Entries.Select(x => x.Offset).SequenceEqual(new ulong[] { 0x1000, 0x1000 + 8*w*w, last }), "no leading bitmap, empty bitmap advances, no wrap");
+        f.Section(2, 19, 1, 0, 400, 6*w, stride: 1);
+        Equal(0, f.Parse().GetRelocations(2).Entries.Count, "RELR requires a word stride");
+    }
+
+    private static void VerifyParents(bool wide, bool little)
+    {
+        var f = new Fixture(wide, little);
+        f.Header(5, 0, 0);
+        f.Text(256, "\0V1\0V2\0V3\0foo\0");
+        f.Section(1, 3, 0, 0, 256, 14);
+        f.Section(2, 0x6ffffffd, 0, 0, 400, 108, link: 1, info: 3);
+        f.Fill(400, (2,1),(2,0),(2,2),(2,1),(4,0),(4,20),(4,28),(4,1),(4,8));
+        f.Fill(428, (2,1),(2,0),(2,3),(2,2),(4,0),(4,20),(4,36),(4,4),(4,8),(4,1),(4,0));
+        f.Fill(464, (2,1),(2,0),(2,4),(2,3),(4,0),(4,20),(4,0),(4,7),(4,8),(4,4),(4,8),(4,1),(4,0));
+        ulong stride = wide ? 24u : 16u;
+        f.Section(3, 11, 0, 0, 560, 2*stride, link: 1, stride: stride);
+        f.Symbol(560+(int)stride, 10, 1, 0);
+        f.Section(4, 0x6fffffff, 0, 0, 660, 4, link: 3, stride: 2);
+        f.Write(662, 4, 2);
+        var snapshot = Snapshot(f);
+        Contains(snapshot.VersionDefinitionInfo, "Cnt: 2  名称：V2" + Environment.NewLine + "    Parent 1: V1", "version inheritance");
+        Contains(snapshot.VersionDefinitionInfo, "Parent 1: V2" + Environment.NewLine + "    Parent 2: V1", "all parents");
+        Equal("foo@@V3", snapshot.DynsymTable[1].Name, "suffix uses first definition only");
+        f.Write(406, 2, 2); // vda_next would enter the next definition
+        f.Write(488, 0, 4); // a short chain ends before vd_cnt
+        var parser = f.Parse();
+        var items = VersionSymbolParser.ReadDefinitions(parser, parser.SectionHeaders[2]).ToArray();
+        Equal(0, items[0].Parents.Length, "definition boundary");
+        Equal(0, items[2].Parents.Length, "zero vda_next");
+    }
+
+    private static void VerifyObjectUnwind(bool little)
+    {
+        var f = new Fixture(false, little);
+        f.Header(10, 0, 0, 40);
+        f.Write(16, 1, 2);
+        f.Text(256, "\0first\0second\0");
+        f.Section(1, 3, 0, 0, 256, 14);
+        f.Section(2, 2, 0, 0, 320, 96, link: 1, stride: 16);
+        f.Symbol(336, 1, 3, 1); // Thumb
+        f.Symbol(352, 7, 4, 0);
+        foreach (int i in new[] { 3, 4, 5 })
+        {
+            int pos = 320 + 16*i;
+            f.Symbol(pos, 0, (ushort)i, 0);
+            f.Write(pos+12, 3, 1); // STT_SECTION
+            f.Section(i, 1, 0, 0, (ulong)(480 + 16*i), 16);
+        }
+        f.Write(528, 0x80b8d0b0, 4); // code is not extab
+        f.Write(564, 0x80b28101, 4);
+        f.Section(6, 0x70000001, 0, 0, 640, 8, link: 3);
+        f.Fill(640, (4, 0), (4, 1));
+        f.Section(7, 0x70000001, 0, 0, 656, 8, link: 4);
+        f.Fill(656, (4, 0), (4, 0));
+        f.Section(8, 9, 0, 0, 700, 16, link: 2, info: 6, stride: 8);
+        f.Fill(700, (4,0),(4,0x100),(4,0),(4,0x32a)); // NONE and PREL31 at the same place
+        f.Section(9, 4, 0, 0, 740, 24, link: 2, info: 7, stride: 12);
+        f.Fill(740, (4,0),(4,0x42a),(4,0),(4,4),(4,0x52a),(4,4));
+        string text = ELFExidxInfo.FormatEntries(f.Parse());
+        Contains(text, "[3] 0x0 <first>: @0x1 (cantunwind)", "section-local Thumb symbol");
+        Contains(text, "[4] 0x0 <second> -> [5]: @0x4", "linked section and explicit extab addend");
+        Contains(text, "vsp = vsp + 1032", "extab at section-relative offset");
+        NotContains(text, "D8", "never read the first PROGBITS as extab");
+        f.Write(640, 2, 4);
+        f.Write(756, 0x62a, 4); // no such symbol
+        text = ELFExidxInfo.FormatEntries(f.Parse());
+        Contains(text, "<first+0x2>", "REL implicit addend");
+        Contains(text, "<second>: [待重定位]", "unresolved extab");
+        NotContains(text, "Compact model", "no invented extab");
+    }
+
+    private static void VerifyRepeatedRelocations()
+    {
+        var task = BackgroundWork.TryRunAsync(() =>
+        {
+            var f = new Fixture(true, true);
+            f.Header(9, 0, 0);
+            f.Text(256, "\0other\0" + new string('x', 512) + "\0");
+            f.Section(1, 3, 0, 0, 256, 520);
+            f.Section(2, 11, 0, 0, 800, 48, link: 1, stride: 24);
+            f.Section(3, 11, 0, 0, 860, 48, link: 1, stride: 24);
+            f.Symbol(824, 7, 1, 0x100);
+            f.Symbol(884, 1, 1, 0x200);
+            f.Section(4, 0x6fffffff, 0, 0, 920, 4, link: 2, stride: 2);
+            f.Write(922, 2, 2);
+            f.Section(5, 0x6fffffff, 0, 0, 924, 4, link: 3, stride: 2);
+            f.Write(926, 3, 2);
+            for (int i = 6; i <= 8; i++) f.Section(i, 4, 0, 0, 944, 24, link: i == 8 ? 3u : 2u, stride: 24);
+            f.Write(952, 0x100000002, 8);
+            var parser = f.Parse();
+            var first = parser.GetRelocations(6);
+            var other = parser.GetRelocations(8);
+            string name = ELFRelocationPresentation.ResolveSymbol(parser, first, 1).Name;
+            Equal(new string('x', 512) + "@VER_2", name, "first table");
+            Equal("other@VER_3", ELFRelocationPresentation.ResolveSymbol(parser, other, 1).Name, "other table, same symbol index");
+            // Uncached name decoding alone would exceed the 192 MiB worker budget.
+            var repeated = parser.GetRelocations(7) with { Entries = Enumerable.Repeat(first.Entries[0], 1000).ToList() };
+            for (int i = 0; i < 200; i++)
+                Assert(ELFRelocationPresentation.FormatEntries(parser, repeated).All(row => ReferenceEquals(row.Symbol, name)), "reuse across sections and rows");
+            return parser.RelocationNames.Count;
+        }, CancellationToken.None);
+        Equal(2, task!.GetAwaiter().GetResult(), "one decoded relocation name per symbol table and index");
+    }
+
+    internal static void VerifySortColumns(string expectedPath)
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try { VerifyGrids(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(expectedPath)!, "../../UserControls"))); }
+            catch (Exception e) { error = e; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error != null) throw new InvalidOperationException("ELF column sorting", error);
+        Console.WriteLine("PASS ELF WPF numeric columns: section/program headers, REL/RELA and PLT, both directions.");
+    }
+
+    private static void VerifyGrids(string folder)
+    {
+        var file = new Fixture(true, true);
+        file.Header(6, 3, 0);
+        uint[] values = [10, 100, 2];
+        for (int i = 0; i < values.Length; i++)
+        {
+            uint v = values[i];
+            file.Program(i, 1, 0, 0, v, v);
+            file.Section(i+1, 1, 0, 0, 0, v, link:v, info:v, stride:v, align:v);
+        }
+        file.Section(4, 9, 0, 0, 512, 16, stride: 16);
+        file.Section(5, 4, 0, 0, 544, 96, stride: 24);
+        long[] addends = [10, -12, 0, 2];
+        for (int i = 0; i < addends.Length; i++) file.Write(560+i*24, unchecked((ulong)addends[i]), 8);
+        var snapshot = Snapshot(file);
+        CheckGrid("ELFSectionHeader", snapshot.SectionHeaders.Skip(1).Take(3).ToList(), x => (long?)x.NumericSize, [2,10,100], "Size", "EntSize", "Link", "Info", "Align");
+        CheckGrid("ELFProgramHeader", snapshot.ProgramHeaders, x => (long?)x.NumericFileSize, [2,10,100], "FileSize", "MemSize", "Align");
+        foreach (string grid in new[] { "ELFRelocation", "ELFPltRelocation" })
+            CheckGrid(grid, snapshot.RelaDyn, x => x.NumericAddend, [null,-12,0,2,10], "Addend");
+
+        void CheckGrid<T>(string name, List<T> rows, Func<T,long?> key, long?[] expected, params string[] fields)
+        {
+            var xml = XDocument.Load(Path.Combine(folder, name+"Control.xaml"));
+            var element = xml.Descendants().Single(e => e.Name.LocalName == "DataGrid");
+            var grid = (DataGrid)XamlReader.Parse(element.ToString());
+            grid.ItemsSource = rows;
+            foreach (string field in fields)
+            {
+                var column = grid.Columns.OfType<DataGridTextColumn>().Single(c => ((Binding)c.Binding).Path.Path == field);
+                Equal("Numeric"+field, column.SortMemberPath, name+" numeric key");
+                foreach (var direction in new[] { ListSortDirection.Ascending, ListSortDirection.Descending })
+                {
+                    grid.Items.SortDescriptions.Clear();
+                    grid.Items.SortDescriptions.Add(new(column.SortMemberPath, direction));
+                    var order = direction == ListSortDirection.Ascending ? expected : expected.Reverse();
+                    Assert(grid.Items.Cast<T>().Select(key).SequenceEqual(order), $"{name}.{field} {direction}");
+                }
+            }
+        }
+    }
+}

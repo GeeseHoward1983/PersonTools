@@ -46,10 +46,10 @@ namespace PersonalTools.ELFAnalyzer.Core
             parser.GetOrParseSymbols(index, () => ParseTableAt(parser, index));
 
         private static List<ELFSymbol> ParseTableAt(ELFParser parser, int index) =>
-            ParseTable(parser, parser.SectionHeaders[index], ExtendedLayout(parser, index));
+            ParseTable(parser, parser.SectionHeaders[index], ExtendedLayout(parser, index), (uint)index);
 
-        private static List<ELFSymbol> ParseTable(ELFParser parser, ELFSectionHeader section, ELFTableLayout extended) =>
-            new TableReader(parser, Layout(parser, section), extended, section.sh_link).ReadAll();
+        private static List<ELFSymbol> ParseTable(ELFParser parser, ELFSectionHeader section, ELFTableLayout extended, uint index) =>
+            new TableReader(parser, Layout(parser, section), extended, section.sh_link, index).ReadAll();
 
         private static ELFTableLayout ExtendedLayout(ELFParser parser, int index) =>
             ExtendedLayout(parser, FindIndexSection(parser, index));
@@ -71,10 +71,10 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static ELFTableLayout Layout(ELFParser parser, ELFSectionHeader section) =>
             ELFTableLayout.Create(parser.FileData, section.sh_offset, section.sh_entsize, Count(section), EntrySize(parser));
 
-        private sealed record TableReader(ELFParser Parser, ELFTableLayout Table, ELFTableLayout Extended, uint Strings)
+        private sealed record TableReader(ELFParser Parser, ELFTableLayout Table, ELFTableLayout Extended, uint Strings, uint Symbols)
         {
             internal List<ELFSymbol> ReadAll() => Table.Read(Read);
-            private ELFSymbol Read(int index) => Resolve(ReadEntry(Parser, Table, index), index) with { StringTable = Strings };
+            private ELFSymbol Read(int index) => Resolve(ReadEntry(Parser, Table, index), index) with { StringTable = Strings, SymbolTable = Symbols };
             private ELFSymbol Resolve(ELFSymbol symbol, int index) => symbol.IsExtended
                 ? symbol with { ExtendedIndex = ReadIndex(index) } : symbol;
 

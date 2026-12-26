@@ -11,23 +11,50 @@ namespace PersonalTools.ELFAnalyzer.Core
         private const string NoEntries = "There are no exception index entries in this file.";
         private const int EntrySize = 8;
         private readonly record struct SymbolEntry(ELFSymbol Symbol, SectionType Type, int Index, ulong Address);
+        private const string Pending = "[待重定位]";
+        private sealed record ObjectData(ELFPrel31 Relocations, Dictionary<uint, SymbolEntry[]> Symbols)
+        {
+            internal SymbolEntry[] InSection(uint section) => Symbols.GetValueOrDefault(section) ?? [];
+        }
+
         private sealed record Context(ELFParser Parser, SymbolEntry[] Symbols)
         {
-            internal string Format(ELFSectionHeader section) => FormatSection(this, section);
+            internal ObjectData? Object { get; init; }
+            internal uint Section { get; init; }
+            internal string Format(int index) => FormatSection(At((uint)index), Parser.SectionHeaders[index]);
+            internal Context At(uint section) => Object == null ? this : this with { Section = section, Symbols = Object.InSection(section) };
+            internal ulong Start(ELFSectionHeader section) => Object == null ? section.sh_addr : 0;
+            internal bool HasPatch(ulong offset) => Object?.Relocations.HasPatch(Section, offset) == true;
+            internal ELFPrel31.Target? Resolve(ulong offset, uint word) => Object?.Relocations.Resolve(Section, offset, word);
         }
+
+        private static Context CreateContext(ELFParser parser) => CreateContext(parser, SortedSymbols(parser));
+        private static Context CreateContext(ELFParser parser, SymbolEntry[] symbols) => parser.Header.E_type == (ushort)ELFType.ET_REL
+            ? new(parser, []) { Object = new(new ELFPrel31(parser), BySection(symbols)) } : new(parser, symbols);
+        private static Dictionary<uint, SymbolEntry[]> BySection(SymbolEntry[] symbols) =>
+            symbols.GroupBy(SectionIndex).ToDictionary(GroupIndex, GroupSymbols);
+        private static uint GroupIndex(IGrouping<uint, SymbolEntry> group) => group.Key;
+        private static SymbolEntry[] GroupSymbols(IGrouping<uint, SymbolEntry> group) => group.ToArray();
+        private static uint SectionIndex(SymbolEntry entry) => entry.Symbol.SectionIndex;
 
         private sealed record ExidxState(StringBuilder Output, Context Context, ulong Start);
 
         internal static string GetFormattedExidxInfo(ELFParser parser) => Fallback(FormatEntries(parser));
         internal static string FormatEntries(ELFParser parser) => Format(parser, Sections(parser));
-        private static ELFSectionHeader[] Sections(ELFParser parser) => parser.Header.E_machine == (ushort)EMachine.EM_ARM
-            ? parser.SectionHeaders.Where(IsExidx).ToArray() : [];
+        private static int[] Sections(ELFParser parser) => parser.Header.E_machine == (ushort)EMachine.EM_ARM
+            ? ExidxIndices(parser).ToArray() : [];
+        private static IEnumerable<int> ExidxIndices(ELFParser parser) =>
+            Enumerable.Range(0, parser.SectionHeaders.Count).Where(new IndexFilter(parser).Matches);
+        private sealed record IndexFilter(ELFParser Parser)
+        {
+            internal bool Matches(int index) => IsExidx(Parser.SectionHeaders[index]);
+        }
         private static bool IsExidx(ELFSectionHeader section) => section.sh_type == (uint)SectionType.SHT_ARM_EXIDX;
-        private static string Format(ELFParser parser, ELFSectionHeader[] sections) => sections.Length == 0 ? string.Empty : Format(new Context(parser, SortedSymbols(parser)), sections);
+        private static string Format(ELFParser parser, int[] sections) => sections.Length == 0 ? string.Empty : Format(CreateContext(parser), sections);
         private static string NoNotes() => NoEntries + Environment.NewLine;
-        private static string Format(Context context, ELFSectionHeader[] sections) => ELFSequence.Join(sections, context.Format);
+        private static string Format(Context context, int[] sections) => ELFSequence.Join(sections, context.Format);
         private static string Fallback(string text) => text.Length == 0 ? NoNotes() : text;
-        private static string FormatSection(Context context, ELFSectionHeader section) => FormatSection(context, section.sh_addr, context.Parser.SectionBytes(section));
+        private static string FormatSection(Context context, ELFSectionHeader section) => FormatSection(context, context.Start(section), context.Parser.SectionBytes(section));
         private static string FormatSection(Context context, ulong address, ReadOnlySpan<byte> bytes) => FormatEntries(new ExidxState(new StringBuilder(), context, address), bytes);
 
         private static string FormatEntries(ExidxState state, ReadOnlySpan<byte> bytes)
@@ -63,16 +90,35 @@ namespace PersonalTools.ELFAnalyzer.Core
         private readonly record struct UnwindEntry(ulong Address, string Label, uint Data);
         private static UnwindEntry EntryData(Context context, ulong address, uint function, uint data) =>
             new(address + 4, FunctionLabel(context, address, function), data);
-        private static string FunctionLabel(Context context, ulong address, uint function) => DescribeAddress(context, ResolvePrel31(address, function));
+        private static string FunctionLabel(Context context, ulong address, uint function) => context.Object == null
+            ? DescribeAddress(context, ResolvePrel31(address, function)) : DescribeTarget(context, context.Resolve(address, function));
+        private static string DescribeTarget(Context context, ELFPrel31.Target? target) =>
+            target is { } location ? DescribeTarget(context.At(location.Section), location) : Pending;
+        private static string DescribeTarget(Context context, ELFPrel31.Target target) =>
+            $"[{target.Section}] {DescribeAddress(context, target.Offset)}";
         private static void AppendUnwind(StringBuilder output, Context context, UnwindEntry entry) => AppendUnwind(output, context, entry.Address, entry.Label, entry.Data);
 
         // PREL31 adds a signed 31-bit displacement to the position of the word (AArch32).
-        private static uint ResolvePrel31(ulong address, uint encoded) => unchecked((uint)address + (uint)Displacement(encoded));
-        private static int Displacement(uint encoded) => ((int)encoded << 1) >> 1;
+        private static uint ResolvePrel31(ulong address, uint encoded) => unchecked((uint)address + (uint)ELFPrel31.Displacement(encoded));
         private static bool IsCompact(uint data) => (data & 0x80000000) != 0;
         private static byte Model(uint data) => (byte)((data >> 24) & 0x7f);
 
         private static void AppendUnwind(StringBuilder output, Context context, ulong address, string label, uint data)
+        {
+            if (context.HasPatch(address)) AppendTarget(output, context, label, context.Resolve(address, data));
+            else AppendUnpatched(output, context, address, label, data);
+        }
+
+        private static void AppendTarget(StringBuilder output, Context context, string label, ELFPrel31.Target? target)
+        {
+            if (target is { } location) AppendTarget(output, context, label, location);
+            else output.AppendLine(label + ": " + Pending);
+        }
+
+        private static void AppendTarget(StringBuilder output, Context context, string label, ELFPrel31.Target target) =>
+            AppendExtab(output, context.At(target.Section), $"{label} -> [{target.Section}]", target.Offset);
+
+        private static void AppendUnpatched(StringBuilder output, Context context, ulong address, string label, uint data)
         {
             if (data == 1) output.AppendLine(label + ": @0x1 (cantunwind)");
             else AppendModel(output, context, address, label, data);
@@ -81,6 +127,12 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static void AppendModel(StringBuilder output, Context context, ulong address, string label, uint data)
         {
             if (IsCompact(data)) AppendInline(output, label, data);
+            else AppendPointer(output, context, address, label, data);
+        }
+
+        private static void AppendPointer(StringBuilder output, Context context, ulong address, string label, uint data)
+        {
+            if (context.Object != null) output.AppendLine(label + ": " + Pending);
             else AppendExtab(output, context, label, ResolvePrel31(address, data));
         }
 
@@ -106,7 +158,8 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static void ReadExtabHeader(StringBuilder output, Context context, uint address) => AppendExtabHeader(output, context, address, ExtabBytes(context, address, 4));
 
         private static ReadOnlySpan<byte> ExtabBytes(Context context, uint address, ulong size) =>
-            ELFVirtualAddressReader.ReadFileBytes(context.Parser, address, size, SectionType.SHT_PROGBITS);
+            context.Object == null ? ELFVirtualAddressReader.ReadFileBytes(context.Parser, address, size, SectionType.SHT_PROGBITS)
+                : context.Object.Relocations.Read(context.Section, address, size);
 
         private static void AppendExtabHeader(StringBuilder output, Context context, uint address, ReadOnlySpan<byte> bytes)
         {
@@ -117,7 +170,7 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static void AppendExtabHeader(StringBuilder output, Context context, uint address, uint data)
         {
             if (IsCompact(data)) AppendCompact(output, Model(data), Instructions(context, address, data));
-            else output.AppendLine("  Personality routine: " + DescribeAddress(context, ResolvePrel31(address, data)));
+            else output.AppendLine("  Personality routine: " + FunctionLabel(context, address, data));
         }
 
         private static byte[] Instructions(Context context, uint address, uint data) => Model(data) switch

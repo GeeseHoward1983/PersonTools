@@ -19,6 +19,7 @@ public partial class MarkdownToWordControl
     private bool previewClosed;
     private readonly ExclusiveOperation previewInitialization = new();
     private bool previewReady;
+    private bool previewStale = true;
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -61,8 +62,21 @@ public partial class MarkdownToWordControl
 
     private void OpenPreview()
     {
-        if (previewReady) RefreshPreview();
+        if (previewReady) ResumePreview();
         else InitializePreview();
+    }
+
+    private void ResumePreview()
+    {
+        if (previewStale) RefreshPreview();
+    }
+
+    private void RefreshPreview_Click(object sender, RoutedEventArgs e) => InvalidatePreview();
+
+    private void InvalidatePreview()
+    {
+        previewStale = true;
+        RefreshPreview();
     }
 
     private async void InitializePreview() => await RunPreviewInitialization().ConfigureAwait(true);
@@ -166,8 +180,14 @@ public partial class MarkdownToWordControl
 
     private void QueuePreview()
     {
+        MarkPreviewStale();
+        if (IsLoaded) RestartPreviewTimer();
+    }
+
+    private void MarkPreviewStale()
+    {
+        previewStale = true;
         previewRenders.Invalidate();
-        if (CanRefreshPreview) RestartPreviewTimer();
     }
 
     private void RestartPreviewTimer()
@@ -178,7 +198,6 @@ public partial class MarkdownToWordControl
 
     private void PreviewTimer_Tick(object? sender, EventArgs e)
     {
-        previewTimer.Stop();
         RefreshPreview();
     }
 
@@ -186,6 +205,13 @@ public partial class MarkdownToWordControl
 
     private void RefreshPreview()
     {
+        previewTimer.Stop();
+        RefreshSnapshot();
+    }
+
+    private void RefreshSnapshot()
+    {
+        ShowDirty(IsDirty);
         if (CanRefreshPreview) RefreshPreviewCore();
     }
 
@@ -206,7 +232,13 @@ public partial class MarkdownToWordControl
     private void Present(MarkdownPreviewPage page)
     {
         SetPreviewState(true, "预览（外部图片已禁用）");
+        DisplayPage(page);
+    }
+
+    private void DisplayPage(MarkdownPreviewPage page)
+    {
         previewResources!.Show(page);
+        previewStale = false;
     }
 
     private void HandlePreviewError(Exception error)

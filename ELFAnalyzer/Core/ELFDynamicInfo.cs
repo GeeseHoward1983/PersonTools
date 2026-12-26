@@ -1,4 +1,5 @@
 using PersonalTools.Enums;
+using PersonalTools.ConstString;
 
 namespace PersonalTools.ELFAnalyzer.Core
 {
@@ -7,7 +8,11 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static readonly DynamicFlags[] s_flags = Enum.GetValues<DynamicFlags>();
         private static readonly DynamicFlags1[] s_flags1 = Enum.GetValues<DynamicFlags1>();
 
-        public static string GetDynamicTagDescription(ulong tag) => ELFParserUtils.GetTypeName(typeof(DynamicTag), tag, "");
+        internal static string GetDynamicTagDescription(ulong tag, ushort machine) =>
+            ELFLabels.ProcessorSpecific(tag) && !ELFLabels.Mips((EMachine)machine)
+                ? ELFLabels.Dynamic(tag, (EMachine)machine) : GetDynamicTagDescription(tag);
+
+        public static string GetDynamicTagDescription(ulong tag) => ELFLabels.RelativeTag(tag) ?? ELFParserUtils.GetTypeName(typeof(DynamicTag), tag, "");
         private static readonly ulong KnownFlags = s_flags.Aggregate(0UL, IncludeFlag);
         private static readonly ulong KnownFlags1 = s_flags1.Aggregate(0UL, IncludeFlag1);
         private static ulong IncludeFlag(ulong mask, DynamicFlags flag) => mask | (uint)flag;

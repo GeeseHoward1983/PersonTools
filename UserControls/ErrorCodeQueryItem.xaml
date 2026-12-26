@@ -14,10 +14,10 @@
 
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
             <TextBox Name="ErrorCodeInput" Width="100" Margin="0,0,10,0" VerticalContentAlignment="Center" KeyDown="ErrorCodeInput_KeyDown"/>
-            <Button Name="QueryButton" Content="查询" Click="QueryButton_Click" Padding="10,0"/>
+            <Button Name="QueryButton" Click="QueryButton_Click" Padding="10,0"/>
         </StackPanel>
 
-        <GroupBox Grid.Row="1" Name="ResultGroupBox" Header="错误信息" Padding="10">
+        <GroupBox Grid.Row="1" Name="ResultGroupBox" Padding="10">
             <ScrollViewer>
                 <TextBox Name="ResultTextBox" TextWrapping="Wrap" IsReadOnly="True"/>
             </ScrollViewer>

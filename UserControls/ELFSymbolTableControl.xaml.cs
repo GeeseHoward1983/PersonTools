@@ -8,14 +8,17 @@ namespace PersonalTools.UserControls
     {
         #pragma warning restore CA1515
 
+        private readonly SymbolTableSort sorting;
+
         public ELFSymbolTableControl()
         {
             InitializeComponent();
+            sorting = new(ELFSymbolTableDataGrid);
         }
 
         internal void SetSymbolTableData(List<ELFSymbolTableInfo> symbolTable)
         {
-            ELFSymbolTableDataGrid.ItemsSource = symbolTable;
+            sorting.Reset(symbolTable);
         }
     }
 }

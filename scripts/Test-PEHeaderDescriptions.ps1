@@ -20,16 +20,8 @@ if (-not $SkipMainBuild) {
 $properties = (dotnet msbuild $mainProject -getProperty:MSBuildToolsPath,TargetFramework -v:q | ConvertFrom-Json).Properties
 if ($LASTEXITCODE -ne 0) { throw '无法读取 SDK 路径。' }
 $roslyn = Join-Path $properties.MSBuildToolsPath 'Roslyn/bincore'
-$assets = Get-Content -LiteralPath (Join-Path $repoRoot 'obj/project.assets.json') -Raw | ConvertFrom-Json
-$package = $assets.libraries.PSObject.Properties | Where-Object { $_.Name -like 'Microsoft.CodeAnalysis.NetAnalyzers/*' } | Select-Object -First 1
-if ($null -eq $package) { throw '请先还原主项目的 Microsoft.CodeAnalysis.NetAnalyzers。' }
-$analyzer = $null
-foreach ($folder in $assets.packageFolders.PSObject.Properties.Name) {
-    $candidate = Join-Path $folder ($package.Value.path + '/analyzers/dotnet/Microsoft.CodeAnalysis.NetAnalyzers.dll')
-    if (Test-Path -LiteralPath $candidate) { $analyzer = $candidate; break }
-}
-if ($null -eq $analyzer) { throw '找不到 .NET 代码指标程序集。' }
 . (Join-Path $PSScriptRoot 'TestRunner.ps1')
+$analyzer = Get-MetricsAnalyzerPath (Join-Path $repoRoot 'obj/project.assets.json')
 $testDir = New-TestRunner 'PEHeaderDescriptions'
 $utf8 = [Text.UTF8Encoding]::new($false)
 $escapedRoslyn = [Security.SecurityElement]::Escape($roslyn)

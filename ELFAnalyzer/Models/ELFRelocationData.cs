@@ -8,6 +8,7 @@ namespace PersonalTools.ELFAnalyzer.Models
     internal sealed record ELFRelocationSectionData(string Name, bool Is64Bit, ushort Machine,
         SectionType SymbolType, List<ELFSymbol> Symbols, List<ELFRelocationEntryData> Entries)
     {
+        internal bool IsRelr { get; init; }
         internal int Index { get; init; }
         internal uint Target { get; init; }
         internal uint SymbolTable { get; init; }

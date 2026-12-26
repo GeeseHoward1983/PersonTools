@@ -7,11 +7,15 @@ namespace PersonalTools.MarkdownToWord.Docx;
 internal static class LocalImagePath
 {
     internal static string? Resolve(string? url, string? directory) => string.IsNullOrWhiteSpace(url) || string.IsNullOrEmpty(directory)
-        ? null : ResolveLocal(Uri.UnescapeDataString(url), Path.GetFullPath(directory));
+        ? null : ResolveLocal(DecodePath(url), Path.GetFullPath(directory));
+
+    // Split the raw URL first: %23 belongs to the filename, whereas # starts a fragment.
+    internal static string DecodePath(string url) => Uri.UnescapeDataString(PathComponent(url));
+    private static string PathComponent(string url) => url.AsSpan().IndexOfAny('?', '#') is >= 0 and var end ? url[..end] : url;
 
     private static string? ResolveLocal(string name, string directory) => IsDrivePath(directory) ? ResolveRelative(name, directory) : null;
 
-    private static string? ResolveRelative(string name, string directory) => Path.IsPathRooted(name) || name.Contains(':', StringComparison.Ordinal)
+    private static string? ResolveRelative(string name, string directory) => string.IsNullOrWhiteSpace(name) || Path.IsPathRooted(name) || name.Contains(':', StringComparison.Ordinal)
         ? null : CheckLocation(Path.GetFullPath(name, directory), directory);
 
     private static string? CheckLocation(string file, string directory) => IsChild(file, directory) && HasRegularComponents(file)

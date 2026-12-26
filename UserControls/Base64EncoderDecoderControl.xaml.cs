@@ -68,16 +68,33 @@ namespace PersonalTools.UserControls
             await RunFile(new FileJob(source, target, encode)).ConfigureAwait(true);
         }
 
+        // A superseded job can still be flushing/cleaning its temporary file during shutdown.
+        internal Task PendingConversions { get; private set; } = Task.CompletedTask;
+
         private Task RunFile(FileJob job)
         {
             BeginProgress(job);
-            return StartFile(job);
+            return TrackConversion(StartFile(job));
+        }
+
+        private Task TrackConversion(Task current)
+        {
+            PendingConversions = JoinPending(current);
+            return current;
+        }
+
+        private Task JoinPending(Task current) => PendingConversions.IsCompleted ? current : Task.WhenAll(PendingConversions, current);
+
+        private void ReplaceJob(FileJob job)
+        {
+            activeFile?.TryCancel();
+            activeFile = job;
         }
 
         private FileJob? activeFile;
         private void BeginProgress(FileJob job)
         {
-            activeFile = job;
+            ReplaceJob(job);
             InitProgress(job);
         }
 
@@ -105,7 +122,7 @@ namespace PersonalTools.UserControls
         private void SetStatus(string text) => FileStatus.Text = text;
         private void CancelFile_Click(object sender, RoutedEventArgs e)
         {
-            if (activeFile != null) CancelFile();
+            if (activeFile?.TryCancel() == true) CancelFile();
         }
 
         private void CancelFile()
@@ -124,7 +141,26 @@ namespace PersonalTools.UserControls
                 return "文件转换完成";
             }
 
-            private void Publish() => AtomicOutput.Write(Target, Write);
+            // A cancellation can win until the rename starts. If it loses, keep the real
+            // success/error callback. Only workers take this lock, never the Dispatcher.
+            private static readonly Lock Publications = new();
+            private int state;
+            private const int Cancelled = 1;
+            private const int Publishing = 2;
+            internal bool TryCancel() => Claim(Cancelled);
+            private bool Claim(int next) => Interlocked.CompareExchange(ref state, next, 0) == 0;
+            private void Publish() => AtomicOutput.WriteWithCommit(Target, Write, Commit);
+
+            private void Commit(Action publish)
+            {
+                lock (Publications) PublishIfCurrent(publish);
+            }
+
+            private void PublishIfCurrent(Action publish)
+            {
+                BackgroundWork.CheckCancellation();
+                if (Claim(Publishing)) publish();
+            }
 
             private void ValidatePaths()
             {

@@ -61,9 +61,17 @@ namespace PersonalTools.PEAnalyzer.Models
 
         private IEnumerable<string> EnumerateFlagDescriptions() => FlagLabels.Where(IsSet).Select(DescribeFlag);
 
-        private static (CorFlags Flag, string Description)[] BitnessLabels()
-            => [(CorFlags.Requires32Bit, "32-Bit Required"), (CorFlags.Prefers32Bit, "32-Bit Preferred")];
-        private bool IsSet((CorFlags Flag, string Description) entry) => HasFlag(entry.Flag);
+        // 32BITREQUIRED and 32BITPREFERRED encode a single mode, not two independent labels.
+        private const CorFlags BitnessMask = CorFlags.Requires32Bit | CorFlags.Prefers32Bit;
+        private static (CorFlags Flag, string Description)[] BitnessLabels() =>
+        [
+            (CorFlags.Requires32Bit, "32-Bit Required"), (BitnessMask, "32-Bit Preferred"),
+            (CorFlags.Prefers32Bit, "32-Bit Reserved"),
+        ];
+
+        private bool IsSet((CorFlags Flag, string Description) entry)
+            => (entry.Flag & BitnessMask) == 0 ? HasFlag(entry.Flag) : BitnessMode == entry.Flag;
+        private CorFlags BitnessMode => (CorFlags)Flags & BitnessMask;
         private static string DescribeFlag((CorFlags Flag, string Description) entry) => entry.Description;
     }
 }

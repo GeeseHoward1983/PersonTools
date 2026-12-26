@@ -16,10 +16,12 @@ public partial class MarkdownToWordControl
 #pragma warning restore CA1515
 {
     private readonly ExclusiveOperation exports = new();
+    private bool CanExport => !loads.IsRunning && !exports.IsRunning;
+    internal Task PendingExport { get; private set; } = Task.CompletedTask;
 
     private void Export_Click(object sender, RoutedEventArgs e)
     {
-        if (!exports.IsRunning) UiOperation.PickFile(CreateExportDialog(".docx", "Word 文档 (*.docx)|*.docx"), Export);
+        if (CanExport) UiOperation.PickFile(CreateExportDialog(".docx", "Word 文档 (*.docx)|*.docx"), Export);
     }
 
     private SaveFileDialog CreateExportDialog(string extension, string filter) => new()
@@ -36,7 +38,7 @@ public partial class MarkdownToWordControl
 
     private async void Export(string path) => await RunExportAsync(path).ConfigureAwait(true);
 
-    private Task RunExportAsync(string path) => exports.RunAsync(CreateExportOperation(path), ReportExportError);
+    private Task RunExportAsync(string path) => PendingExport = exports.RunAsync(CreateExportOperation(path), ReportExportError);
     private Func<Task> CreateExportOperation(string path) => () => ExportAndReportAsync(path);
 
     private static void ReportExportError(Exception error)

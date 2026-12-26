@@ -28,6 +28,19 @@ namespace PersonalTools.Utils.Hash
 
         public static byte[] HashData(Stream stream) => HashStream(stream, stackalloc uint[8]);
 
+        // 多摘要共用此读取循环。观察者只接收原始输入（含末尾短块），不接收填充字节。
+        internal static byte[] HashAndObserve(Stream stream, Action<ReadOnlySpan<byte>> observe) =>
+            HashObserved(new StreamBlocks(stream) { Observe = observe }, stackalloc uint[8]);
+
+        private static byte[] HashObserved(StreamBlocks input, Span<uint> state)
+        {
+            CompressObserved(input, InitializeState(state));
+            return WriteDigest(state);
+        }
+
+        private static void CompressObserved(StreamBlocks input, Span<uint> state) =>
+            CompressStream(input, new BlockCompressor(state, stackalloc uint[64]), stackalloc byte[4096]);
+
         private static byte[] HashStream(Stream stream, Span<uint> state)
         {
             CompressStreamWithState(stream, InitializeState(state));
@@ -60,12 +73,21 @@ namespace PersonalTools.Utils.Hash
         {
             private ulong total;
             private int count;
+            internal Action<ReadOnlySpan<byte>>? Observe { get; init; }
 
             public bool ReadFullBuffer(Span<byte> buffer)
             {
-                CountBytes(ReadBuffer(buffer));
+                ReadAndPublish(buffer);
                 return IsFull(buffer);
             }
+
+            private void ReadAndPublish(Span<byte> buffer)
+            {
+                CountBytes(ReadBuffer(buffer));
+                Publish(buffer);
+            }
+
+            private readonly void Publish(ReadOnlySpan<byte> buffer) => Observe?.Invoke(buffer[..count]);
 
             private readonly bool IsFull(ReadOnlySpan<byte> buffer) => count == buffer.Length;
 

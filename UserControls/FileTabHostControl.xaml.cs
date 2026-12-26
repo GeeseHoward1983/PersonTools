@@ -12,8 +12,15 @@ public partial class FileTabHostControl : UserControl
 #pragma warning restore CA1515
 {
     private readonly Dictionary<string, AnalysisTab> openTabs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly OpenBatch batch;
 
     public FileTabHostControl()
+    {
+        batch = new(this);
+        InitializeHost();
+    }
+
+    private void InitializeHost()
     {
         InitializeComponent();
         UpdateEmptyHint();
@@ -44,52 +51,119 @@ public partial class FileTabHostControl : UserControl
     private void OpenOrUpdateFiles(IReadOnlyList<string> files)
     {
         ClearFailures();
-        new OpenBatch(this).Open(files);
+        batch.Open(files);
     }
 
     private void ClearFailures() => OpenFailures.Text = string.Empty;
 
+    private void RetryDeferred_Click(object sender, RoutedEventArgs e) => batch.Retry();
+
+    // Only first-load failures release a provisional slot. Closing a tab never opens
+    // another file behind the user's back; the list can instead be retried explicitly.
     private sealed class OpenBatch(FileTabHostControl host)
     {
+        private const int DeferredLimit = 32;
+        private readonly Queue<string> deferred = new();
         private int skipped;
+
         public void Open(IReadOnlyList<string> files)
         {
-            foreach (string path in files) Visit(path);
+            VisitAll(files);
             ReportSkipped();
+        }
+
+        private void VisitAll(IReadOnlyList<string> files)
+        {
+            Prepare();
+            foreach (string path in files) Visit(path);
+        }
+
+        private void Prepare()
+        {
+            if (host.HasRoom) deferred.Clear();
+        }
+
+        private void Visit(string path) => host.OpenOrUpdate(path);
+
+        internal void Defer(string path)
+        {
+            if (!deferred.Contains(path, StringComparer.OrdinalIgnoreCase)) Enqueue(path);
+        }
+
+        private void Enqueue(string path)
+        {
+            if (deferred.Count < DeferredLimit) deferred.Enqueue(path);
+            else skipped++;
+        }
+
+        internal void Refill()
+        {
+            if (deferred.TryDequeue(out var path)) OpenNext(path);
+        }
+
+        private void OpenNext(string path)
+        {
+            UpdateDeferred();
+            host.OpenIfAvailable(path);
+        }
+
+        internal void Retry()
+        {
+            if (host.HasRoom) host.OpenOrUpdateFiles(deferred.ToArray());
         }
 
         private void ReportSkipped()
         {
-            if (skipped > 0) ReportLimit();
+            UpdateDeferred();
+            if (skipped != 0) ReportLimit();
         }
 
-        private void Visit(string path)
+        private void ReportLimit()
         {
-            if (host.AtCapacity(path)) skipped++;
-            else host.OpenOrUpdate(path);
+            ReportOverflow();
+            skipped = 0;
         }
 
-        private void ReportLimit() => MessageHelper.ShowWarning($"每个分析器最多打开 {TabLimit} 个页签，已跳过 {skipped} 个文件。");
+        private void ReportOverflow() => host.AppendFailure("候补列表已满", $"另跳过 {skipped} 个文件。");
+
+        private void UpdateDeferred()
+        {
+            host.DeferredPanel.Visibility = PanelVisibility;
+            ShowRemainingFiles();
+        }
+
+        private void ShowRemainingFiles() => host.DeferredFiles.Text = RemainingFiles;
+        private Visibility PanelVisibility => UiOperation.VisibleWhen(deferred.Count != 0);
+        private string RemainingFiles => string.Join("\n", deferred);
     }
 
-    private bool AtCapacity(string file) => openTabs.Count >= TabLimit && !IsOpen(file);
-    private bool IsOpen(string file) => openTabs.ContainsKey(TryFullPath(file) ?? string.Empty);
+    private bool HasRoom => openTabs.Count < TabLimit;
+    private bool AtCapacity(string file) => !HasRoom && !IsOpen(file);
+    private bool IsOpen(string file) => openTabs.ContainsKey(file);
 
-    private void OpenOrUpdate(string path) => UiOperation.Use(TryFullPath(path), OpenIfAvailable);
+    private void OpenOrUpdate(string path)
+    {
+        if (TryFullPath(path) is { } fullPath) OpenIfAvailable(fullPath);
+        else AppendFailure(path, "文件路径无效或无法访问。");
+    }
+
+    // The analyzer opens the file on a worker. A dispatcher-side existence check would
+    // block on network paths and bypass the initial failure callback for missing files.
     private void OpenIfAvailable(string path)
     {
-        if (openTabs.ContainsKey(path) || File.Exists(path)) OpenNormalizedFile(path);
+        if (AtCapacity(path)) batch.Defer(path);
+        else OpenNormalizedFile(path);
     }
 
     private static string? TryFullPath(string path) => OperationGuard.Run(() => Path.GetFullPath(path), InvalidPath);
 
-    private static string? InvalidPath(Exception error) => error is ArgumentException or NotSupportedException
+    private static string? InvalidPath(Exception error) => error is ArgumentException || UiOperation.IsFileError(error)
         ? null : OperationGuard.Rethrow<string?>(error);
 
     private void OpenNormalizedFile(string path) => UiOperation.Use(GetOrCreate(path), LoadTab);
     private AnalysisTab? GetOrCreate(string path) => openTabs.TryGetValue(path, out var tab) ? tab : CreateTab(path, AnalyzerFactory);
     private AnalysisTab? CreateTab(string path, Func<IFileAnalyzerView>? factory) => factory is null ? null : CreateWithinLimit(path, factory);
-    private AnalysisTab? CreateWithinLimit(string path, Func<IFileAnalyzerView> factory) => openTabs.Count < TabLimit ? CreateTab(path, factory()) : null;
+    private AnalysisTab? CreateWithinLimit(string path, Func<IFileAnalyzerView> factory) => HasRoom ? CreateTab(path, factory()) : null;
 
     private AnalysisTab CreateTab(string path, IFileAnalyzerView view) => AttachTab(CreateTabModel(path, view));
 
@@ -110,6 +184,12 @@ public partial class FileTabHostControl : UserControl
     private Action<string> FailureHandler(string path) => message => OpenFailed(path, message);
 
     private void OpenFailed(string path, string message)
+    {
+        RemoveFailedTab(path, message);
+        batch.Refill();
+    }
+
+    private void RemoveFailedTab(string path, string message)
     {
         CloseTab(path);
         AppendFailure(path, message);
@@ -196,6 +276,13 @@ public partial class FileTabHostControl : UserControl
 
     private void RemoveTabFromHost(TabItem item) => FileTabs.Items.Remove(item);
 
-    private void UpdateEmptyHint() => EmptyHint.Visibility = UiOperation.VisibleWhen(openTabs.Count == 0);
+    private void UpdateEmptyHint()
+    {
+        UpdateRetryButton();
+        EmptyHint.Visibility = EmptyVisibility;
+    }
+
+    private Visibility EmptyVisibility => UiOperation.VisibleWhen(openTabs.Count == 0);
+    private void UpdateRetryButton() => RetryDeferred.IsEnabled = HasRoom;
     private sealed record AnalysisTab(string Path, IFileAnalyzerView View, TabItem Item);
 }

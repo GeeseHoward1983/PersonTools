@@ -8,7 +8,10 @@ namespace PersonalTools.ELFAnalyzer.Core
         private const int DefinitionSize = 20;
         private const int DefinitionAuxSize = 8;
         private readonly record struct DefinitionHeader(ushort Revision, ushort Flags, ushort Index, ushort Count, uint Aux, uint Next);
-        internal readonly record struct Definition(int Offset, ushort Revision, ushort Flags, ushort Index, ushort Count, string Name);
+        internal readonly record struct Definition(int Offset, ushort Revision, ushort Flags, ushort Index, ushort Count, string Name)
+        {
+            internal string[] Parents { get; init; } = [];
+        }
 
         private static void ParseVersionDefinitions(ELFParser parser)
         {
@@ -48,10 +51,25 @@ namespace PersonalTools.ELFAnalyzer.Core
             new(identity.Revision, identity.Flags, identity.Index, identity.Count, reader.UInt32(), reader.UInt32());
 
         private static Definition ReadDefinition(VersionContext context, int offset, DefinitionHeader header) =>
-            new(offset, header.Revision, header.Flags, header.Index, header.Count, DefinitionName(context, offset, header));
+            CreateDefinition(offset, header, DefinitionNames(context, offset, header).ToArray());
 
-        private static string DefinitionName(VersionContext context, int offset, DefinitionHeader header) =>
-            ValidDefinitionAux(context, offset, header) ? ReadName(context, offset + (int)header.Aux) : "";
+        private static Definition CreateDefinition(int offset, DefinitionHeader header, string[] names) =>
+            new(offset, header.Revision, header.Flags, header.Index, header.Count, names.FirstOrDefault() ?? "")
+            { Parents = names.Length > 1 ? names[1..] : [] };
+
+        private static IEnumerable<string> DefinitionNames(VersionContext context, int offset, DefinitionHeader header) =>
+            ValidDefinitionAux(context, offset, header) ? ReadNames(context, offset, header) : [];
+
+        private static IEnumerable<string> ReadNames(VersionContext context, int offset, DefinitionHeader header) =>
+            new DefinitionAuxReader(context, End(context, offset, header.Next)).Names(offset + (int)header.Aux, header.Count);
+
+        private sealed record DefinitionAuxReader(VersionContext Context, int End)
+        {
+            internal IEnumerable<string> Names(int start, ushort count) =>
+                Offsets(new Chain(End, DefinitionAuxSize, NextAt), start, count).Select(NameAt);
+            private uint NextAt(int offset) => ReadU32(Context, offset + 4);
+            private string NameAt(int offset) => ReadName(Context, offset);
+        }
 
         private static bool ValidDefinitionAux(VersionContext context, int offset, DefinitionHeader header) =>
             header.Count > 0 && header.Aux >= DefinitionSize && CanRead((long)offset + header.Aux, DefinitionAuxSize, End(context, offset, header.Next));

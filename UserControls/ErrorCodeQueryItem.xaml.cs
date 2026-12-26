@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using PersonalTools.ConstString;
 
 namespace PersonalTools.UserControls
 {
@@ -40,7 +41,16 @@ namespace PersonalTools.UserControls
         public ErrorCodeQueryItem()
         {
             InitializeComponent();
+            LocalizeControls();
         }
+
+        private void LocalizeControls()
+        {
+            QueryButton.Content = ErrorCodeText.QueryCaption();
+            LocalizeResultHeader();
+        }
+
+        private void LocalizeResultHeader() => ResultGroupBox.Header = ErrorCodeText.MessageCaption();
 
         // 查询按钮点击事件
         private void QueryButton_Click(object sender, RoutedEventArgs e)
@@ -60,13 +70,13 @@ namespace PersonalTools.UserControls
         // 执行查询
         private void PerformQuery() => ResultTextBox.Text = Query(ErrorCodeInput.Text.Trim());
 
-        private string Query(string input) => input.Length == 0 ? "请输入错误码" : QueryNonEmpty(input);
+        private string Query(string input) => input.Length == 0 ? ErrorCodeText.EmptyInput() : QueryNonEmpty(input);
 
         private string QueryNonEmpty(string input) => ErrorCodeMap is { } map
             ? QueryNumber(map, input) : QueryString(ErrorCodeMapString, input);
 
         private string QueryNumber(IReadOnlyDictionary<long, string> map, string input) => ParseNumericInput(input) is long code
-            ? QueryNumber(map, code) : "输入的不是有效的数字";
+            ? QueryNumber(map, code) : ErrorCodeText.InvalidNumber();
 
         private string QueryNumber(IReadOnlyDictionary<long, string> map, long code) =>
             FormatResult(code, map.GetValueOrDefault(Normalize(code)));
@@ -74,10 +84,10 @@ namespace PersonalTools.UserControls
         private long Normalize(long code) => NormalizeNumericCode?.Invoke(code) ?? code;
 
         private static string QueryString(IReadOnlyDictionary<string, string>? map, string input) => map is null
-            ? "错误码字典未设置" : FormatResult(input, map.GetValueOrDefault(input));
+            ? ErrorCodeText.MissingCatalog() : FormatResult(input, map.GetValueOrDefault(input));
 
         private static string FormatResult<T>(T code, string? message) => message is null
-            ? $"未找到错误码 {code} 的相关信息" : $"错误码: {code}\n错误信息: {message}";
+            ? ErrorCodeText.NotFound(code) : ErrorCodeText.Result(code, message);
 
         private long? ParseNumericInput(string input) => ParseNumericAlias?.Invoke(input) ?? ParseNumber(input);
         private static long? ParseNumber(string input) => TryParseErrorCode(input, out long code) ? code : null;

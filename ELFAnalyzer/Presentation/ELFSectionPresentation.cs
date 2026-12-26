@@ -21,9 +21,16 @@ namespace PersonalTools.ELFAnalyzer.Presentation
 
         private static ELFSectionHeaderInfo CreateSectionInfo(ELFParser parser, ELFSectionHeader section, int index)
         {
-            return AssembleSectionInfo(CreateIdentity(parser, section, index),
-                CreateLayout(section, parser.Is64Bit), CreateMetadata(section));
+            return FormatSection(parser, section, index) with
+            {
+                NumericSize = section.sh_size, NumericEntSize = section.sh_entsize,
+                NumericLink = section.sh_link, NumericInfo = section.sh_info, NumericAlign = section.sh_addralign
+            };
         }
+
+        private static ELFSectionHeaderInfo FormatSection(ELFParser parser, ELFSectionHeader section, int index) =>
+            AssembleSectionInfo(CreateIdentity(parser, section, index),
+                CreateLayout(section, parser.Is64Bit), CreateMetadata(section, parser.Header.E_machine));
 
         private static ELFSectionHeaderInfo AssembleSectionInfo(SectionIdentity identity, SectionLayout layout, SectionMetadata metadata) =>
             new(identity.Index, identity.Name, identity.Type, layout.Address, layout.Offset, layout.Size, layout.EntrySize,
@@ -32,7 +39,7 @@ namespace PersonalTools.ELFAnalyzer.Presentation
         private static SectionIdentity CreateIdentity(ELFParser parser, ELFSectionHeader section, int index)
         {
             return new SectionIdentity(index, ELFSymbolNameResolver.GetSectionName(parser, index),
-                ELFSectionHeaderReader.GetSectionType(section.sh_type));
+                ELFSectionHeaderReader.GetSectionType(section.sh_type, parser.Header.E_machine));
         }
 
         private static SectionLayout CreateLayout(ELFSectionHeader section, bool is64Bit)
@@ -46,9 +53,9 @@ namespace PersonalTools.ELFAnalyzer.Presentation
                 $"0x{section.sh_addralign:x}");
         }
 
-        private static SectionMetadata CreateMetadata(ELFSectionHeader section)
+        private static SectionMetadata CreateMetadata(ELFSectionHeader section, ushort machine)
         {
-            return new SectionMetadata(ELFSectionHeaderReader.GetSectionFlags(section.sh_flags),
+            return new SectionMetadata(ELFSectionHeaderReader.GetSectionFlags(section.sh_flags, machine),
                 ELFValueFormatting.Number(section.sh_link), ELFValueFormatting.Number(section.sh_info));
         }
     }

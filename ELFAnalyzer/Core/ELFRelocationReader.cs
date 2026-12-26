@@ -1,5 +1,6 @@
 using PersonalTools.ELFAnalyzer.Models;
 using PersonalTools.Enums;
+using PersonalTools.ConstString;
 
 namespace PersonalTools.ELFAnalyzer.Core
 {
@@ -14,6 +15,14 @@ namespace PersonalTools.ELFAnalyzer.Core
         internal static IEnumerable<ELFRelocationSectionData> ReadAll(ELFParser parser) =>
             Enumerable.Range(0, parser.SectionHeaders.Count).Select(new SectionReader(parser).Read).OfType<ELFRelocationSectionData>();
 
+        internal static IEnumerable<ELFRelocationReference> References(ELFRelocationSectionData section) =>
+            section.Entries.Select(new ReferencesForSection(section).Create);
+
+        private sealed record ReferencesForSection(ELFRelocationSectionData Section)
+        {
+            internal ELFRelocationReference Create(ELFRelocationEntryData entry) => new(entry, Section);
+        }
+
         private sealed record SectionReader(ELFParser Parser)
         {
             internal ELFRelocationSectionData? Read(int index) => IsRelocationSection(Parser.SectionHeaders[index]) ? ReadAt(index) : null;
@@ -21,6 +30,10 @@ namespace PersonalTools.ELFAnalyzer.Core
         }
 
         internal static ELFRelocationSectionData ReadByIndex(ELFParser parser, int index) =>
+            parser.SectionHeaders[index].sh_type == ELFLabels.SHT_RELR
+                ? ELFRelrReader.Read(parser, index) : ReadRegular(parser, index);
+
+        private static ELFRelocationSectionData ReadRegular(ELFParser parser, int index) =>
             ReadSectionData(CreateContext(parser, index, ELFSymbolNameResolver.GetSectionName(parser, index)));
 
         internal static ELFRelocationSectionData? ReadSection(ELFParser parser, string name)
@@ -30,7 +43,7 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         private static int FindRelocationSection(ELFParser parser, string sectionName)
         {
-            // 同名但非 REL/RELA 的节不能遮挡后面的真正重定位节。
+            // 同名但非 REL/RELA/RELR 的节不能遮挡后面的真正重定位节。
             return ELFSectionLocator.FindIndex(parser,
                 new RelocationFilter(parser, sectionName).Matches);
         }
@@ -45,7 +58,7 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         private static bool IsRelocationSection(ELFSectionHeader section)
         {
-            return section.sh_type is ((uint)SectionType.SHT_RELA) or ((uint)SectionType.SHT_REL);
+            return section.sh_type is ((uint)SectionType.SHT_RELA) or ((uint)SectionType.SHT_REL) or ELFLabels.SHT_RELR;
         }
 
         private static ELFRelocationSectionData? ReadSectionAtIndex(ELFParser parser, int index)

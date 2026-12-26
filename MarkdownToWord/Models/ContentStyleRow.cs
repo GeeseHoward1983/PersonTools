@@ -59,8 +59,17 @@ namespace PersonalTools.MarkdownToWord.Models
         public double FirstLineIndentChars
         {
             get => firstLineIndentChars;
-            set => SetField(ref firstLineIndentChars, value, nameof(FirstLineIndentChars));
+            set
+            {
+                if (IsValidIndent(value)) SetIndent(value);
+            }
         }
+
+        internal const int MaxIndent = 99;
+        internal static bool IsValidIndent(double value) => value is >= 0 and <= MaxIndent;
+
+        // Word 的 firstLineChars 单位是百分之一字；持久化与导出使用同一精度。
+        private void SetIndent(double value) => SetField(ref firstLineIndentChars, Math.Round(value * 100) / 100, nameof(FirstLineIndentChars));
 
         internal static ContentStyleRow CreateFixedTitle(string size) => new(ContentCategory.Heading1)
         {

@@ -7,5 +7,6 @@ namespace PersonalTools.PEAnalyzer.Models
     {
         public uint Signature;
         public IMAGE_FILE_HEADER FileHeader;
+        internal bool IsReproducible;
     }
 }

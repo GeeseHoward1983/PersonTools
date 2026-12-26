@@ -15,10 +15,16 @@ namespace PersonalTools.ELFAnalyzer.Core
             type == SectionType.SHT_DYNSYM ? VersionedName(name, parser, symbol, index) : name;
 
         private static string VersionedName(string name, ELFParser parser, ELFSymbol symbol, int index) =>
-            HasVersion(name, parser, index) ? FormatVersion(name, parser, symbol, parser.VersionSymbols[index]) : name;
+            VersionedName(name, parser, symbol, index, Versions(parser, symbol));
 
-        private static bool HasVersion(string name, ELFParser parser, int index) =>
-            name.Length != 0 && (uint)index < parser.VersionSymbols.Length;
+        private static ushort[] Versions(ELFParser parser, ELFSymbol symbol) => parser.VersionTables.Count == 0
+            ? parser.VersionSymbols : parser.VersionTables.GetValueOrDefault(symbol.SymbolTable) ?? [];
+
+        private static string VersionedName(string name, ELFParser parser, ELFSymbol symbol, int index, ushort[] versions) =>
+            HasVersion(name, versions, index) ? FormatVersion(name, parser, symbol, versions[index]) : name;
+
+        private static bool HasVersion(string name, ushort[] versions, int index) =>
+            name.Length != 0 && (uint)index < versions.Length;
 
         internal static ushort VersionIndex(ushort raw) => (ushort)(raw & 0x7fff);
 

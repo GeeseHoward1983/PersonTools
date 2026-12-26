@@ -29,15 +29,7 @@ $inputPath = Join-Path $testDir 'inputs.json'
 [IO.File]::WriteAllText($inputPath, ($inputs -join [Environment]::NewLine), $utf8)
 $properties = ($inputs -join [Environment]::NewLine | ConvertFrom-Json).Properties
 $roslyn = Join-Path $properties.MSBuildToolsPath 'Roslyn/bincore'
-$assets = Get-Content -LiteralPath (Join-Path $repoRoot 'obj/project.assets.json') -Raw | ConvertFrom-Json
-$package = $assets.libraries.PSObject.Properties | Where-Object { $_.Name -like 'Microsoft.CodeAnalysis.NetAnalyzers/*' } | Select-Object -First 1
-if ($null -eq $package) { throw '未还原代码指标依赖。' }
-$analyzer = $null
-foreach ($folder in $assets.packageFolders.PSObject.Properties.Name) {
-    $candidate = Join-Path $folder ($package.Value.path + '/analyzers/dotnet/Microsoft.CodeAnalysis.NetAnalyzers.dll')
-    if (Test-Path -LiteralPath $candidate) { $analyzer = $candidate; break }
-}
-if ($null -eq $analyzer) { throw '找不到代码指标程序集。' }
+$analyzer = Get-MetricsAnalyzerPath (Join-Path $repoRoot 'obj/project.assets.json')
 $escapedRoslyn = [Security.SecurityElement]::Escape($roslyn)
 $escapedAnalyzer = [Security.SecurityElement]::Escape($analyzer)
 $project = @"

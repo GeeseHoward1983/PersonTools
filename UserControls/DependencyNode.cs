@@ -12,9 +12,11 @@ internal sealed class DependencyNode : INotifyPropertyChanged
 {
     private const int MaxDepth = 16;
     private readonly Location location;
+    private DependencySnapshots? snapshots;
+    private DependencySnapshots Snapshots => snapshots ??= new(TryParsePE);
     private readonly LatestOperation loading = new();
     private Task? loadTask;
-    private bool parseFailed;
+    private string? loadError;
 
     private DependencyNode(Location location)
     {
@@ -31,7 +33,17 @@ internal sealed class DependencyNode : INotifyPropertyChanged
     public bool IsLoaded { get; private set; }
     public bool IsExpanded { get; set; }
 
-    public string Display => parseFailed ? $"{Name} (解析失败)" : location.Display;
+    public string Display => loadError is null ? location.Display : $"{Name} ({loadError})";
+
+    internal string UnavailableReason => loadError ?? TerminalReason(location);
+
+    private static string TerminalReason(Location node) => node.Kind switch
+    {
+        NodeKind.Cyclic => "循环依赖",
+        NodeKind.Missing => "未找到",
+        NodeKind.Placeholder => node.Name,
+        _ => node.CanLoad ? "未加载" : "超出最大展开深度",
+    };
 
     public static DependencyNode CreateRoot(PEInfo info) => WithInfo(RootLocation(info.FilePath), info);
 
@@ -47,18 +59,44 @@ internal sealed class DependencyNode : INotifyPropertyChanged
 
     // Expanded and double-click can request the same node together, on the dispatcher.
     public Task EnsureLoadedAsync() => location.CanLoad ? GetLoadTask() : Task.CompletedTask;
-    private Task GetLoadTask() => loadTask ??= LoadCoreAsync();
+
+    // Rejection may complete synchronously, before LoadCoreAsync returns. Check on reuse,
+    // not by clearing the field in the failure callback (the assignment would undo it).
+    private Task GetLoadTask() => ReusableTask() ?? (loadTask = LoadCoreAsync());
+    private Task? ReusableTask() => IsLoaded || loadTask is { IsCompleted: false } ? loadTask : null;
 
     internal void Cancel()
     {
+        CancelBranch();
+        snapshots?.Clear();
+    }
+
+    private void CancelBranch()
+    {
         loading.Invalidate();
-        foreach (var child in Children) child.Cancel();
+        foreach (var child in Children) child.CancelBranch();
     }
 
     private Task LoadCoreAsync() => loading.RunReportingAsync(Read, Publish, IsParseError, LoadFailed);
-    private void LoadFailed(Exception error) => Publish(new NodeData(ReportParseError(Name, error), []));
+    private void LoadFailed(Exception error)
+    {
+        if (error is BackgroundWork.QueueFullException) ShowBusy();
+        else Publish(new NodeData(ReportParseError(Name, error), []));
+    }
 
-    private NodeData Read() => Read(Info ?? TryParsePE(FullPath!));
+    private void ShowBusy()
+    {
+        SetLoadError("队列已满，请稍后双击重试");
+        ShowRetryHint();
+    }
+
+    private void ShowRetryHint()
+    {
+        Children.Clear();
+        AddPlaceholder("请稍后重新展开父节点");
+    }
+
+    private NodeData Read() => Read(Info ?? Snapshots.Get(FullPath!));
     private NodeData Read(PEInfo? info) => info is null ? new(null, []) : new(info, ReadChildren(info));
 
     private Location[] ReadChildren(PEInfo info) => ReadChildren(info, new Branch(location, Bitness(info.OptionalHeader), DependencyResolver.MachineOf(info)));
@@ -77,11 +115,14 @@ internal sealed class DependencyNode : INotifyPropertyChanged
     {
         Info = info;
         if (info is null) SetParseFailed();
+        else SetLoadError(null);
     }
 
-    private void SetParseFailed()
+    private void SetParseFailed() => SetLoadError("解析失败");
+
+    private void SetLoadError(string? message)
     {
-        parseFailed = true;
+        loadError = message;
         NotifyDisplayChanged();
     }
 
@@ -96,10 +137,11 @@ internal sealed class DependencyNode : INotifyPropertyChanged
     private void AddChildren(Location[] children)
     {
         Array.ForEach(children, AddChild);
-        IsLoaded = true;
+        IsLoaded = HasSnapshot;
     }
 
-    private void AddChild(Location child) => Children.Add(new DependencyNode(child));
+    private bool HasSnapshot => Info is not null;
+    private void AddChild(Location child) => Children.Add(new DependencyNode(child) { snapshots = Snapshots });
 
     private static PEInfo? TryParsePE(string path) => new ParseRequest(path).Run();
 
@@ -130,10 +172,11 @@ internal sealed class DependencyNode : INotifyPropertyChanged
 
         public string Display => Kind switch
         {
-            NodeKind.Cyclic => $"{Name} (循环依赖)",
-            NodeKind.Missing => $"{Name} (未找到)",
-            _ => Architecture is null ? Name : $"{Name} ({Architecture})",
+            NodeKind.Cyclic or NodeKind.Missing => $"{Name} ({TerminalReason(this)})",
+            _ => CandidateDisplay,
         };
+
+        private string CandidateDisplay => Architecture is null ? Name : $"{Name} ({Architecture})";
 
         public HashSet<string> ExtendBranch() => AddPath(new HashSet<string>(Ancestors, StringComparer.OrdinalIgnoreCase));
         private HashSet<string> AddPath(HashSet<string> branch)

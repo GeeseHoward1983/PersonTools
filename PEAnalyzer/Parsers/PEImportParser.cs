@@ -108,7 +108,7 @@ namespace PersonalTools.PEAnalyzer.Parsers
             };
 
             private IEnumerable<ImportFunctionInfo> ReadModule(ImportModule module)
-                => ReadModuleThunks(module, image.ReadName(module.NameRva));
+                => ReadModuleThunks(module, image.ReadReference(image.Map(module.NameRva)));
 
             private IEnumerable<ImportFunctionInfo> ReadModuleThunks(ImportModule module, string dllName)
             {

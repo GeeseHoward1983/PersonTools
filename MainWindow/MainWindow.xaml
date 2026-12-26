@@ -52,7 +52,7 @@
 
             <!-- Base64编解码标签页 -->
             <TabItem Header="Base64编解码">
-                <uc:Base64EncoderDecoderControl/>
+                <uc:Base64EncoderDecoderControl x:Name="Base64Tool"/>
             </TabItem>
 
             <!-- URL编解码标签页 -->

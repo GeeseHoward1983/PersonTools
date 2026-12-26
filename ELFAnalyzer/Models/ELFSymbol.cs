@@ -4,6 +4,7 @@ namespace PersonalTools.ELFAnalyzer.Models
         byte StOther, ushort StShndx)
     {
         public readonly bool IsExtended => StShndx == ushort.MaxValue;
+        internal uint SymbolTable { get; init; }
         internal uint? StringTable { get; init; }
         public uint? ExtendedIndex { get; init; }
         public readonly uint SectionIndex => IsExtended ? ExtendedIndex ?? 0 : StShndx;

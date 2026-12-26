@@ -1,0 +1,295 @@
+using PersonalTools.UserControls;
+using System.Collections;
+using System.IO;
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Text;
+using System.Windows.Controls;
+
+internal static partial class Program
+{
+    private static void CheckPEReview()
+    {
+        var directory = Directory.CreateTempSubdirectory("PEReview-");
+        try { new PEReview(directory.FullName).Run(); }
+        finally { directory.Delete(true); }
+    }
+
+    // Exercise the actual parser and presenter, then use the same on-disk images as a lazy WPF tree.
+    private sealed class PEReview(string directory)
+    {
+        private const string Node = "UserControls.DependencyNode";
+        private static Type Model(string type) => MainAssembly.GetType("PersonalTools." + type, true)!;
+        private static object Get(object obj, string name) => obj.GetType().GetProperty(name, Instance)!.GetValue(obj)!;
+        private static object[] Rows(object obj, string name) => ((IEnumerable)Get(obj, name)).Cast<object>().ToArray();
+        private static string State(object info, string name) => Get(Get(info, name), "State").ToString()!;
+        private static object Parse(string path) => Model("PEAnalyzer.Parsers.PEParser").GetMethod("ParsePEFile")!.Invoke(null, [path])!;
+        private static string Field(object info, string key, bool additional = false)
+        {
+            string method = additional ? "BuildAdditionalSections" : "BuildHeaderSections";
+            var rows = (List<(string, Dictionary<string, string>)>)Model("PEAnalyzer.PEHeaderPresenter").GetMethod(method)!.Invoke(null, [info])!;
+            return rows.Single(row => row.Item2.ContainsKey(key)).Item2[key];
+        }
+
+        private string Write(string name, byte[] bytes)
+        {
+            string path = Path.Combine(directory, name);
+            File.WriteAllBytes(path, bytes);
+            return path;
+        }
+
+        private object Read(byte[] bytes) => Parse(Write("sample.dll", bytes));
+        private static void U16(byte[] b, int offset, int n) => BitConverter.GetBytes(checked((ushort)n)).CopyTo(b, offset);
+        private static void U32(byte[] b, int offset, uint n) => BitConverter.GetBytes(n).CopyTo(b, offset);
+        private static uint Rva(int offset) => (uint)(offset - 0x200 + 0x1000);
+        private static void Table(byte[] b, int index, int offset, int size)
+        {
+            int p = 0x98 + 112 + 8 * index;
+            U32(b, p, Rva(offset)); U32(b, p + 4, (uint)size);
+        }
+
+        // PE32+ with one section, RVA 0x1000 at file offset 0x200.
+        private static byte[] Image()
+        {
+            byte[] b = new byte[0x11200];
+            U16(b, 0, 0x5a4d); U32(b, 60, 0x80); U32(b, 0x80, 0x4550);
+            U16(b, 0x84, 0x8664); U16(b, 0x86, 1); U16(b, 0x94, 240); U16(b, 0x96, 0x2102);
+            int o = 0x98, section = o + 240;
+            U16(b, o, 0x20b); U32(b, o + 32, 0x1000); U32(b, o + 36, 0x200);
+            U32(b, o + 56, 0x12000); U32(b, o + 60, 0x200); U16(b, o + 68, 3); U32(b, o + 108, 16);
+            Encoding.ASCII.GetBytes(".rdata").CopyTo(b, section);
+            U32(b, section + 8, 0x11000); U32(b, section + 12, 0x1000);
+            U32(b, section + 16, 0x11000); U32(b, section + 20, 0x200); U32(b, section + 36, 0x40000040);
+            return b;
+        }
+
+        public void Run()
+        {
+            CheckFlags();
+            CheckVersionAndCopyright();
+            CheckSymbols();
+            CheckTimes();
+            CheckIcons();
+            CheckTree();
+            Console.WriteLine("PE-01..07, UI-06 and PERF-03 passed.");
+        }
+
+        private void CheckFlags()
+        {
+            var info = Read(Image());
+            var clr = New("PEAnalyzer.Models.CLRInfo");
+            info.GetType().GetProperty("CLRInfo")!.SetValue(info, clr);
+            clr.GetType().GetProperty("PEMachineType")!.SetValue(clr, (ushort)0x14c);
+            foreach (uint mask in new uint[] { 1, 3, 0x20003, 0x20001 })
+            {
+                clr.GetType().GetProperty("Flags")!.SetValue(clr, mask);
+                string flags = Field(info, "标志位");
+                Require(flags.Contains("IL Only") && (uint)Get(clr, "Flags") == mask, "PE-01 raw flags");
+                Require(flags.Contains("32-Bit Required") == (mask == 3) && flags.Contains("32-Bit Preferred") == (mask == 0x20003),
+                    $"PE-01 flags {mask:X}: {flags}");
+            }
+        }
+
+        private static byte[] Resource(uint type, byte[] payload, string? name = null)
+        {
+            byte[] b = Image();
+            Table(b, 2, 0x500, 0x100);
+            U16(b, name == null ? 0x50e : 0x50c, 1); U32(b, 0x510, name == null ? type : 0x800000a0); U32(b, 0x514, 0x80000020);
+            U16(b, 0x52e, 1); U32(b, 0x530, 1); U32(b, 0x534, 0x80000040);
+            U16(b, 0x54e, 1); U32(b, 0x550, 0x409); U32(b, 0x554, 0x80);
+            U32(b, 0x580, Rva(0x800)); U32(b, 0x584, (uint)payload.Length);
+            if (name != null) { U16(b, 0x5a0, name.Length); Encoding.Unicode.GetBytes(name).CopyTo(b, 0x5a2); }
+            payload.CopyTo(b, 0x800);
+            return b;
+        }
+
+        private static byte[] VersionNode(string key, string? text, params byte[][] children)
+        {
+            using var stream = new MemoryStream();
+            void Align() { while (stream.Length % 4 != 0) stream.WriteByte(0); }
+            stream.Write(new byte[6]); stream.Write(Encoding.Unicode.GetBytes(key + "\0")); Align();
+            if (text != null) stream.Write(Encoding.Unicode.GetBytes(text + "\0"));
+            foreach (var child in children) { Align(); stream.Write(child); }
+            var b = stream.ToArray();
+            U16(b, 0, b.Length); U16(b, 2, text == null ? 0 : text.Length + 1); U16(b, 4, key == "VS_VERSION_INFO" ? 0 : 1);
+            return b;
+        }
+
+        private void CheckVersionAndCopyright()
+        {
+            Require(Field(Read(Image()), "文件版本", true) == "文件不包含版本资源", "PE-02 no resource");
+            Require(Field(Read(Resource(16, [0])), "文件版本", true) == "未找到有效的版本资源", "PE-02 invalid resource");
+            foreach (int keys in new[] { 0, 1, 2, 3 })
+            {
+                List<byte[]> fields = [VersionNode("CompanyName", "Example")];
+                if ((keys & 1) != 0) fields.Add(VersionNode("Copyright", "Custom"));
+                if ((keys & 2) != 0) fields.Add(VersionNode("LegalCopyright", "Standard"));
+                var strings = VersionNode("StringFileInfo", null, VersionNode("040904b0", null, fields.ToArray()));
+                var info = Read(Resource(16, VersionNode("VS_VERSION_INFO", null, strings)));
+                Require(State(info, "Versions") == "Complete" && (string)Get(Get(info, "AdditionalInfo"), "FileVersion") == "", "PE-02 partial version");
+                Require(Field(info, "文件版本", true) == "未提供" && Field(info, "公司名称", true) == "Example", "PE-02 field only");
+                Require(Field(info, "版权信息", true) == (keys >= 2 ? "Standard" : keys == 1 ? "Custom" : ""), $"PE-06 keys {keys}");
+            }
+        }
+
+        private static byte[] Module(string symbol, params string[] dependencies)
+        {
+            byte[] b = Image();
+            Table(b, 1, 0x200, (dependencies.Length + 1) * 20);
+            for (int i = 0; i < dependencies.Length; i++)
+            {
+                int entry = 0x200 + i * 20, name = 0x400 + 64 * i;
+                U32(b, entry, Rva(0x300)); U32(b, entry + 12, Rva(name)); U32(b, entry + 16, Rva(0x300));
+                Encoding.ASCII.GetBytes(dependencies[i]).CopyTo(b, name);
+            }
+            U32(b, 0x300, Rva(0x800)); U16(b, 0x800, 37); Encoding.ASCII.GetBytes(symbol).CopyTo(b, 0x802);
+            // Two aliases for ordinal 7; ordinal 8 has no name-table entry.
+            Table(b, 0, 0x500, 0x100);
+            U32(b, 0x510, 7); U32(b, 0x514, 2); U32(b, 0x518, 2);
+            U32(b, 0x51c, Rva(0x540)); U32(b, 0x520, Rva(0x560)); U32(b, 0x524, Rva(0x570));
+            U32(b, 0x540, Rva(0x610)); U32(b, 0x544, Rva(0x620));
+            U32(b, 0x560, Rva(0x802)); U32(b, 0x564, Rva(0x590)); Encoding.ASCII.GetBytes("Alias").CopyTo(b, 0x590);
+            return b;
+        }
+
+        private void CheckSymbols()
+        {
+            foreach (int length in new[] { 1023, 1024, 1025, 65536, 65537 })
+            {
+                var symbol = new string('X', length - 1) + "Z";
+                Check(Module(symbol, "lib.dll"), symbol, length > 65536);
+            }
+            var cut = Module(new string('Y', 1024), "lib.dll");
+            U32(cut, 0x188 + 16, 0x802 + 1024 - 0x200); // NUL in file but outside mapped raw data.
+            Check(cut, new string('Y', 1024), true);
+
+            void Check(byte[] bytes, string symbol, bool truncated)
+            {
+                var info = Read(bytes);
+                string expected = truncated ? symbol[..Math.Min(symbol.Length, 65536)] + "…" : symbol;
+                var exports = Rows(info, "ExportFunctions");
+                Require(exports.Select(e => (string)Get(e, "Name")).SequenceEqual([expected, "Alias", "Ordinal_8"]), $"PE-03 export {symbol.Length}");
+                var import = Rows(info, "ImportFunctions").Single();
+                Require((string)Get(import, "FunctionName") == expected && (ushort)Get(import, "Hint") == 37, "PE-03 import name and hint");
+                foreach (string table in new[] { "Exports", "Imports" })
+                {
+                    Require(State(info, table) == (truncated ? "Partial" : "Complete"), $"PE-03 {table} state");
+                    if (truncated) Require((string)Get(Get(info, table), "Reason") == "名称截断", "PE-03 truncation");
+                }
+            }
+        }
+
+        private void CheckTimes()
+        {
+            const uint stamp = 1700000000;
+            byte[] b = Image(); U32(b, 0x88, stamp);
+            Table(b, 6, 0x300, 28); U32(b, 0x30c, 2); U32(b, 0x30c + 28, 16);
+            string shown = Field(Read(b), "时间戳");
+            Require(shown == $"{stamp:X8} ({DateTimeOffset.FromUnixTimeSeconds(stamp).LocalDateTime:yyyy-MM-dd HH:mm:ss})", "PE-04 ordinary timestamp");
+            Table(b, 6, 0x300, 56);
+            Require(Field(Read(b), "时间戳") == $"{stamp:X8} (可复现构建，非时间)", "PE-04 second debug entry");
+            Require(Field(Parse(MainAssembly.Location), "时间戳").Contains("可复现构建"), "PE-04 deterministic application DLL");
+            foreach (uint value in new uint[] { 0, uint.MaxValue })
+            {
+                b = Image(); U32(b, 0x88, value);
+                Require(Field(Read(b), "时间戳") == $"{value:X8} (未提供时间)", "PE-04 special timestamp");
+            }
+        }
+
+        private void CheckIcons()
+        {
+            byte[] dib = new byte[48];
+            U32(dib, 0, 40); U32(dib, 4, 1); U32(dib, 8, 2); U16(dib, 12, 1); U16(dib, 14, 32); dib[43] = 255;
+            Check(Image(), "Absent", 0);
+            Check(Resource(0, [1], "CONFIG"), "Absent", 0);
+            Check(Resource(0, [1], "AppConfig"), "Absent", 0);
+            Check(Resource(0, dib, "AppIcon"), "Complete", 1);
+            Check(Resource(3, dib), "Complete", 1);
+            void Check(byte[] b, string state, int count)
+            {
+                var info = Read(b);
+                Require(State(info, "IconReport") == state && (int)Get(Get(info, "IconReport"), "Count") == count, $"PE-07 {state} {count}");
+            }
+        }
+
+        private static Task Load(object node) => (Task)Call(node, "EnsureLoadedAsync")!;
+        private static object Child(object node, int i = 0) => Rows(node, "Children")[i];
+
+        private void CheckTree()
+        {
+            string path = Write("Root.dll", Module("RootSymbol", "A.dll", "B.dll", "PEReview-Missing-1225.dll", "D.dll"));
+            Write("A.dll", Module("A", "C.dll")); Write("B.dll", Module("B", "C.dll"));
+            Write("C.dll", Module("C", "A.dll")); Write("D.dll", [0]);
+            var info = Parse(path);
+            ((IList)Get(info, "ManagedPublicTypes")).Add(New("PEAnalyzer.Models.ManagedPublicType", "Example", 1));
+            var root = Model(Node).GetMethod("CreateRoot")!.Invoke(null, [info])!;
+            var view = new PEAnalyzerControl();
+            int reads = 0;
+            var cache = InstallCountingCache(root, info.GetType(), () => Interlocked.Increment(ref reads));
+            view.GetType().GetMethod("ShowDependencies", Instance, [root.GetType()])!.Invoke(view, [root]);
+            Pump(Load(root));
+            var a = Child(root); var b = Child(root, 1);
+            Pump(Task.WhenAll(Load(a), Load(b)));
+            var ca = Child(a); var cb = Child(b);
+            Pump(Task.WhenAll(Load(ca), Load(cb)));
+            Require(reads == 1 && ReferenceEquals(Get(ca, "Info"), Get(cb, "Info")), "PERF-03 one C parse and snapshot");
+            var alias = Path.Combine(directory, ".", "c.dll");
+            Require(ReferenceEquals(Call(cache, "Get", alias), Get(ca, "Info")), "PERF-03 normalized case-insensitive cache hit");
+            ca.GetType().GetProperty("IsExpanded")!.SetValue(ca, true);
+            Require(!(bool)Get(cb, "IsExpanded") && !ReferenceEquals(Child(ca), Child(cb)), "PERF-03 separate expansion and children");
+            Require(((string)Get(Child(ca), "Display")).Contains("循环依赖") && !((string)Get(Child(cb), "Display")).Contains("循环依赖"), "PERF-03 separate ancestors");
+            CheckEmptySelection(view, root, Child(root, 2), "未找到");
+            CheckEmptySelection(view, root, Child(ca), "循环依赖");
+            var depth = New(Node + "+Location", "Root.dll", path, new HashSet<string>(), 16, Enum.Parse(Model(Node + "+NodeKind"), "Resolved"), null);
+            CheckEmptySelection(view, root, New(Node, depth), "超出最大展开深度");
+            var d = Child(root, 3);
+            CheckEmptySelection(view, root, d, "解析失败");
+            Write("D.dll", Image()); Pump(Load(d));
+            Require((bool)Get(d, "IsLoaded"), "PERF-03 failed parse must be retried");
+
+            Write("C.dll", Module("NewC", "B.dll"));
+            Pump((Task)Call(view, "LoadDisplayAsync", path)!);
+            var oldEntries = cache.GetType().GetField("entries", Instance)!.GetValue(cache)!;
+            Require((int)Get(oldEntries, "Count") == 0, "PERF-03 release old snapshots on reload");
+            var tree = (TreeView)view.FindName("DependencyTree");
+            var fresh = tree.Items[0]; Pump(Load(fresh)); Pump(Load(Child(fresh)));
+            var freshC = Child(Child(fresh)); Pump(Load(freshC));
+            Require(!ReferenceEquals(Get(ca, "Info"), Get(freshC, "Info")) && (string)Get(Child(freshC), "Name") == "B.dll", "PERF-03 reload uses new C");
+            Call(view, "ResetTree");
+            Require(tree.ItemsSource == null, "PERF-03 release tree on close");
+        }
+
+        private static object InstallCountingCache(object root, Type infoType, Action counted)
+        {
+            // Count actual parser calls, not node loads. The candidate lookup still reads real files.
+            var parse = Model(Node).GetMethod("TryParsePE", BindingFlags.NonPublic | BindingFlags.Static)!;
+            Func<string, object?> read = file =>
+            {
+                if (Path.GetFileName(file) == "C.dll") counted();
+                return parse.Invoke(null, [file]);
+            };
+            var path = Expression.Parameter(typeof(string));
+            var body = Expression.Convert(Expression.Invoke(Expression.Constant(read), path), infoType);
+            var factory = Expression.Lambda(body, path).Compile();
+            var cache = New("UserControls.DependencySnapshots", factory);
+            Model(Node).GetField("snapshots", Instance)!.SetValue(root, cache);
+            return cache;
+        }
+
+        private static void CheckEmptySelection(PEAnalyzerControl view, object root, object terminal, string reason)
+        {
+            void Select(object node) => Pump((Task)Call(view, "LoadSelectedDependencyAsync", node)!);
+            string Title(string name) => (string)((TabItem)view.FindName(name)).Header;
+            var grids = new[] { "ImportFunctionsGrid", "ExportFunctionsGrid", "ManagedTypesGrid" }.Select(n => (DataGrid)view.FindName(n)).ToArray();
+            Select(root);
+            Require(grids.All(g => g.Items.Count > 0), "PE-05 initial populated rows");
+            Select(terminal);
+            Require(grids.All(g => g.Items.Count == 0), "PE-05 no stale rows");
+            Require(Title("ExportTab") == "原生导出" && Title("ManagedTab") == "CLR 公开类型", "UI-06 preserve tab titles");
+            var imports = (GroupBox)view.FindName("ImportGroup");
+            Require(((string)imports.Header).Contains(reason), "PE-05 reason: " + reason);
+            Select(root);
+            Require(grids.All(g => g.Items.Count > 0) && Title("ExportTab").Contains("完整") && !((string)imports.Header).Contains(reason), "PE-05 restore root");
+        }
+    }
+}

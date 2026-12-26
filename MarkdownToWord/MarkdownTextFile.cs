@@ -1,4 +1,6 @@
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace PersonalTools.MarkdownToWord;
@@ -15,6 +17,7 @@ internal sealed record MarkdownTextFile(string Path, string Text, Encoding Encod
 
     private static UTF32Encoding Utf32(bool bigEndian) => new(bigEndian, true, true);
     private static UnicodeEncoding Utf16(bool bigEndian) => new(bigEndian, true, true);
+    internal MarkdownRevision? Revision { get; private set; }
     internal string? FilePath => Path.Length == 0 ? null : Path;
     internal static Encoding DefaultEncoding => NoBomUtf8;
 
@@ -43,7 +46,9 @@ internal sealed record MarkdownTextFile(string Path, string Text, Encoding Encod
     private static Encoding SelectEncoding(bool legacy) => legacy ? LegacyEncoding() : NoBomUtf8;
     private static Encoding LegacyEncoding() => CodePagesEncodingProvider.Instance.GetEncoding(54936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!;
     private static MarkdownTextFile Decode(string path, byte[] bytes, Encoding encoding) =>
-        new(path, RequireText(encoding.GetString(bytes.AsSpan(encoding.Preamble.Length))), encoding);
+        new(path, DecodeText(bytes, encoding), encoding) { Revision = MarkdownRevision.FromBytes(path, bytes) };
+
+    private static string DecodeText(byte[] bytes, Encoding encoding) => RequireText(encoding.GetString(bytes.AsSpan(encoding.Preamble.Length)));
 
     private static string RequireText(string text) => text.Any(IsBinaryControl)
         ? throw new IOException("检测到非文本内容，无法作为 Markdown 编辑。") : text;
@@ -57,10 +62,24 @@ internal sealed record MarkdownTextFile(string Path, string Text, Encoding Encod
         if (!IsMarkdownPath(Path)) throw new IOException("请另存为 .md 或 .markdown 文件。");
     }
 
-    internal void Save()
+    internal void Save() => SaveAgainst(Revision);
+
+    internal void SaveAgainst(MarkdownRevision? baseline)
     {
         ValidateSave();
-        AtomicOutput.Write(Path, WriteText);
+        Revision = SaveValidated(baseline);
+    }
+
+    private MarkdownRevision SaveValidated(MarkdownRevision? baseline) => baseline?.IsSameTarget(Path) == true
+        ? SaveExisting(baseline) : AtomicOutput.WriteResult(Path, WriteSnapshot);
+
+    private MarkdownRevision SaveExisting(MarkdownRevision baseline) => AtomicOutput.WithStagedFile(Path, Stage(baseline));
+    private Func<string, MarkdownRevision> Stage(MarkdownRevision baseline) => temp => baseline.Commit(temp, WriteSnapshot(temp));
+
+    private MarkdownRevision WriteSnapshot(string temp)
+    {
+        WriteText(temp);
+        return MarkdownRevision.FromFile(Path, temp);
     }
 
     private void ValidateSave()
@@ -69,7 +88,7 @@ internal sealed record MarkdownTextFile(string Path, string Text, Encoding Encod
         CheckSize();
     }
 
-    private void CheckSize() => VerifySize(Encoding.GetByteCount(Text), Encoding.Preamble.Length);
+    private void CheckSize() => VerifySize(Encoding.GetByteCount(RequireText(Text)), Encoding.Preamble.Length);
     private static void VerifySize(int length, int preamble)
     {
         if (length > MaxBytes - preamble) throw TooLarge();
@@ -77,4 +96,25 @@ internal sealed record MarkdownTextFile(string Path, string Text, Encoding Encod
 
     private static IOException TooLarge() => new("Markdown 超过 8 MiB 上限，未读取或覆盖目标。");
     private void WriteText(string path) => File.WriteAllText(path, Text, Encoding);
+}
+
+// Use the original bytes (including any BOM), not the editor's normalized line endings.
+internal sealed record MarkdownRevision(string FileName, long Length, byte[] Digest)
+{
+    internal static MarkdownRevision FromBytes(string path, byte[] bytes) => new(Path.GetFullPath(path), bytes.Length, SHA256.HashData(bytes));
+    internal static MarkdownRevision FromFile(string path, string staged) => new(Path.GetFullPath(path), new FileInfo(staged).Length, WordFieldFile.Fingerprint(staged));
+    internal bool IsSameTarget(string path) => string.Equals(FileName, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+
+    internal MarkdownRevision Commit(string staged, MarkdownRevision next) => TryCommit(staged) ? next : throw Conflict();
+    private bool TryCommit(string staged) => Utils.OperationGuard.Run(() => Publish(staged), OnFailure);
+    private bool Publish(string staged) => WordFieldFile.CommitText(FileName, staged, Digest, Length);
+
+    private static bool OnFailure(Exception error) => error switch
+    {
+        FileNotFoundException or DirectoryNotFoundException => false,
+        COMException => throw new IOException("无法独占保存文件，请关闭占用它的程序或另存。", error),
+        _ => Utils.OperationGuard.Rethrow<bool>(error),
+    };
+
+    private static IOException Conflict() => new("磁盘文件已被修改或删除。请另存为其他文件，或重新打开后再编辑。");
 }

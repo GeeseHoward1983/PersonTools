@@ -99,7 +99,7 @@ namespace PersonalTools.PEAnalyzer.Parsers
                 => forwarder.Length == 0 ? name : $"{name} (forwarded -> {forwarder})";
 
             private string ReadForwarder(uint rva, IMAGE_DATA_DIRECTORY directory)
-                => ForwarderBytes(rva, directory) is > 0 and var length ? image.ReadName(image.Map(rva).Limit(length)) : string.Empty;
+                => ForwarderBytes(rva, directory) is > 0 and var length ? image.ReadReference(image.Map(rva).Limit(length)) : string.Empty;
 
             private static long ForwarderBytes(uint rva, IMAGE_DATA_DIRECTORY directory)
                 => rva < directory.VirtualAddress ? 0 : (long)directory.VirtualAddress + directory.Size - rva;

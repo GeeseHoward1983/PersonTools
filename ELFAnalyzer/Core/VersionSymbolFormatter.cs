@@ -62,7 +62,11 @@ namespace PersonalTools.ELFAnalyzer.Core
             Title("definition", ".gnu.version_d", entries.Length) + Location(parser, section, 6) + string.Concat(entries.Select(DefinitionRow));
 
         private static string DefinitionRow(VersionSymbolParser.Definition item) =>
-            FormattableString.Invariant($"  {VersionOffset(item.Offset)}: Rev: {item.Revision}  Flags: {Flags(item.Flags)}  Index: {item.Index}  Cnt: {item.Count}  名称：{item.Name}{Environment.NewLine}");
+            FormattableString.Invariant($"  {VersionOffset(item.Offset)}: Rev: {item.Revision}  Flags: {Flags(item.Flags)}  Index: {item.Index}  Cnt: {item.Count}  名称：{item.Name}{Environment.NewLine}")
+            + string.Concat(item.Parents.Select(ParentRow));
+
+        private static string ParentRow(string parent, int index) =>
+            FormattableString.Invariant($"    Parent {index + 1}: {parent}{Environment.NewLine}");
 
         private static string Flags(ushort flags) => flags == 0 ? "none" : JoinFlags(flags);
         private static string JoinFlags(ushort flags) => string.Join(" | ", FlagNames(flags).Where(HasText));

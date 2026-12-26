@@ -38,8 +38,14 @@ internal sealed class ResourceDirectoryReader(PEImageReader image, DirectoryRepo
 
     private IMAGE_RESOURCE_DIRECTORY_ENTRY MarkFound(IMAGE_RESOURCE_DIRECTORY_ENTRY entry)
     {
-        Report.Found();
+        MarkDeclaredType(entry.NameOrId);
         return entry;
+    }
+
+    // A named type is only a candidate; the icon reader confirms its payload.
+    private void MarkDeclaredType(uint type)
+    {
+        if (!IsNamed(type)) Report.Found();
     }
 
     private static Func<IMAGE_RESOURCE_DIRECTORY_ENTRY, bool> TypeFilter(Func<uint, bool> matchesType)

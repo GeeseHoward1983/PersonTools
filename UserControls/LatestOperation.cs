@@ -1,4 +1,3 @@
-using System.IO;
 using PersonalTools.Utils;
 
 namespace PersonalTools.UserControls;
@@ -8,6 +7,7 @@ internal sealed class LatestOperation
 {
     // CompleteAsync owns and disposes the source; controls only hold a cancellation callback.
     private Action? cancelCurrent;
+    internal bool IsRunning => cancelCurrent is not null;
 
     public void Invalidate()
     {
@@ -86,7 +86,7 @@ internal sealed class LatestOperation
     {
         public async Task Execute(CancellationToken token) => PublishCurrent(await Schedule(token).ConfigureAwait(true), token);
         private Task<Result<T>> Schedule(CancellationToken token) => BackgroundWork.TryRunAsync(Read, token) ?? Busy();
-        private static Task<Result<T>> Busy() => Task.FromResult(new Result<T>(default!, new IOException("后台任务队列已满，请稍后重试。")));
+        private static Task<Result<T>> Busy() => Task.FromResult(new Result<T>(default!, new BackgroundWork.QueueFullException()));
         private void PublishCurrent(Result<T> result, CancellationToken token)
         {
             if (!token.IsCancellationRequested) Publish(result);

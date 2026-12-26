@@ -25,12 +25,14 @@
                 <RadioButton Name="AesInputHexRadio" Content="Hex" GroupName="AesInputType" Margin="0,0,20,0" VerticalAlignment="Center"/>
 
                 <TextBlock Text="密钥:" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                <TextBox Name="AesKey" Width="120" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                <TextBox Name="AesKey" AcceptsReturn="True" MaxLines="2" VerticalScrollBarVisibility="Auto"
+                         Width="120" Margin="0,0,5,0" VerticalAlignment="Center"/>
                 <RadioButton Name="AesKeyStringRadio" Content="字符串" GroupName="AesKeyInputType" IsChecked="True" Margin="0,0,5,0" VerticalAlignment="Center"/>
                 <RadioButton Name="AesKeyHexRadio" Content="Hex" GroupName="AesKeyInputType" Margin="0,0,20,0" VerticalAlignment="Center"/>
 
                 <TextBlock Text="IV:" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                <TextBox Name="AesIV" Width="100" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                <TextBox Name="AesIV" AcceptsReturn="True" MaxLines="2" VerticalScrollBarVisibility="Auto"
+                         Width="100" Margin="0,0,5,0" VerticalAlignment="Center"/>
                 <RadioButton Name="AesIVStringRadio" Content="字符串" GroupName="AesIVInputType" IsChecked="True" Margin="0,0,5,0" VerticalAlignment="Center"/>
                 <RadioButton Name="AesIVHexRadio" Content="Hex" GroupName="AesIVInputType" Margin="0,0,20,0" VerticalAlignment="Center"/>
             </StackPanel>

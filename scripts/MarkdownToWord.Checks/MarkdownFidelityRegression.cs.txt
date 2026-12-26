@@ -1,0 +1,165 @@
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using AngleSharp.Html.Parser;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Validation;
+using DocumentFormat.OpenXml.Wordprocessing;
+using PersonalTools.MarkdownToWord;
+using PersonalTools.MarkdownToWord.Docx;
+using PersonalTools.MarkdownToWord.Models;
+
+internal static class MarkdownFidelityRegression
+{
+    internal static void Run(string root)
+    {
+        string dir = Directory.CreateDirectory(Path.Combine(root, "fidelity")).FullName;
+        LiteralHtml(dir);
+        ImagesAndLinks(dir);
+        Captions(dir);
+        Underlines(dir, true);
+        Underlines(dir, false);
+        IndentSettings(dir);
+        Console.WriteLine("PASS: Markdown literal HTML, fragments, local image URLs, math captions, independent underlines and indentation.");
+    }
+
+    private static void Require(bool ok, string message)
+    {
+        if (!ok) throw new InvalidOperationException(message);
+    }
+
+    private static WordprocessingDocument Export(string dir, string source, DocxStyleSettings? settings = null)
+    {
+        settings ??= DocxStyleSettings.CreateDefault();
+        settings.GenerateToc = false;
+        string path = Path.Combine(dir, "fidelity.docx");
+        DocxWriter.Write(MarkdownService.Parse(source), settings, path, dir);
+        using (var check = WordprocessingDocument.Open(path, false))
+            if (new OpenXmlValidator().Validate(check).FirstOrDefault() is { } error)
+                throw new InvalidOperationException($"{error.Path?.XPath}: {error.Description}");
+        return WordprocessingDocument.Open(path, false);
+    }
+
+    private static void LiteralHtml(string dir)
+    {
+        const string source = "# Cover\n\nA\n\n<br>\n下面的正文\n\nB\n\n<div>重要内容</div>\n正文\n\n结尾\n\n<span style=\"color:red\">红色</span>\n\n普通段落";
+        using var html = new HtmlParser().ParseDocument(MarkdownService.BuildPreviewHtml(source, null));
+        using var doc = Export(dir, source);
+        var body = doc.MainDocumentPart!.Document!.Body!;
+        string word = string.Concat(body.Descendants<Text>().Select(t => t.Text));
+        foreach (string text in new[] { "<br>", "下面的正文", "<div>重要内容</div>", "正文", "结尾", "红色", "普通段落" })
+            Require(html.Body!.TextContent.Contains(text) && word.Contains(text), "Lost literal text: " + text);
+        Require(word.Contains("</div> 正文") && body.Descendants<SectionProperties>().Count() == 2, "Lost body after HTML/cover.");
+        Require(html.QuerySelector("span")?.TextContent == "红色" && !word.Contains("<span") &&
+            body.Descendants<Run>().Single(r => r.InnerText == "红色").RunProperties?.Color?.Val == "FF0000", "Color tag became literal.");
+    }
+
+    private static void ImagesAndLinks(string dir)
+    {
+        byte[] plain = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII=");
+        byte[] escaped = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+        File.WriteAllBytes(Path.Combine(dir, "p.png"), plain);
+        File.WriteAllBytes(Path.Combine(dir, "p#1.png"), escaped);
+        foreach (string url in new[] { "p.png", "p.png?v=2", "p.png#chart", "p.png?v=2#chart", "p%231.png?v=2#chart" })
+            CheckImage(dir, url, url.Contains("%23") ? escaped : plain);
+    }
+
+    private static void CheckImage(string dir, string url, byte[] expected)
+    {
+        string source = $"[text](#x) [^n]\n\n# x\n\n![图]({url})\n\n[^n]: note";
+        var page = MarkdownPreviewPage.Create(source, dir);
+        using var html = new HtmlParser().ParseDocument(Encoding.UTF8.GetString(page.Html));
+        var baseUri = new Uri(page.Address, html.QuerySelector("base")?.GetAttribute("href") ?? "");
+        var links = html.QuerySelectorAll("a[href]");
+        Require(links.Length == 3, "Missing heading link or footnote return link.");
+        foreach (var link in links)
+        {
+            var target = new Uri(baseUri, link.GetAttribute("href"));
+            Require(page.CanNavigate(target.AbsoluteUri) && target.Fragment.Length > 1 && html.GetElementById(target.Fragment[1..]) != null,
+                "Fragment did not navigate within the snapshot: " + target);
+        }
+        var image = new Uri(baseUri, html.QuerySelector("img")!.GetAttribute("src"));
+        Require(!page.CanNavigate(image.AbsoluteUri) && !page.CanNavigate(new Uri(page.Address, "other.html#x").AbsoluteUri), "Unexpected cross-page navigation.");
+        Require(page.Resolve(image.AbsoluteUri) is { Mime: "image/png" } asset && expected.SequenceEqual(asset.Content), "Preview image: " + url);
+        using var doc = Export(dir, source);
+        using var stream = doc.MainDocumentPart!.ImageParts.Single().GetStream();
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        Require(expected.SequenceEqual(copy.ToArray()), "DOCX image: " + url);
+    }
+
+    private static void Captions(string dir)
+    {
+        using var doc = Export(dir, "![x $a+b$](p.png)\n\n^^^\n![unused](p.png)\n^^^ explicit $c+d$");
+        var paragraphs = doc.MainDocumentPart!.Document!.Body!.Elements<Paragraph>();
+        var captions = paragraphs.Where(p => p.Descendants<FieldCode>().Any(f => f.Text.Contains("SEQ Figure")))
+            .Select(p => string.Concat(p.Descendants<Text>().Select(t => t.Text)));
+        Require(captions.SequenceEqual(["图 1 x $a+b$", "图 2 explicit $c+d$"]), "Lost numbering, math source or explicit figure caption.");
+    }
+
+    private static void Underlines(string dir, bool body)
+    {
+        var settings = DocxStyleSettings.CreateDefault();
+        settings.For(ContentCategory.Body).Underline = body;
+        settings.ForHeading(1).Underline = settings.For(ContentCategory.Table).Underline = !body;
+        const string source = "Body\n\n# Heading\n\n| Header | Other |\n|---|---|\n| Cell | [Link](https://example.invalid) ++Insert++ |";
+        using var doc = Export(dir, source, settings);
+        var main = doc.MainDocumentPart!;
+        var styles = main.StyleDefinitionsPart!.Styles!;
+        var runs = main.Document!.Body!.Descendants<Run>().ToArray();
+        foreach (string text in new[] { "Body", "Heading", "Header", "Cell", "Link", "Insert" })
+        {
+            var run = runs.Single(r => r.InnerText == text);
+            bool expected = text switch { "Link" or "Insert" => true, "Body" => body, _ => !body };
+            Require(EffectiveUnderline(run, styles) == expected, $"Effective underline for {text} with Body={body}.");
+        }
+    }
+
+    private static bool EffectiveUnderline(Run run, Styles styles)
+    {
+        var value = run.RunProperties?.Underline;
+        string? id = run.Ancestors<Paragraph>().First().ParagraphProperties?.ParagraphStyleId?.Val?.Value ?? "Normal";
+        while (value == null && id != null)
+        {
+            var style = styles.Elements<Style>().Single(s => s.StyleId == id);
+            value = style.StyleRunProperties?.Underline;
+            id = style.BasedOn?.Val?.Value;
+        }
+        value ??= styles.DocDefaults?.Descendants<Underline>().FirstOrDefault();
+        return value != null && value.Val?.Value != UnderlineValues.None;
+    }
+
+    private static void IndentSettings(string dir)
+    {
+        var store = new DocxStyleSettingsStore(dir);
+        var settings = DocxStyleSettings.CreateDefault();
+        var row = settings.For(ContentCategory.Body);
+        string path = Path.Combine(dir, "md2word-style.v2.json");
+        foreach (double indent in new[] { 0, 1.25, 99 })
+        {
+            row.FirstLineIndentChars = indent;
+            foreach (double invalid in new[] { -1, 128, double.PositiveInfinity, double.NegativeInfinity, double.NaN })
+            {
+                row.FirstLineIndentChars = invalid;
+                Require(row.FirstLineIndentChars == indent, "Invalid input replaced last good indent: " + invalid);
+            }
+            settings.GenerateToc = !settings.GenerateToc;
+            row.WesternFont = "Arial";
+            store.Write(settings);
+            using var json = JsonDocument.Parse(File.ReadAllText(path));
+            Require(json.RootElement.GetProperty("Rows").GetProperty("Body").GetProperty("FirstLineIndentChars").GetDouble() == indent, "Wrong JSON indent.");
+            var loaded = store.Read();
+            var restored = loaded.For(ContentCategory.Body);
+            Require(restored.FirstLineIndentChars == indent && restored.WesternFont == "Arial" && loaded.GenerateToc == settings.GenerateToc, "Other settings failed to persist.");
+            using var doc = Export(dir, "Text", loaded);
+            var normal = doc.MainDocumentPart!.StyleDefinitionsPart!.Styles!.Elements<Style>().Single(s => s.StyleId == "Normal");
+            Require((normal.StyleParagraphProperties?.Indentation?.FirstLineChars?.Value ?? 0) == indent * 100, "Wrong exported indent.");
+        }
+        foreach (var (raw, expected) in new[] { ("128", 99), ("-1", 0), ("1e999", 0) })
+        {
+            File.WriteAllText(path, "{\"GenerateToc\":false,\"Rows\":{\"Body\":{\"FirstLineIndentChars\":" + raw + "}}}");
+            var loaded = store.Read();
+            Require(loaded.For(ContentCategory.Body).FirstLineIndentChars == expected && !loaded.GenerateToc, "Legacy indent: " + raw);
+        }
+    }
+}

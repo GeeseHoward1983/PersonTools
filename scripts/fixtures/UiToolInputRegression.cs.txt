@@ -1,0 +1,314 @@
+using System.IO;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using PersonalTools.UserControls;
+
+internal static partial class Program
+{
+    private static void CheckToolInputs()
+    {
+        var folder = Directory.CreateTempSubdirectory("PersonalTools-Hash-");
+        try
+        {
+            using RSA rsa = RSA.Create(2048);
+            foreach (string newline in new[] { "\n", "\r\n" })
+            {
+                CheckHashPaste(newline);
+                CheckKeyPaste(newline, rsa, Path.Combine(folder.FullName, "test.pem"));
+                CheckAesPaste(newline);
+            }
+            CheckToolFileStates(folder);
+            CheckSinglePassHashes();
+            Console.WriteLine("Tool inputs: paste, layout, preview, file status and single-pass hashes passed.");
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    // Route an in-memory data object through WPF's paste implementation without touching the user's clipboard.
+    private static void PasteToolText(TextBox box, string text)
+    {
+        var editor = typeof(TextBox).GetProperty("TextEditor", Instance)!.GetValue(box);
+        var paste = typeof(TextBox).Assembly.GetType("System.Windows.Documents.TextEditorCopyPaste", true)!
+            .GetMethod("_DoPaste", BindingFlags.Static | BindingFlags.NonPublic)!;
+        box.SelectAll();
+        var data = new DataObject(DataFormats.UnicodeText, text);
+        Require(paste.Invoke(null, [editor, data, false]) is true, "WPF rejected paste: " + box.Name);
+        Require(box.Text.ReplaceLineEndings("\n") == text.ReplaceLineEndings("\n"), "Truncated paste: " + box.Name);
+    }
+
+    private static void LayoutTool(UserControl control, int width)
+    {
+        control.Measure(new Size(width, 900));
+        control.Arrange(new Rect(0, 0, width, 900));
+        control.UpdateLayout();
+    }
+
+    private static IEnumerable<T> ToolChildren<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); ++i)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T result) yield return result;
+            foreach (var nested in ToolChildren<T>(child)) yield return nested;
+        }
+    }
+
+    private static void CheckHashPaste(string newline)
+    {
+        var hash = new HashComputeControl { FontFamily = new FontFamily("SimSun") };
+        LayoutTool(hash, 800);
+        var rows = (ItemsControl)hash.FindName("HashItemsControl");
+        string text = "61 62" + newline + "63 64";
+        var first = rows.ItemContainerGenerator.ContainerFromIndex(0);
+        var input = ToolChildren<TextBox>(first).Single(b => !b.IsReadOnly);
+        var calculate = ToolChildren<Button>(first).Single(b => Equals(b.Content, "计算MD5"));
+        var output = ToolChildren<Label>(first).Single();
+        PasteToolText(input, text);
+        calculate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(Equals(output.Content, Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(input.Text)))), "Multiline UTF-8");
+        ToolChildren<RadioButton>(first).Single(b => Equals(b.Content, "Hex字符串")).IsChecked = true;
+        PasteToolText(input, text);
+        calculate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(Equals(output.Content, Convert.ToHexString(MD5.HashData("abcd"u8))), "Multiline hex MD5");
+
+        var sha3 = (TextBox)hash.FindName("SHA3InputTextBox");
+        var label = (Label)hash.FindName("SHA3ResultLabel");
+        var button = (Button)hash.FindName("CalculateSHA3Button");
+        string full = Convert.ToHexString(SHA512.HashData("abcd"u8));
+        string sha3Text = full;
+        if (button.IsEnabled)
+        {
+            ((RadioButton)hash.FindName("SHA3HexInputRadio")).IsChecked = true;
+            ((ComboBox)hash.FindName("SHA3AlgorithmComboBox")).SelectedItem = 512;
+            PasteToolText(sha3, text);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            sha3Text = Convert.ToHexString(SHA3_512.HashData("abcd"u8));
+            Pump(WaitForSha3());
+        }
+        else label.Content = sha3Text; // Exercise the result template even when SHA3 isn't available.
+
+        var last = rows.ItemContainerGenerator.ContainerFromIndex(5);
+        var lastLabel = ToolChildren<Label>(last).Single();
+        rows.Items[5].GetType().GetProperty("Result")!.SetValue(rows.Items[5], full);
+        foreach (int width in new[] { 800, 1440 })
+        {
+            LayoutTool(hash, width);
+            CheckToolDigest(lastLabel, full);
+            CheckToolDigest(label, sha3Text);
+        }
+        async Task WaitForSha3()
+        {
+            while (Equals(label.Content, "等待计算...")) await Task.Delay(10);
+            Require(Equals(label.Content, sha3Text), "Multiline hex SHA3-512");
+        }
+    }
+
+    private static void CheckToolDigest(Label result, string expected)
+    {
+        var box = ToolChildren<TextBox>(result).Single();
+        box.SelectAll();
+        Require(box.IsReadOnly && box.SelectedText == expected && box.TextWrapping == TextWrapping.Wrap,
+            "Digest selection must include all 128 characters");
+        Require(box.ViewportWidth > 0 && box.ExtentWidth <= box.ViewportWidth + 1 && box.ExtentHeight <= box.ViewportHeight + 1,
+            $"Clipped digest {box.ExtentWidth}x{box.ExtentHeight} vs {box.ViewportWidth}x{box.ViewportHeight}");
+    }
+
+    private static void CheckKeyPaste(string newline, RSA rsa, string path)
+    {
+        var view = new RsaEncryptionControl();
+        LayoutTool(view, 1440);
+        const string message = "short message";
+        var pub = PastePem("RsaPublicKey", rsa.ExportRSAPublicKeyPem());
+        var priv = PastePem("RsaPrivateKey", rsa.ExportRSAPrivateKeyPem());
+        var ciphertext = (string)Call(view, "EncryptText", message, pub)!;
+        var service = MainAssembly.GetType("PersonalTools.Utils.Crypto.RsaCryptoService", true)!;
+        var decrypt = service.GetMethod("Decrypt", BindingFlags.Public | BindingFlags.Static)!;
+        Require(Equals(decrypt.Invoke(null, [ciphertext, priv, true]), message), "Pasted PEM round trip");
+        var signature = (string)Call(view, "SignText", message, priv)!;
+        Require(Call(view, "VerifySignature", message, signature, pub) is true, "Pasted PEM signature");
+
+        string PastePem(string name, string pem)
+        {
+            File.WriteAllText(path, pem.ReplaceLineEndings(newline));
+            var read = typeof(RsaEncryptionControl).GetMethod("ReadPem", BindingFlags.NonPublic | BindingFlags.Static)!;
+            string imported = (string)read.Invoke(null, [path])!;
+            var box = (TextBox)view.FindName(name);
+            PasteToolText(box, imported);
+            Require(box.Text.ReplaceLineEndings("\n") == pem.ReplaceLineEndings("\n"), "PEM vs file import: " + name);
+            return box.Text;
+        }
+    }
+
+    private static void CheckAesPaste(string newline)
+    {
+        var view = new AesEncryptionControl();
+        LayoutTool(view, 1440);
+        ((RadioButton)view.FindName("AesKeyHexRadio")).IsChecked = true;
+        var key = (TextBox)view.FindName("AesKey");
+        string hex = new string('1', 32) + new string('2', 32);
+        var iv = (TextBox)view.FindName("AesIV");
+        const string ivHex = "0123456789abcdef0123456789abcdef";
+        PasteToolText(key, hex.Insert(32, newline));
+        Require(((byte[])Call(view, "ReadKey")!).SequenceEqual(Convert.FromHexString(hex)), "AES key truncated to 16 bytes");
+        RoundTrip();
+        ((ComboBox)view.FindName("AesModeComboBox")).SelectedIndex = 1;
+        ((RadioButton)view.FindName("AesIVHexRadio")).IsChecked = true;
+        PasteToolText(key, hex.Insert(32, newline));
+        PasteToolText(iv, ivHex.Insert(16, newline));
+        Require(((byte[])Call(view, "IvBytes")!).SequenceEqual(Convert.FromHexString(ivHex)), "AES IV truncated");
+        RoundTrip();
+
+        void RoundTrip()
+        {
+            var pasted = Call(view, "ReadSettings")!;
+            var encrypted = (string)Call(pasted, "Encrypt", "test")!;
+            PasteToolText(key, hex);
+            if (iv.IsEnabled) PasteToolText(iv, ivHex);
+            var single = Call(view, "ReadSettings")!;
+            Require(((byte[])Call(single, "Decrypt", encrypted)!).AsSpan().SequenceEqual("test"u8), "AES full key round trip");
+        }
+    }
+
+    private static void CheckToolFileStates(DirectoryInfo folder)
+    {
+        string first = Path.Combine(folder.CreateSubdirectory("a").FullName, "data.bin");
+        string second = Path.Combine(folder.CreateSubdirectory("b").FullName, "data.bin");
+        File.WriteAllText(first, "abc");
+        var bytes = new byte[1024 * 1024 + 1];
+        bytes[^1] = 123;
+        File.WriteAllBytes(second, bytes);
+        var hash = new HashComputeControl();
+        LayoutTool(hash, 800);
+        var hint = (TextBlock)hash.FindName("FileDropHint");
+        var input = (TextBox)hash.FindName("SHA3InputTextBox");
+        var items = ((ItemsControl)hash.FindName("HashItemsControl")).Items.Cast<object>().ToArray();
+        string FileValue(object row) => (string)row.GetType().GetProperty("FileResult")!.GetValue(row)!;
+        var manual = items[0].GetType().GetProperty("Result")!;
+        manual.SetValue(items[0], "manual digest");
+        Task Load(string path) => (Task)Call(hash, "ComputeHashesAsync", path)!;
+        Pump(Load(first));
+        Require(items.Length == 6 && items.All(r => FileValue(r).Contains(first)), "Missing full paths for first file");
+        if (input.IsEnabled)
+        {
+            Require(hint.Text.Contains("选择 SHA3"), "Missing preview invitation");
+            ((ComboBox)hash.FindName("SHA3AlgorithmComboBox")).SelectedIndex = 1;
+            Require(hint.Text.Contains("选择 SHA3"), "Algorithm change discarded preview");
+            ((Button)hash.FindName("ClearSHA3Button")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(input.Text == "" && hint.Text.Contains("按当前输入"), "Clear left a stale preview hint");
+            Pump(Load(first));
+            input.Text = "6162";
+            Require(hint.Text.Contains("按当前输入") && items.All(r => FileValue(r).Contains(first)), "Edit lost file provenance");
+            Pump(Load(first));
+        }
+        Call(hash, "DisableSha3");
+        Require(!hint.Text.Contains("选择 SHA3"), "Disabled SHA3 still invited");
+        Pump(Load(first));
+        Require(!input.IsEnabled && !hint.Text.Contains("选择 SHA3"), "Unsupported SHA3 after drop");
+
+        // Occupy available worker slots so a second drop cannot complete before the pending/cancel assertions.
+        var pool = MainAssembly.GetType("PersonalTools.Utils.BackgroundWork", true)!;
+        var workers = (SemaphoreSlim)pool.GetField("Workers", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        int held = 0;
+        try
+        {
+            while (workers.Wait(0)) held++;
+            Task pending = Load(second);
+            Require(!pending.IsCompleted && hint.Text.Contains(second) && hint.Text.Contains("正在计算"), "Missing pending path");
+            Require(items.All(r => FileValue(r) == "") && input.Text == "", "Previous file visible during pending load");
+            Call(hash, "CancelFile_Click", hash, new RoutedEventArgs());
+            Pump(pending);
+            Require(hint.Text.Contains(second) && hint.Text.Contains("已取消") && items.All(r => FileValue(r) == ""), "Cancelled file provenance");
+        }
+        finally { if (held != 0) workers.Release(held); }
+        Pump(Load(first));
+        string missing = Path.Combine(folder.FullName, "data.bin");
+        Pump(Load(missing));
+        Require(hint.Text.Contains(missing) && hint.Text.Contains("失败") && items.All(r => FileValue(r) == ""), "Failed file provenance");
+        Pump(Load(second));
+        Require(hint.Text.Contains(second) && hint.Text.Contains("已加载"), "Wrong completed path");
+        Require(items.Select(FileValue).SequenceEqual(ToolBufferHashes(hash, bytes).Select(value => $"文件 {second}：{value}")), "Six file sources");
+        Require(Equals(manual.GetValue(items[0]), "manual digest"), "File drop overwrote independent text digest");
+        CheckToolFileCancellation(hash, second, pool);
+    }
+
+    private static void CheckToolFileCancellation(HashComputeControl hash, string path, Type pool)
+    {
+        using var source = new CancellationTokenSource();
+        var method = typeof(HashComputeControl).GetMethod("ReadFile", Instance, [typeof(FileStream), typeof(string)])!;
+        var stream = new CancelHashStream(path, source);
+        Func<bool> work = () =>
+        {
+            try { method.Invoke(hash, [stream, path]); return false; }
+            catch (TargetInvocationException ex) when (ex.InnerException is OperationCanceledException) { return true; }
+        };
+        var run = pool.GetMethod("TryRunAsync", BindingFlags.Static | BindingFlags.NonPublic)!.MakeGenericMethod(typeof(bool));
+        var task = (Task<bool>)run.Invoke(null, [work, source.Token])!;
+        Pump(task);
+        Require(task.Result && stream.Reads == 1 && !stream.CanRead, "Cancellation must release stream at a block boundary");
+        using var reopened = File.Open(path, FileMode.Open, FileAccess.Write, FileShare.None);
+    }
+
+    private sealed class CancelHashStream(string path, CancellationTokenSource source) : FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
+    {
+        public int Reads { get; private set; }
+        public override int Read(Span<byte> buffer)
+        {
+            Reads++;
+            int count = base.Read(buffer);
+            source.Cancel();
+            return count;
+        }
+    }
+
+    private static string[] ToolBufferHashes(HashComputeControl hash, byte[] bytes) =>
+        (string[])typeof(HashComputeControl).GetMethod("ReadSmallFile", Instance, [typeof(byte[])])!.Invoke(hash, [bytes])!;
+
+    private static void CheckSinglePassHashes()
+    {
+        var hash = new HashComputeControl();
+        foreach (int size in new[] { 1024 * 1024, 131073, 131127, 131128, 131135 })
+        {
+            var bytes = new byte[size];
+            new Random(73).NextBytes(bytes);
+            using var stream = new CountingHashStream(bytes, size == 1024 * 1024 ? 4096 : 101);
+            if (size == 1024 * 1024)
+            {
+                using var legacy = new CountingHashStream(bytes, 4096);
+                foreach (object row in ((ItemsControl)hash.FindName("HashItemsControl")).Items)
+                {
+                    var algorithm = row.GetType().GetProperty("Algorithm")!.GetValue(row)!;
+                    algorithm.GetType().GetMethod("Compute", [typeof(Stream)])!.Invoke(algorithm, [legacy]);
+                }
+                Require(legacy.BytesRead == 6 * size, $"Six-pass baseline read {legacy.BytesRead}");
+            }
+            else stream.Position = 7; // Existing whole-file semantics for streams that have already been read.
+            var actual = (string[])Call(hash, "ReadLargeFile", stream)!;
+            Require(stream.BytesRead == size && actual.Length == 6 && actual.SequenceEqual(ToolBufferHashes(hash, bytes)),
+                $"Expected six digests in a single pass; input {size}, read {stream.BytesRead}");
+        }
+    }
+
+    private sealed class CountingHashStream(byte[] bytes, int maxRead) : MemoryStream(bytes, 0, bytes.Length, false, true)
+    {
+        public long BytesRead { get; private set; }
+        public override int Read(Span<byte> buffer)
+        {
+            int count = Math.Min((int)(Length - Position), Math.Min(maxRead, buffer.Length));
+            GetBuffer().AsSpan((int)Position, count).CopyTo(buffer);
+            Position += count;
+            BytesRead += count;
+            return count;
+        }
+
+        public override int Read(byte[] buffer, int offset, int length)
+        {
+            int count = base.Read(buffer, offset, Math.Min(maxRead, length));
+            BytesRead += count;
+            return count;
+        }
+    }
+}

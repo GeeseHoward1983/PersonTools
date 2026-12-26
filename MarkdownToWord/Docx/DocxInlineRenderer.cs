@@ -78,6 +78,7 @@ namespace PersonalTools.MarkdownToWord.Docx
 
         internal static string? PlainText(Inline inline) => inline switch
         {
+            MathInline math => MathSource(math),
             LiteralInline literal => literal.Content.ToString(),
             HtmlEntityInline entity => entity.Transcoded.ToString(),
             AbbreviationInline abbreviation => abbreviation.Abbreviation.Label,
@@ -185,7 +186,7 @@ namespace PersonalTools.MarkdownToWord.Docx
 
         private static OpenXmlElement?[] TextProperties(DocxRunStyle style) =>
             [RunColor(style), OoxmlStyleHelper.Size(style.Base), OoxmlStyleHelper.ComplexSize(style.Base),
-             style.IsUnderlined ? OoxmlStyleHelper.Underline() : null, RunShading(style), VerticalAlignment(style)];
+             OoxmlStyleHelper.RunUnderline(style), RunShading(style), VerticalAlignment(style)];
 
         private static Shading? RunShading(DocxRunStyle style) => style.Background is { } fill ? new() { Val = ShadingPatternValues.Clear, Fill = fill } : null;
 

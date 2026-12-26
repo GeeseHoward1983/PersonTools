@@ -1,10 +1,15 @@
 using PersonalTools.ELFAnalyzer.Models;
 using PersonalTools.Enums;
+using PersonalTools.ConstString;
 
 namespace PersonalTools.ELFAnalyzer.Core
 {
     internal static class ELFProgramHeaderInfo
     {
+        internal static string GetProgramHeaderType(uint type, ushort machine) =>
+            ELFLabels.ProcessorSpecific(type) && machine != (ushort)EMachine.EM_ARM
+                ? ELFLabels.Segment(type, (EMachine)machine) : GetProgramHeaderType(type);
+
         public static string GetProgramHeaderType(uint type) => ELFParserUtils.GetTypeName(typeof(ProgramHeaderType), type, "");
 
         public static string GetProgramHeaderFlags(uint flags) => string.Concat(ReadFlag(flags), WriteFlag(flags), ExecuteFlag(flags));
@@ -30,7 +35,7 @@ namespace PersonalTools.ELFAnalyzer.Core
         private static ELFTableLayout Layout(ELFParser parser) =>
             ELFTableLayout.Create(parser.FileData, parser.Header.E_phoff, parser.Header.E_phentsize, ProgramCount(parser), RecordSize(parser));
 
-        private static uint ProgramCount(ELFParser parser) => parser.Header.E_phnum == 0xffff ? parser.SectionZero.sh_info : parser.Header.E_phnum;
+        internal static uint ProgramCount(ELFParser parser) => parser.Header.E_phnum == 0xffff ? parser.SectionZero.sh_info : parser.Header.E_phnum;
         private static int RecordSize(ELFParser parser) => parser.Is64Bit ? ELFConstants.ProgramHeaderSize64 : ELFConstants.ProgramHeaderSize32;
 
         private static ELFProgramHeader ReadEntry(ELFParser parser, ELFTableLayout table, int index) =>

@@ -15,7 +15,6 @@ namespace PersonalTools.ELFAnalyzer.Core
             SHF_GROUP	G
             SHF_TLS	T
             SHF_COMPRESSED	C
-            SHF_ARM_PURECODE	y
             """;
     }
 }

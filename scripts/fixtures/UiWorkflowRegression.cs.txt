@@ -6,7 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using PersonalTools.UserControls;
 
-internal static class Program
+internal static partial class Program
 {
     private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private static readonly Assembly MainAssembly = typeof(FileTabHostControl).Assembly;
@@ -18,9 +18,14 @@ internal static class Program
         CheckLatestOperation();
         CheckExclusiveOperation();
         CheckFileTabs();
+        CheckAnalyzerOpenRequests();
         CheckDependencyLimits();
+        CheckPEReview();
         CheckBase64Display();
+        CheckWriteAndEditWorkflows();
+        CheckSymbolSorting();
         CheckToolEdits();
+        CheckToolInputs();
         CheckFileConversion();
         CheckWorkerLimit();
         CheckAnalysisBudget();

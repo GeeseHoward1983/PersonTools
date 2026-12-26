@@ -26,13 +26,18 @@ namespace PersonalTools.MarkdownToWord.Docx
         private static OpenXmlElement[] FontElements(ContentStyleRow row) => row.Bold
             ? [BuildFonts(row), new Bold(), new BoldComplexScript()] : [BuildFonts(row)];
         private static OpenXmlElement[] SizeElements(ContentStyleRow row) => [Size(row), ComplexSize(row)];
-        private static OpenXmlElement[] UnderlineElements(ContentStyleRow row) => row.Underline ? [Underline()] : [];
+        private static OpenXmlElement[] UnderlineElements(ContentStyleRow row) => row.Underline ? [Underline()] : [NoUnderline()];
+
+        // 标题基于 Normal，表格单元格默认使用 Normal；非正文必须明确取消继承的下划线。
+        internal static Underline? RunUnderline(DocxRunStyle style) => style.IsUnderlined ? Underline() : CancelInherited(style.Base);
+        private static Underline? CancelInherited(ContentStyleRow row) => row.Category == ContentCategory.Body ? null : NoUnderline();
+        private static Underline NoUnderline() => new() { Val = UnderlineValues.None };
 
         internal static FontSize Size(ContentStyleRow row) => new() { Val = WordElements.Decimal(row.HalfPoint) };
         internal static FontSizeComplexScript ComplexSize(ContentStyleRow row) => new() { Val = WordElements.Decimal(row.HalfPoint) };
         internal static Underline Underline() => new() { Val = UnderlineValues.Single };
         public static Indentation? BuildFirstLineIndent(ContentStyleRow row) =>
-            double.IsFinite(row.FirstLineIndentChars) && row.FirstLineIndentChars > 0 ? Indent(Math.Min(99, row.FirstLineIndentChars), row.HalfPoint) : null;
+            row.FirstLineIndentChars > 0 ? Indent(row.FirstLineIndentChars, row.HalfPoint) : null;
 
         private static Indentation Indent(double chars, int size) => new()
         {

@@ -40,15 +40,7 @@ if ($build.Items.Compile.FullPath -match '[\\/]obj[\\/]ELFUIHelper\.before(?:90)
 $roslyn = Join-Path $properties.MSBuildToolsPath 'Roslyn/bincore'
 
 # The Metrics.exe MSBuild loader cannot load the current SDK; use the same API from NetAnalyzers.
-$assets = Get-Content -LiteralPath (Join-Path $repoRoot 'obj/project.assets.json') -Raw | ConvertFrom-Json
-$analyzerPackage = $assets.libraries.PSObject.Properties | Where-Object { $_.Name -like 'Microsoft.CodeAnalysis.NetAnalyzers/*' } | Select-Object -First 1
-if ($null -eq $analyzerPackage) { throw '项目未还原 Microsoft.CodeAnalysis.NetAnalyzers。' }
-$analyzer = $null
-foreach ($folder in $assets.packageFolders.PSObject.Properties.Name) {
-    $candidate = Join-Path $folder ($analyzerPackage.Value.path + '/analyzers/dotnet/Microsoft.CodeAnalysis.NetAnalyzers.dll')
-    if (Test-Path -LiteralPath $candidate) { $analyzer = $candidate; break }
-}
-if ($null -eq $analyzer) { throw '找不到代码指标程序集。' }
+$analyzer = Get-MetricsAnalyzerPath (Join-Path $repoRoot 'obj/project.assets.json')
 $escapedRoslyn = [Security.SecurityElement]::Escape($roslyn)
 $escapedAnalyzer = [Security.SecurityElement]::Escape($analyzer)
 $project = @"
@@ -90,6 +82,8 @@ internal static class Program
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview, preprocessorSymbols: constants);
         var paths = items.GetProperty("Compile").EnumerateArray().Select(i => i.GetProperty("FullPath").GetString()!).Distinct()
             .Where(p => p.Contains("\\ELFAnalyzer\\", StringComparison.OrdinalIgnoreCase)
+                || p.EndsWith("\\UserControls\\ElfDisplayData.cs", StringComparison.OrdinalIgnoreCase)
+                || p.EndsWith("\\ConstString\\ELFLabels.cs", StringComparison.OrdinalIgnoreCase)
                 || p.Contains("\\Enums\\", StringComparison.OrdinalIgnoreCase)
                 || p.Contains("\\Utils\\", StringComparison.OrdinalIgnoreCase)
                 || p.EndsWith("GlobalUsings.g.cs", StringComparison.Ordinal));
@@ -319,7 +313,7 @@ if ($IncludeUIHelper) { $reportName = 'ELFUIHelper.metrics.json' }
 $reportPath = Join-Path $testDir $reportName
 $validationArgs = @($inputPath, $MinimumMaintainability, $reportPath, $MinimumClassMaintainability, $MinimumPublicMaintainability, $MinimumSupportingMaintainability)
 if ($IncludeUIHelper) {
-    foreach ($name in 'ELFUIHelper.expected.json','ELFUIHelperRegression.cs.txt','ELFCoreRegression.cs.txt') {
+    foreach ($name in 'ELFUIHelper.expected.json','ELFUIHelperRegression.cs.txt','ELFCoreRegression.cs.txt','ELFReviewRegression.cs.txt') {
         $fixture = Join-Path $PSScriptRoot "fixtures/$name"
         if (!(Test-Path -LiteralPath $fixture -PathType Leaf)) { throw "Missing ELF fixture: $fixture" }
         $validationArgs += $fixture

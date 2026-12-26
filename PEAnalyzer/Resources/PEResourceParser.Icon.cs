@@ -25,7 +25,14 @@ internal static class PEResourceParserIcon
         RecordCount(info);
     }
 
-    private static void RecordCount(PEInfo info) => info.IconReport.RecordCount(info.Icons.Count);
+    private static void RecordCount(PEInfo info)
+        => RecordIcons(info.IconReport, info.Icons.Count);
+
+    private static void RecordIcons(DirectoryReport report, int count)
+    {
+        if (count > 0) report.Found();
+        report.RecordCount(count);
+    }
     private static void CollectImages(ResourceDirectoryReader resources, List<IconInfo> icons) => new IconCollector(resources, icons).Collect();
 
     private sealed class IconCollector(ResourceDirectoryReader resources, List<IconInfo> icons)

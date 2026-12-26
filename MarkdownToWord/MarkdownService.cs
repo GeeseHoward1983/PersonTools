@@ -2,6 +2,7 @@ using System.Net;
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using PersonalTools.MarkdownToWord.Docx;
 using PersonalTools.MarkdownToWord.SyntaxHighlighting;
 
 namespace PersonalTools.MarkdownToWord
@@ -12,10 +13,8 @@ namespace PersonalTools.MarkdownToWord
     /// </summary>
     internal static class MarkdownService
     {
-        // 共享管道：UseAdvancedExtensions 启用管道/网格表格、自动链接、任务列表等常见扩展
-        // 仅供导出取 AST（DocxBlockRenderer 已跳过 HtmlBlock，导出侧不输出原始 HTML）
-        private static readonly MarkdownPipeline Pipeline =
-            AddColorParser(new MarkdownPipelineBuilder().UseAdvancedExtensions()).Build();
+        // 普通 HTML 一律作为文本，防止块级 HTML 将下一空行前的正文一起吞掉；颜色标签仍单独解析。
+        private static readonly MarkdownPipeline Pipeline = PreviewBuilder().Build();
 
         // 预览与 PDF 共用：禁用任意原始 HTML，仅允许行内颜色标签。
         private static readonly MarkdownPipeline PreviewPipeline = CreatePreviewPipeline();
@@ -59,7 +58,7 @@ namespace PersonalTools.MarkdownToWord
 
         private static LinkInline[] BlockedImages(MarkdownDocument document) => document.Descendants<LinkInline>().Where(Blocked).ToArray();
         private static bool Blocked(LinkInline link) => link.IsImage && IsExternal(link.Url);
-        private static bool IsExternal(string? url) => string.IsNullOrEmpty(url) || IsAbsolute(Uri.UnescapeDataString(url));
+        private static bool IsExternal(string? url) => string.IsNullOrEmpty(url) || IsAbsolute(LocalImagePath.DecodePath(url));
         private static bool IsAbsolute(string url) => System.IO.Path.IsPathRooted(url) || url.Contains(':', StringComparison.Ordinal);
 
         private static string PreviewTemplate(string baseTag, string body) => $$"""
@@ -68,7 +67,6 @@ namespace PersonalTools.MarkdownToWord
             <head>
             <meta charset="utf-8">
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'self'; object-src 'none'; form-action 'none';">
-            {{baseTag}}
             <style>
               :root { color-scheme: light; forced-color-adjust: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
               body { font-family: "宋体", SimSun, serif; font-size: 16px; line-height: 1.7; margin: 24px; color: #{{MarkdownPalette.Text}}; }
@@ -93,12 +91,14 @@ namespace PersonalTools.MarkdownToWord
             </style>
             </head>
             <body>
-            {{body}}
+            {{body.Replace(ImageTag, baseTag, StringComparison.Ordinal)}}
             </body>
             </html>
             """;
 
-        private static string BuildBaseTag(string? assetBase) => assetBase is null
-            ? string.Empty : $"<base href=\"{WebUtility.HtmlEncode(assetBase)}\">";
+        // 仅给渲染器输出的图片补资源前缀。全局 <base> 会把标题和脚注的 #fragment 也指向图片目录。
+        // 原始 HTML 已禁用，代码和普通文本中的 <img 均已转义。
+        private const string ImageTag = "<img src=\"";
+        private static string BuildBaseTag(string? assetBase) => ImageTag + WebUtility.HtmlEncode(assetBase);
     }
 }

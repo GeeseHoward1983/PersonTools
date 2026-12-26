@@ -22,7 +22,7 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         // 两个 GOT 共用每文件一份地址索引。REL 优先于 RELA，重复槽保留最后一个符合目标节的记录。
         internal static ILookup<ulong, ELFRelocationReference> BuildIndex(ELFParser parser) =>
-            OrderedSections(parser).SelectMany(References).ToLookup(Offset);
+            OrderedSections(parser).SelectMany(ELFRelocationReader.References).ToLookup(Offset);
 
         private static IEnumerable<ELFRelocationSectionData> OrderedSections(ELFParser parser) =>
             ELFRelocationReader.ReadAll(parser).OrderBy(RelOrder(parser));
@@ -46,14 +46,6 @@ namespace PersonalTools.ELFAnalyzer.Core
 
         private static bool IsRelocatable(ELFParser parser) => parser.Header.E_type == (ushort)Enums.ELFType.ET_REL;
         private static ulong Offset(ELFRelocationReference relocation) => relocation.Entry.Offset;
-
-        private static IEnumerable<ELFRelocationReference> References(ELFRelocationSectionData section) =>
-            section.Entries.Select(new ReferencesForSection(section).Create);
-
-        private sealed record ReferencesForSection(ELFRelocationSectionData Section)
-        {
-            internal ELFRelocationReference Create(ELFRelocationEntryData entry) => new(entry, Section);
-        }
 
         private static List<ELFGotEntryData> ReadEntries(GotContext context)
         {

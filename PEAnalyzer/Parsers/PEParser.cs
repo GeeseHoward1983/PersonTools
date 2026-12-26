@@ -13,7 +13,7 @@ namespace PersonalTools.PEAnalyzer.Parsers
 
         private static ContentParser[] CreateContentParsers() =>
         [
-            .. ImportAndExportParsers(), .. MetadataParsers(), PEResourceParserIcon.ParseIconInfo,
+            PEDebugParser.ParseDebugDirectory, .. ImportAndExportParsers(), .. MetadataParsers(), PEResourceParserIcon.ParseIconInfo,
         ];
 
         private static ContentParser[] ImportAndExportParsers() => [PEImportParser.ParseImportTable, PEImportParser.ParseDelayImports, PEExportParser.ParseExportTable];

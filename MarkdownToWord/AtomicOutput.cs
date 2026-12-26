@@ -8,6 +8,18 @@ internal static class AtomicOutput
 {
     internal static void Write(string path, Action<string> write) => WriteFullPath(Path.GetFullPath(path), write);
 
+    // The caller can serialize cancellation with the final rename, after the writer has closed.
+    internal static void WriteWithCommit(string path, Action<string> write, Action<Action> commit)
+    {
+        using (TempFile temp = new(Path.GetFullPath(path))) temp.Publish(write, commit);
+    }
+
+    // For compare-and-commit writers the transaction, not a subsequent rename, publishes the result.
+    internal static T WithStagedFile<T>(string path, Func<string, T> stage)
+    {
+        using (TempFile temp = new(Path.GetFullPath(path))) return stage(temp.Path);
+    }
+
     internal static T WriteResult<T>(string path, Func<string, T> write)
     {
         using (TempFile temp = new(Path.GetFullPath(path))) return temp.PublishResult(write);
@@ -38,6 +50,11 @@ internal static class AtomicOutput
         {
             write(Path);
             Publish();
+        }
+        internal void Publish(Action<string> write, Action<Action> commit)
+        {
+            write(Path);
+            commit(Publish);
         }
         internal T PublishResult<T>(Func<string, T> write) => Complete(write(Path));
         private T Complete<T>(T result)

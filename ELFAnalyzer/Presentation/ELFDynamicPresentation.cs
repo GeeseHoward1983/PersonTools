@@ -28,7 +28,7 @@ namespace PersonalTools.ELFAnalyzer.Presentation
             return new ELFDynamicSectionInfo
             {
                 Tag = ELFValueFormatting.DynamicTagValue(entry.d_tag, parser.Is64Bit),
-                Type = ELFDynamicInfo.GetDynamicTagDescription((ulong)entry.d_tag),
+                Type = ELFDynamicInfo.GetDynamicTagDescription((ulong)entry.d_tag, parser.Header.E_machine),
                 Value = text
             };
         }

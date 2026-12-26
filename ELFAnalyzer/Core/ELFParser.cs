@@ -30,6 +30,9 @@ namespace PersonalTools.ELFAnalyzer.Core
         public byte[] FileData => _file.Data;
         public bool Is64Bit => Header.Is64Bit();
         public Dictionary<SectionType, uint> LinkedStrTabIdx { get; } = [];
+        // One parser per snapshot. Symbol indices and their version slots are local to sh_link.
+        internal Dictionary<(uint Table, uint Index), string> RelocationNames { get; } = [];
+        internal Dictionary<uint, ushort[]> VersionTables { get; } = [];
         public ushort[] VersionSymbols { get; set; } = [];
         public Dictionary<ushort, string> VersionDefinitions { get; set; } = [];
         public Dictionary<ushort, string> VersionDependencies { get; set; } = [];

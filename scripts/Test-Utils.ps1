@@ -17,15 +17,9 @@ $inputJson = dotnet msbuild $project '-t:GenerateGlobalUsings,ResolveReferences'
 if ($LASTEXITCODE -ne 0) { throw 'Cannot read project inputs.' }
 $inputFile = Join-Path $temp 'inputs.json'
 [IO.File]::WriteAllLines($inputFile, [string[]]$inputJson, $utf8)
-$inputs = Get-Content -LiteralPath $inputFile -Raw | ConvertFrom-Json
+$inputs = Get-Content -LiteralPath $inputFile -Raw -Encoding UTF8 | ConvertFrom-Json
 $roslyn = Join-Path $inputs.Properties.MSBuildToolsPath 'Roslyn/bincore'
-$assets = Get-Content -LiteralPath (Join-Path $root 'obj/project.assets.json') -Raw | ConvertFrom-Json
-$package = $assets.libraries.PSObject.Properties | Where-Object { $_.Name -like 'Microsoft.CodeAnalysis.NetAnalyzers/*' } | Select-Object -First 1
-$analyzer = foreach ($folder in $assets.packageFolders.PSObject.Properties.Name) {
-    $candidate = Join-Path $folder ($package.Value.path + '/analyzers/dotnet/Microsoft.CodeAnalysis.NetAnalyzers.dll')
-    if (Test-Path -LiteralPath $candidate) { $candidate; break }
-}
-if (!$analyzer) { throw 'Cannot find the .NET code metrics assembly.' }
+$analyzer = Get-MetricsAnalyzerPath (Join-Path $root 'obj/project.assets.json')
 $roslyn = [Security.SecurityElement]::Escape($roslyn)
 $analyzer = [Security.SecurityElement]::Escape($analyzer)
 $runner = Join-Path $temp 'Metrics.csproj'

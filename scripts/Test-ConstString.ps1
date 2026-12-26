@@ -21,14 +21,7 @@ $inputFile = Join-Path $temp 'inputs.json'
 [IO.File]::WriteAllLines($inputFile, [string[]]$inputJson, $utf8)
 $properties = ($inputJson -join "`n" | ConvertFrom-Json).Properties
 $roslyn = Join-Path $properties.MSBuildToolsPath 'Roslyn/bincore'
-$assets = Get-Content -LiteralPath $properties.ProjectAssetsFile -Raw | ConvertFrom-Json
-$package = $assets.libraries.PSObject.Properties | Where-Object { $_.Name -like 'Microsoft.CodeAnalysis.NetAnalyzers/*' } | Select-Object -First 1
-if (!$package) { throw 'Microsoft.CodeAnalysis.NetAnalyzers is not restored.' }
-$analyzer = foreach ($folder in $assets.packageFolders.PSObject.Properties.Name) {
-    $candidate = Join-Path $folder ($package.Value.path + '/analyzers/dotnet/Microsoft.CodeAnalysis.NetAnalyzers.dll')
-    if (Test-Path -LiteralPath $candidate) { $candidate; break }
-}
-if (!$analyzer) { throw 'Cannot find the .NET code metrics assembly.' }
+$analyzer = Get-MetricsAnalyzerPath $properties.ProjectAssetsFile
 $roslyn = [Security.SecurityElement]::Escape($roslyn)
 $analyzer = [Security.SecurityElement]::Escape($analyzer)
 $target = [Security.SecurityElement]::Escape($properties.TargetPath)

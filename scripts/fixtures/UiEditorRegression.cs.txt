@@ -1,0 +1,182 @@
+using System.Collections;
+using System.ComponentModel;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using PersonalTools.UserControls;
+
+internal static partial class Program
+{
+    private static void CheckWriteAndEditWorkflows()
+    {
+        var folder = Directory.CreateTempSubdirectory("PT-edit-");
+        try
+        {
+            CheckDiskRevision(Path.Combine(folder.FullName, "file.md"));
+            CheckCommitOrder(folder.FullName);
+            CheckCloseWait();
+        }
+        finally { folder.Delete(true); }
+    }
+
+    private static void CheckDiskRevision(string path)
+    {
+        File.WriteAllText(path, "v1");
+        var control = new MarkdownToWordControl();
+        var editor = (TextBox)control.FindName("Editor");
+        var buttons = (StackPanel)control.FindName("ExportActions");
+        bool Dirty() => (bool)control.GetType().GetProperty("IsDirty", Instance)!.GetValue(control)!;
+        var loading = (Task)Call(control, "ReadMarkdown", path, false)!;
+        if (!loading.IsCompleted) Require(!buttons.IsEnabled, "Export enabled while a document is opening");
+        Pump(loading);
+        Require(buttons.IsEnabled && editor.Text == "v1" && !Dirty(), "Export did not resume after load");
+        void Write() => Call(control, "WriteMarkdown", New("MarkdownToWord.MarkdownTextFile", path, editor.Text, new UTF8Encoding(false, true)));
+        void Refused(string? expected, bool dirty)
+        {
+            try { Write(); throw new Exception("Expected save to be refused"); }
+            catch (TargetInvocationException e) when (e.InnerException is IOException) { }
+            Require(Dirty() == dirty, "Rejected save changed the clean baseline");
+            Require(expected is null ? !File.Exists(path) : File.ReadAllText(path) == expected, "Rejected save altered disk data");
+        }
+        var timestamp = File.GetLastWriteTimeUtc(path);
+        File.WriteAllText(path, "v2");
+        File.SetLastWriteTimeUtc(path, timestamp);
+        Refused("v2", false);
+        editor.Text = "v3";
+        Refused("v2", true);
+        File.Delete(path);
+        Refused(null, true);
+        File.WriteAllText(path, "v1");
+        Write();
+        Require(!Dirty() && File.ReadAllText(path) == "v3", "Save after resolving conflict");
+        editor.Text = "A\u0085B";
+        Refused("v3", true);
+        editor.Text = "next";
+        Write();
+        Require(!Dirty() && File.ReadAllText(path) == "next", "Save baseline was not renewed");
+        editor.Clear();
+        Write();
+        Require(!Dirty() && File.ReadAllBytes(path).Length == 0, "Empty Markdown is a valid save");
+        editor.Text = "next";
+        Write();
+        Require(File.ReadAllText(path) == "next", "Rewriting an empty document");
+        var sibling = new MarkdownToWordControl();
+        Pump((Task)Call(sibling, "ReadMarkdown", path, false)!);
+        var other = (TextBox)sibling.FindName("Editor");
+        editor.Text = "wins";
+        other.Text = "lost";
+        Write();
+        try { Call(sibling, "WriteMarkdown", New("MarkdownToWord.MarkdownTextFile", path, other.Text, Encoding.UTF8)); throw new Exception("Stale editor published"); }
+        catch (TargetInvocationException e) when (e.InnerException is IOException) { }
+        Require(File.ReadAllText(path) == "wins", "Second editor overwrote newer version");
+        editor.Text = "next";
+        Write();
+        editor.Text = string.Concat(Enumerable.Repeat(new string('a', 126) + "\r\n", 8192));
+        editor.AppendText("x");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 12; i++) editor.AppendText("x");
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Require(allocated < 12 * 1024 * 1024, "Full editor snapshot on each append");
+        Console.WriteLine($"1 MiB editor, 12 appends: {allocated:N0} managed bytes on the Dispatcher thread.");
+        Require(Dirty(), "Closing during debounce must detect changes");
+        editor.Text = "next";
+        Call(control, "RefreshPreview");
+        Require(!Dirty() && !((TextBlock)control.FindName("DocumentStatus")).Text.Contains("未保存"), "Undo did not clear dirty indicator");
+    }
+
+    private static void CheckCommitOrder(string directory)
+    {
+        string target = Path.Combine(directory, "result");
+        File.WriteAllText(target, "initial");
+        var write = MainAssembly.GetType("PersonalTools.MarkdownToWord.AtomicOutput")!.GetMethod("WriteWithCommit", BindingFlags.NonPublic | BindingFlags.Static)!;
+        object Job() => New("UserControls.Base64EncoderDecoderControl+FileJob", "input", target, true);
+        foreach (bool replace in new[] { false, true })
+        {
+            object a = Job();
+            using var staged = new ManualResetEventSlim();
+            using var resume = new ManualResetEventSlim();
+            void Pause(Action publish) { staged.Set(); Wait(resume); Call(a, "Commit", publish); }
+            var pending = Task.Run(() => write.Invoke(null, [target, (Action<string>)(temp => File.WriteAllText(temp, "old")), (Action<Action>)Pause]));
+            try
+            {
+                Wait(staged);
+                Require((bool)Call(a, "TryCancel")!, "Staged request was not cancellable");
+                if (replace)
+                {
+                    var b = Job();
+                    write.Invoke(null, [target, (Action<string>)(temp => File.WriteAllText(temp, "new")), (Action<Action>)(publish => Call(b, "Commit", publish))]);
+                    Require(!(bool)Call(b, "TryCancel")!, "Committed request incorrectly reported cancelled");
+                }
+            }
+            finally { resume.Set(); Pump(pending); }
+            Require(File.ReadAllText(target) == (replace ? "new" : "initial"), "Cancelled commit overwrote destination");
+            Require(Directory.GetFiles(directory).Length == 2, "Temporary file left after cancelled save");
+        }
+    }
+
+    private static void CheckCloseWait()
+    {
+        var window = new PersonalTools.MainWindow();
+        var control = (Base64EncoderDecoderControl)window.FindName("Base64Tool");
+        var editor = (MarkdownToWordControl)window.FindName("MarkdownEditor");
+        var conversion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var export = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Call(control, "TrackConversion", conversion.Task);
+        editor.GetType().GetProperty("PendingExport", Instance)!.SetValue(editor, export.Task);
+        Task writes = (Task)window.GetType().GetProperty("PendingWrites", Instance)!.GetValue(window)!;
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => closed.SetResult();
+        Call(window, "WaitAndClose", writes);
+        var args = new CancelEventArgs();
+        Call(window, "RequestClose", args);
+        Require(args.Cancel && !closed.Task.IsCompleted, "Duplicate close bypassed pending writes");
+        conversion.SetResult();
+        Require(!writes.IsCompleted, "Close failed to wait for export");
+        export.SetResult();
+        Pump(closed.Task);
+    }
+
+    private static void CheckSymbolSorting()
+    {
+        var type = MainAssembly.GetType("PersonalTools.ELFAnalyzer.Models.ELFSymbolTableInfo")!;
+        var size = type.GetProperty("NumericSize")!;
+        var listType = typeof(List<>).MakeGenericType(type);
+        var rows = (IList)Activator.CreateInstance(listType)!;
+        var random = new Random(42);
+        for (int i = 0; i < 100_000; ++i)
+        {
+            var row = Activator.CreateInstance(type, i, "", "", "", "", "", "", "")!;
+            size.SetValue(row, i == 0 ? ulong.MaxValue : (ulong)random.Next(2000));
+            rows.Add(row);
+        }
+        var control = new ELFSymbolTableControl();
+        var grid = (DataGrid)control.FindName("ELFSymbolTableDataGrid");
+        var column = grid.Columns.Single(c => c.SortMemberPath == "NumericSize");
+        object sorter = control.GetType().GetField("sorting", Instance)!.GetValue(control)!;
+        void Bind(IList values) => Call(control, "SetSymbolTableData", values);
+        Task Sort()
+        {
+            var args = new DataGridSortingEventArgs(column);
+            var job = (Task)Call(sorter, "SortAsync", args)!;
+            Require(args.Handled, "Large table sorted synchronously");
+            return job;
+        }
+        Bind(rows);
+        grid.SelectedItem = rows[51];
+        var first = Sort();
+        var second = Sort();
+        bool inputProcessed = false;
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() => inputProcessed = !second.IsCompleted));
+        Pump(Task.WhenAll(first, second));
+        Require(inputProcessed && column.SortDirection == ListSortDirection.Descending, "Dispatcher responsiveness or latest direction");
+        Require(grid.Items.Cast<object>().SequenceEqual(rows.Cast<object>().OrderByDescending(r => (ulong)size.GetValue(r)!)), "Size order, unsigned boundary or stable ties");
+        Require(ReferenceEquals(grid.SelectedItem, rows[51]), "Selection lost after sorting");
+        var stale = Sort();
+        var fresh = (IList)Activator.CreateInstance(listType)!;
+        Bind(fresh);
+        Pump(stale);
+        Require(ReferenceEquals(grid.ItemsSource, fresh), "Old sort replaced a reloaded symbol list");
+    }
+}

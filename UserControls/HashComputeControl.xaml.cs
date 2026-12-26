@@ -14,6 +14,9 @@ public partial class HashComputeControl : UserControl
     private readonly LatestOperation sha3Calculations = new();
     private readonly HashAlgorithmRow[] hashRows = CreateRows();
 
+    private string? pendingPath;
+    private string? previewStatus;
+
     public HashComputeControl()
     {
         InitializeComponent();
@@ -34,14 +37,39 @@ public partial class HashComputeControl : UserControl
 
     private void Sha3Changed(object sender, RoutedEventArgs e)
     {
-        drops.Invalidate();
+        // 只读结果模板也会冒泡 TextChanged，不属于输入变更。
+        if (e.OriginalSource is not TextBox { IsReadOnly: true }) ChangeSha3Input(e.OriginalSource);
+    }
+
+    private void ChangeSha3Input(object source)
+    {
+        if (source != SHA3AlgorithmComboBox) EndPreview();
         InvalidateSha3();
     }
+
+    private void EndPreview()
+    {
+        CancelPendingFile();
+        if (previewStatus is { } status) ShowCurrentInput(status);
+    }
+
+    private void ShowCurrentInput(string status)
+    {
+        previewStatus = null;
+        ShowFileHint(InputHint(status));
+    }
+
+    private string InputHint(string status) => Sha3Inputs.IsEnabled ? $"{status}；SHA3 按当前输入计算" : status;
 
     private void InvalidateSha3()
     {
         sha3Calculations.Invalidate();
-        if (Sha3.IsSupported) ShowSha3Result("等待计算...");
+        ShowWaiting();
+    }
+
+    private void ShowWaiting()
+    {
+        if (Sha3Inputs.IsEnabled) ShowSha3Result("等待计算...");
     }
 
     private void InitializeSha3()
@@ -54,8 +82,14 @@ public partial class HashComputeControl : UserControl
 
     private void DisableSha3()
     {
-        Sha3Inputs.IsEnabled = false;
+        DisableSha3Inputs();
         ShowSha3Result("当前平台不支持 SHA3 算法（需 Windows 11 build 25324 及以上）");
+    }
+
+    private void DisableSha3Inputs()
+    {
+        Sha3Inputs.IsEnabled = false;
+        RefreshPreviewHint();
     }
 
     private static HashAlgorithmRow[] CreateRows() => Array.ConvertAll(Algorithms(), static entry => new HashAlgorithmRow(entry));
@@ -69,7 +103,7 @@ public partial class HashComputeControl : UserControl
     private void HashCompute_Click(object sender, RoutedEventArgs e) => UiOperation.Use(RowFor(sender), ComputeRow);
     private void HashClear_Click(object sender, RoutedEventArgs e)
     {
-        drops.Invalidate();
+        CancelPendingFile();
         RowFor(sender)?.Clear();
     }
     private static HashAlgorithmRow? RowFor(object sender) => (sender as Button)?.DataContext as HashAlgorithmRow;
@@ -101,7 +135,7 @@ public partial class HashComputeControl : UserControl
 
     private void ClearSHA3_Click(object sender, RoutedEventArgs e)
     {
-        drops.Invalidate();
+        EndPreview();
         ResetSha3();
     }
 
@@ -114,22 +148,81 @@ public partial class HashComputeControl : UserControl
     private void ClearSha3Fields()
     {
         SHA3InputTextBox.Clear();
-        if (Sha3.IsSupported) ShowSha3Result("等待计算...");
+        ShowWaiting();
     }
 
     private void ShowSha3Result(string value) => SHA3ResultLabel.Content = value;
 
     private void HashTab_Drop(object sender, DragEventArgs e) => UiOperation.WithDroppedFile(e, LoadFile);
-    private async void LoadFile(string path)
+    private async void LoadFile(string path) => await ComputeHashesAsync(path).ConfigureAwait(true);
+
+    private Task ComputeHashesAsync(string path)
     {
-        InvalidateSha3();
-        await ComputeHashesAsync(path).ConfigureAwait(true);
+        BeginFile(path);
+        return RunFile(path);
     }
 
-    private Task ComputeHashesAsync(string path) => drops.LoadFileAsync(path, ReadFile, ShowFile);
+    private Task RunFile(string path) =>
+        drops.RunReportingAsync(LatestOperation.Bind(path, ReadFile), ShowFile, IsHashFileError, FileFailed);
+
+    private void BeginFile(string path)
+    {
+        ClearFileResults();
+        ShowPendingFile(path);
+    }
+
+    private void ClearFileResults()
+    {
+        ClearPreview();
+        ClearFileRows();
+    }
+
+    private void ClearFileRows()
+    {
+        foreach (var row in hashRows) row.FileResult = string.Empty;
+    }
+
+    private void ClearPreview()
+    {
+        if (previewStatus is not null) ClearPreviewFields();
+    }
+
+    private void ClearPreviewFields()
+    {
+        previewStatus = null;
+        ResetSha3();
+    }
+
+    private void ShowPendingFile(string path)
+    {
+        pendingPath = path;
+        ShowFileHint($"正在计算文件: {path}");
+    }
+
+    private static bool IsHashFileError(Exception error) => UiOperation.IsFileError(error) || UiOperation.IsInputError(error);
+
+    private void FileFailed(Exception error) => FinishFile($"文件计算失败: {pendingPath}（{error.Message}）");
+
+    private void CancelPendingFile()
+    {
+        drops.Invalidate();
+        CancelActiveFile();
+    }
+
+    private void CancelActiveFile()
+    {
+        if (pendingPath is not null) FinishFile($"已取消文件计算: {pendingPath}");
+    }
+
+    private void FinishFile(string status)
+    {
+        pendingPath = null;
+        ShowFileHint(status);
+    }
+
     private FileHashes ReadFile(string path) => ReadFile(new HashFileStream(path), path);
 
-    // 平台哈希函数自己拉取数据；在两种同步读取入口都响应当前任务的取消请求。
+    // 在两种同步读取入口都响应当前任务的取消请求。
     private sealed class HashFileStream(string path) : FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
     {
         public override int Read(Span<byte> buffer)
@@ -145,14 +238,14 @@ public partial class HashComputeControl : UserControl
         }
     }
 
-    private void CancelFile_Click(object sender, RoutedEventArgs e) => drops.Invalidate();
+    private void CancelFile_Click(object sender, RoutedEventArgs e) => CancelPendingFile();
 
     private FileHashes ReadFile(FileStream stream, string path)
     {
         using (stream) return ReadNamedFile(stream, path);
     }
 
-    private FileHashes ReadNamedFile(Stream stream, string path) => ReadFile(stream, Path.GetFileName(path));
+    private FileHashes ReadNamedFile(Stream stream, string path) => ReadFile(stream, Path.GetFullPath(path));
 
     private FileHashes ReadFile(Stream stream, string name) => stream.Length <= FileDropHelper.HexDisplayWarnBytes
         ? ReadSmallFile(stream, name) : new FileHashes(name, ReadLargeFile(stream), null);
@@ -162,7 +255,7 @@ public partial class HashComputeControl : UserControl
     private FileHashes ReadSmallFile(byte[] bytes, string name) => new(name, ReadSmallFile(bytes), ConvertUtils.ToHexString(bytes));
 
     private string[] ReadSmallFile(byte[] bytes) => Array.ConvertAll(hashRows, new HashBuffer(bytes).Compute);
-    private string[] ReadLargeFile(Stream stream) => Array.ConvertAll(hashRows, new HashStream(stream).Compute);
+    private string[] ReadLargeFile(Stream stream) => new HashStream(stream).ComputeAll(hashRows);
 
     private sealed record HashBuffer(byte[] Bytes)
     {
@@ -172,9 +265,17 @@ public partial class HashComputeControl : UserControl
     private sealed record HashStream(Stream Stream)
     {
         public string Compute(HashAlgorithmRow row) => row.Algorithm.Compute(Stream);
+        internal string[] ComputeAll(HashAlgorithmRow[] rows) => FileHashBatch.Compute(Stream, Names(rows));
+        private static string[] Names(HashAlgorithmRow[] rows) => Array.ConvertAll(rows, static row => row.Name);
     }
 
     private void ShowFile(FileHashes result)
+    {
+        FinishFile(result.Message);
+        PublishResults(result);
+    }
+
+    private void PublishResults(FileHashes result)
     {
         ShowFileHashes(result);
         ShowSha3File(result);
@@ -194,8 +295,26 @@ public partial class HashComputeControl : UserControl
     private void DisplaySha3Input(FileHashes result)
     {
         DisplaySha3Hex(result.Hex);
-        ShowFileHint(result.Message);
+        UpdatePreviewHint(result);
     }
+
+    private void UpdatePreviewHint(FileHashes result)
+    {
+        if (result.Hex is not null) ShowPreviewHint(result.Message);
+    }
+
+    private void ShowPreviewHint(string status)
+    {
+        previewStatus = status;
+        RefreshPreviewHint();
+    }
+
+    private void RefreshPreviewHint()
+    {
+        if (previewStatus is { } status) ShowFileHint(PreviewHint(status));
+    }
+
+    private string PreviewHint(string status) => Sha3Inputs.IsEnabled ? $"{status}，可在上方选择 SHA3 类型并计算" : status;
 
     private void DisplaySha3Hex(string? hex) => UiOperation.Use(hex, ShowSha3Hex);
 
@@ -207,7 +326,7 @@ public partial class HashComputeControl : UserControl
         public string Format(int index) => $"文件 {Name}：{Hashes[index]}";
         public string Message => Hex is null ? LargeFileMessage : NormalMessage;
         private string LargeFileMessage => $"已加载文件: {Name}（文件较大，仅计算上方各哈希）";
-        private string NormalMessage => $"已加载文件: {Name}，可在上方选择 SHA3 类型并计算";
+        private string NormalMessage => $"已加载文件: {Name}";
     }
 
     private sealed record Sha3Input(string Text, bool Hex, int Bits)

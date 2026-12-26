@@ -7,6 +7,7 @@ namespace PersonalTools.MarkdownToWord;
 internal sealed class MarkdownWebHost : IDisposable
 {
     private readonly CoreWebView2 view;
+    private readonly MarkdownAssetRequests requests = new();
     private MarkdownPreviewPage? page;
     private bool disposed;
 
@@ -57,8 +58,14 @@ internal sealed class MarkdownWebHost : IDisposable
 
     internal void Show(MarkdownPreviewPage snapshot)
     {
-        page = snapshot;
+        ChangePage(snapshot);
         Open(snapshot);
+    }
+
+    private void ChangePage(MarkdownPreviewPage? snapshot)
+    {
+        requests.Clear();
+        page = snapshot;
     }
 
     private void Open(MarkdownPreviewPage snapshot) => view.Navigate(snapshot.Address.AbsoluteUri);
@@ -67,8 +74,27 @@ internal sealed class MarkdownWebHost : IDisposable
     private static void OpenWindow(object? sender, CoreWebView2NewWindowRequestedEventArgs args) => args.Handled = true;
     private static void Download(object? sender, CoreWebView2DownloadStartingEventArgs args) => args.Cancel = true;
 
-    private void Request(object? sender, CoreWebView2WebResourceRequestedEventArgs args) =>
-        args.Response = Response(page?.Resolve(args.Request.Uri));
+    private void Request(object? sender, CoreWebView2WebResourceRequestedEventArgs args) => Serve(args, args.Request.Uri);
+
+    private void Serve(CoreWebView2WebResourceRequestedEventArgs args, string uri)
+    {
+        if (page?.CanNavigate(uri) == true) args.Response = Response(page.Resolve(uri));
+        else RequestAsset(args, uri);
+    }
+
+    private void RequestAsset(CoreWebView2WebResourceRequestedEventArgs args, string uri)
+    {
+        // Default deny also applies when a deferral is ended early on navigation or disposal.
+        Block(args);
+        ReadAsset(args, uri);
+    }
+
+    private void Block(CoreWebView2WebResourceRequestedEventArgs args) => args.Response = Response(null);
+
+    private void ReadAsset(CoreWebView2WebResourceRequestedEventArgs args, string uri)
+    {
+        if (page != null) requests.Begin(page, uri, args, Approved);
+    }
 
     private CoreWebView2WebResourceResponse Response(MarkdownWebResource? resource) => resource is null
         ? view.Environment.CreateWebResourceResponse(null, 404, "Blocked", "Cache-Control: no-store") : Approved(resource);
@@ -99,7 +125,7 @@ internal sealed class MarkdownWebHost : IDisposable
     private void ClearRequests()
     {
         UnwatchRequests();
-        page = null;
+        ChangePage(null);
     }
 
     private void UnwatchRequests()

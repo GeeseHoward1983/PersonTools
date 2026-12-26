@@ -6,6 +6,17 @@
              xmlns:local="clr-namespace:PersonalTools.UserControls"
              mc:Ignorable="d" 
              d:DesignHeight="800" d:DesignWidth="1200" Margin="10" AllowDrop="True" Drop="HashTab_Drop" PreviewDragOver="Grid_PreviewDragOver">
+    <UserControl.Resources>
+        <DataTemplate x:Key="DigestValue">
+            <TextBox Text="{Binding Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Padding="5"/>
+        </DataTemplate>
+        <Style x:Key="DigestInput" TargetType="TextBox">
+            <Setter Property="AcceptsReturn" Value="True"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="Width" Value="400"/>
+        </Style>
+    </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
             <!-- 6 种定长哈希（MD5/SHA1/SHA224/SHA256/SHA384/SHA512）：数据模板渲染，避免逐个命名控件 -->
@@ -17,7 +28,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <GroupBox Header="{Binding Header}" Margin="0,0,10,10" MinWidth="520">
+                        <GroupBox Header="{Binding Header}" Margin="0,0,10,10" MinWidth="520" MaxWidth="660">
                             <Grid Margin="10">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
@@ -27,7 +38,7 @@
 
                                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,5">
                                     <TextBlock Text="{Binding InputPrompt}" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                    <TextBox Text="{Binding InputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Height="25" VerticalAlignment="Center" Width="400"/>
+                                    <TextBox Text="{Binding InputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DigestInput}"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
@@ -45,10 +56,9 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="{Binding ResultPrompt}" Margin="0,0,5,0" VerticalAlignment="Top"/>
                                     <StackPanel Grid.Column="1">
-                                    <Label Content="{Binding Result}" Padding="5"
-                                           Background="White" BorderBrush="Gray" BorderThickness="1"
-                                           HorizontalContentAlignment="Left"/>
-                                    <TextBlock Text="{Binding FileResult}" TextWrapping="Wrap"/>
+                                        <Label Content="{Binding Result}" ContentTemplate="{StaticResource DigestValue}"
+                                               Padding="0" HorizontalContentAlignment="Stretch"/>
+                                        <TextBlock Text="{Binding FileResult}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Grid>
                             </Grid>
@@ -68,7 +78,7 @@
 
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,5">
                         <TextBlock Text="输入要计算SHA3的值：" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                        <TextBox Name="SHA3InputTextBox" Height="25" VerticalAlignment="Center" Width="400"/>
+                        <TextBox Name="SHA3InputTextBox" Style="{StaticResource DigestInput}"/>
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
@@ -85,9 +95,8 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="SHA3结果：" Margin="0,0,5,0" VerticalAlignment="Top"/>
-                        <Label Grid.Column="1" Name="SHA3ResultLabel" Content="等待计算..." Padding="5" 
-                               Background="White" BorderBrush="Gray" BorderThickness="1" 
-                               HorizontalContentAlignment="Left"/>
+                        <Label Grid.Column="1" Name="SHA3ResultLabel" Content="等待计算..."
+                               ContentTemplate="{StaticResource DigestValue}" Padding="0" HorizontalContentAlignment="Stretch"/>
                     </Grid>
                 </Grid>
             </GroupBox>
@@ -98,7 +107,7 @@
                        FontSize="14" 
                        Foreground="Gray" 
                        Margin="0,20,0,0" 
-                       Name="FileDropHint"/>
+                       TextWrapping="Wrap" Name="FileDropHint"/>
             <Button Content="取消文件计算" Click="CancelFile_Click" HorizontalAlignment="Center" Padding="10,3"/>
         </StackPanel>
     </ScrollViewer>

@@ -140,7 +140,11 @@ namespace PersonalTools.MarkdownToWord.Models
             private (bool Bold, bool Underline, double Indent) Layout(ContentStyleRow row) =>
                 (Bold ?? row.Bold, Underline ?? row.Underline, Indentation(row));
 
-            private double Indentation(ContentStyleRow row) => row.Category == ContentCategory.Body ? FirstLineIndentChars ?? row.FirstLineIndentChars : 0;
+            private double Indentation(ContentStyleRow row) => row.Category == ContentCategory.Body ? BodyIndent(row) : 0;
+
+            // 旧设置曾允许越界值，按原先实际导出的缩进恢复，保留同一配置中的其他选项。
+            private double BodyIndent(ContentStyleRow row) => FirstLineIndentChars is double value && double.IsFinite(value)
+                ? Math.Clamp(value, 0, ContentStyleRow.MaxIndent) : row.FirstLineIndentChars;
 
             private static ContentStyleRow Apply(ContentCategory category, (string Chinese, string Western, string Size) fonts,
                 (bool Bold, bool Underline, double Indent) layout) => new(category)

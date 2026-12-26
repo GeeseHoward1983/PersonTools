@@ -14,12 +14,12 @@ public partial class MarkdownToWordControl
 {
     private void ExportPdf_Click(object sender, RoutedEventArgs e)
     {
-        if (!exports.IsRunning) UiOperation.PickFile(CreateExportDialog(".pdf", "PDF 文档 (*.pdf)|*.pdf"), ExportPdf);
+        if (CanExport) UiOperation.PickFile(CreateExportDialog(".pdf", "PDF 文档 (*.pdf)|*.pdf"), ExportPdf);
     }
 
     private async void ExportPdf(string path) => await RunPdfExportAsync(path).ConfigureAwait(true);
 
-    private Task RunPdfExportAsync(string path) => exports.RunAsync(CreatePdfOperation(path), ReportPdfError);
+    private Task RunPdfExportAsync(string path) => PendingExport = exports.RunAsync(CreatePdfOperation(path), ReportPdfError);
     private Func<Task> CreatePdfOperation(string path) => () => ExportAndReportPdfAsync(path);
 
     private async Task ExportAndReportPdfAsync(string path)

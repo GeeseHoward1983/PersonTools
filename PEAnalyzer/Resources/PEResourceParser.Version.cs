@@ -24,7 +24,7 @@ internal static class PEResourceParserVersion
         => (target.IsSigned, target.CertificateInfo) = (source.IsSigned, source.CertificateInfo);
 
     private static PEAdditionalInfo ResolveVersion(ResourceDirectoryReader resources)
-        => WithVersionMessage(FindVersion(resources) ?? new(), MissingVersionMessage(resources));
+        => FindVersion(resources) ?? WithVersionMessage(new(), MissingVersionMessage(resources));
 
     private static PEAdditionalInfo WithVersionMessage(PEAdditionalInfo version, string message)
     {

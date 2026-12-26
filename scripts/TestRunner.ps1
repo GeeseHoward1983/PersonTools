@@ -56,3 +56,15 @@ function Complete-TestRunner([string]$Directory) {
         }
     }
 }
+
+function Get-MetricsAnalyzerPath([string]$AssetsFile) {
+    # NuGet writes BOM-less UTF-8; Windows PowerShell otherwise uses the system ANSI code page.
+    $assets = Get-Content -LiteralPath $AssetsFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $package = $assets.libraries.PSObject.Properties | Where-Object { $_.Name -like 'Microsoft.CodeAnalysis.NetAnalyzers/*' } | Select-Object -First 1
+    if (!$package) { throw "Microsoft.CodeAnalysis.NetAnalyzers is not restored in $AssetsFile." }
+    foreach ($folder in $assets.packageFolders.PSObject.Properties.Name) {
+        $candidate = Join-Path $folder ($package.Value.path + '/analyzers/dotnet/Microsoft.CodeAnalysis.NetAnalyzers.dll')
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+    }
+    throw "Cannot find the .NET code metrics assembly in the package folders from $AssetsFile."
+}

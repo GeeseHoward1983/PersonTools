@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,6 +19,8 @@ public partial class MarkdownToWordControl : UserControl
     private readonly LatestOperation loads = new();
     private string? currentMdPath;
     private Encoding documentEncoding = MarkdownTextFile.DefaultEncoding;
+    private MarkdownRevision? savedRevision;
+    private bool displayDirty;
     private string savedText = string.Empty;
     private bool IsDirty => !string.Equals(Editor.Text, savedText, StringComparison.Ordinal);
 
@@ -81,7 +84,23 @@ public partial class MarkdownToWordControl : UserControl
     }
 
     private async void BeginLoad(string path) => await ReadMarkdown(path, LegacyEncoding.IsChecked == true).ConfigureAwait(true);
-    private Task ReadMarkdown(string path, bool legacy) => loads.RunPathAsync(path,
+    private Task ReadMarkdown(string path, bool legacy) => ObserveLoad(StartLoad(path, legacy).ConfigureAwait(true));
+
+    private Task ObserveLoad(ConfiguredTaskAwaitable loading)
+    {
+        UpdateExportAvailability();
+        return FinishLoading(loading);
+    }
+
+    private async Task FinishLoading(ConfiguredTaskAwaitable loading)
+    {
+        try { await loading; }
+        finally { UpdateExportAvailability(); }
+    }
+
+    private void UpdateExportAvailability() => ExportActions.IsEnabled = !loads.IsRunning;
+
+    private Task StartLoad(string path, bool legacy) => loads.RunPathAsync(path,
         Reader(legacy), ApplyMarkdown, IsMarkdownReadError, LoadError(legacy));
     private static Func<string, MarkdownTextFile> Reader(bool legacy) => candidate => MarkdownTextFile.Read(candidate, legacy);
 
@@ -96,6 +115,12 @@ public partial class MarkdownToWordControl : UserControl
 
     private void AdoptDocument(MarkdownTextFile document)
     {
+        savedRevision = document.Revision;
+        SetOrigin(document);
+    }
+
+    private void SetOrigin(MarkdownTextFile document)
+    {
         (currentMdPath, documentEncoding) = (document.FilePath, document.Encoding);
     }
 
@@ -108,23 +133,29 @@ public partial class MarkdownToWordControl : UserControl
     private void AcceptChanges()
     {
         MarkSaved();
-        RefreshPreview();
+        InvalidatePreview();
     }
 
     private void MarkSaved()
     {
         savedText = Editor.Text;
-        UpdateDocumentStatus();
+        ShowDirty(false);
     }
 
     private void OnEditorChanged()
     {
         loads.Invalidate();
+        if (!displayDirty) ShowDirty(true);
+    }
+
+    private void ShowDirty(bool dirty)
+    {
+        displayDirty = dirty;
         UpdateDocumentStatus();
     }
 
     private void UpdateDocumentStatus() => DocumentStatus.Text = DocumentLabel(currentMdPath ?? "未命名.md");
-    private string DocumentLabel(string path) => $"{path} · {documentEncoding.WebName}{(IsDirty ? " · 未保存" : "")}";
+    private string DocumentLabel(string path) => $"{path} · {documentEncoding.WebName}{(displayDirty ? " · 未保存" : "")}";
 
     internal bool ConfirmLeaveDocument() => !IsDirty || ConfirmDirtyDocument();
 
@@ -186,7 +217,7 @@ public partial class MarkdownToWordControl : UserControl
 
     private void SaveDocument(MarkdownTextFile document)
     {
-        document.Save();
+        document.SaveAgainst(savedRevision);
         Saved(document);
     }
 

@@ -20,6 +20,7 @@ internal static class UIHelperRegression
     public static void Verify(string expectedPath)
     {
         ELFCoreRegression.Verify();
+        ELFCoreRegression.VerifySortColumns(expectedPath);
         VerifyRawData();
         VerifyReviewCases();
         VerifyRepeatedDynamicStrings();

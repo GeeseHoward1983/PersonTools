@@ -116,7 +116,8 @@ namespace PersonalTools.PEAnalyzer
             ("特征标志", FileCharacteristics),
         ];
 
-        private static string NtTimestamp(IMAGE_NT_HEADERS nt) => FormatTimestamp(nt.FileHeader.TimeDateStamp);
+        private static string NtTimestamp(IMAGE_NT_HEADERS nt) => nt.IsReproducible
+            ? $"{nt.FileHeader.TimeDateStamp:X8} (可复现构建，非时间)" : FormatTimestamp(nt.FileHeader.TimeDateStamp);
         private static string OptionalHeaderSize(IMAGE_NT_HEADERS nt) => $"0x{nt.FileHeader.SizeOfOptionalHeader:X4}";
         private static string FileCharacteristics(IMAGE_NT_HEADERS nt) => $"0x{nt.FileHeader.Characteristics:X4}";
 
@@ -282,9 +283,12 @@ namespace PersonalTools.PEAnalyzer
 
         private static (string, Dictionary<string, string>) VersionSection(PEAdditionalInfo info) => ("版本信息", new()
         {
-            { "文件版本", info.FileVersion },
+            { "文件版本", FileVersionText(info) },
             { "产品版本", info.ProductVersion }
         });
+
+        private static string FileVersionText(PEAdditionalInfo info)
+            => string.IsNullOrWhiteSpace(info.FileVersion) ? "未提供" : info.FileVersion;
 
         private static (string, Dictionary<string, string>) ProductSection(PEAdditionalInfo info) => ("公司和产品信息", new()
         {
@@ -295,11 +299,14 @@ namespace PersonalTools.PEAnalyzer
 
         private static (string, Dictionary<string, string>) CopyrightSection(PEAdditionalInfo info) => ("版权和商标信息", new()
         {
-            { "版权信息", info.LegalCopyright },
+            { "版权信息", CopyrightText(info) },
             { "商标信息", info.LegalTrademarks },
             { "原始文件名", info.OriginalFileName },
             { "内部名称", info.InternalName }
         });
+
+        private static string CopyrightText(PEAdditionalInfo info)
+            => string.IsNullOrWhiteSpace(info.LegalCopyright) ? info.Copyright : info.LegalCopyright;
 
         private static (string, Dictionary<string, string>) CertificateSection(PEAdditionalInfo info) => ("证书信息", new()
         {
@@ -366,6 +373,9 @@ namespace PersonalTools.PEAnalyzer
         private static char ToPrintableChar(int value) => value is >= 0x20 and < 0x7F ? (char)value : '.';
 
         private static string FormatTimestamp(uint seconds)
+            => seconds is 0 or uint.MaxValue ? $"{seconds:X8} (未提供时间)" : LocalTimestamp(seconds);
+
+        private static string LocalTimestamp(uint seconds)
             => $"{seconds:X8} ({DateTimeOffset.FromUnixTimeSeconds(seconds).LocalDateTime:yyyy-MM-dd HH:mm:ss})";
     }
 }

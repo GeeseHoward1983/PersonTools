@@ -1,0 +1,119 @@
+using System.IO;
+using Expression = System.Linq.Expressions.Expression;
+using System.Windows;
+using System.Windows.Controls;
+using PersonalTools.UserControls;
+
+internal static partial class Program
+{
+    private static void CheckAnalyzerOpenRequests()
+    {
+        CheckDependencyBackpressure();
+        var root = Directory.CreateTempSubdirectory("AnalyzerOpen-");
+        try { CheckOpenBatches(root.FullName); }
+        finally { root.Delete(true); }
+    }
+
+    private static void CheckDependencyBackpressure()
+    {
+        const string Node = "UserControls.DependencyNode";
+        var kind = MainAssembly.GetType("PersonalTools." + Node + "+NodeKind", true)!;
+        string path = MainAssembly.Location;
+        var location = New(Node + "+Location", Path.GetFileName(path), path,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase), 1, Enum.Parse(kind, "Resolved"), null);
+        var node = New(Node, location);
+        Task Load() => (Task)Call(node, "EnsureLoadedAsync")!;
+        T Get<T>(string name) => (T)node.GetType().GetProperty(name, Instance)!.GetValue(node)!;
+
+        using var release = new ManualResetEventSlim();
+        using var started = new CountdownEvent(4);
+        int count = 0;
+        int Block()
+        {
+            if (Interlocked.Increment(ref count) <= 4) started.Signal();
+            Wait(release);
+            return 1;
+        }
+        var jobs = Enumerable.Range(0, 32).Select(_ => New("UserControls.LatestOperation")).ToArray();
+        var submit = jobs[0].GetType().GetMethod("RunReportingAsync", Instance)!.MakeGenericMethod(typeof(int));
+        bool Running(object job) => (bool)job.GetType().GetProperty("IsRunning", Instance)!.GetValue(job)!;
+        var pending = jobs.Select(job => (Task)submit.Invoke(job, [(Func<int>)Block, (Action<int>)(_ => { }),
+            (Func<Exception, bool>)(_ => false), (Action<Exception>)(error => throw error)])!).ToArray();
+        try
+        {
+            Require(started.Wait(TimeSpan.FromSeconds(8)) && jobs.All(Running), "Expected four workers and 28 queued requests");
+            Require(Load().IsCompletedSuccessfully, "Queue rejection should return immediately");
+            Require(!Get<bool>("IsLoaded") && Get<object?>("Info") is null, "Rejection must not publish an empty result");
+            Require(Get<string>("Display").Contains("重试") && Get<IEnumerable<object>>("Children").Any(), "Keep a visible retry path");
+        }
+        finally
+        {
+            release.Set();
+            Pump(Task.WhenAll(pending));
+        }
+        Require(!jobs.Any(Running), "Finished jobs must release their busy flag");
+        Task retry = Load();
+        Require(ReferenceEquals(retry, Load()), "Expand and double-click must reuse one request");
+        Pump(retry);
+        Require(Get<bool>("IsLoaded") && Get<object?>("Info") != null && !Get<string>("Display").Contains("重试"), "Retry did not recover");
+        Require(ReferenceEquals(retry, Load()), "Successful loads must stay cached");
+    }
+
+    private static void CheckOpenBatches(string dir)
+    {
+        var host = new FileTabHostControl();
+        var factory = typeof(FileTabHostControl).GetProperty("AnalyzerFactory", Instance)!;
+        factory.SetValue(host, Expression.Lambda(factory.PropertyType, Expression.New(typeof(PEAnalyzerControl))).Compile());
+        var tabs = (TabControl)host.FindName("FileTabs");
+        var failures = (TextBlock)host.FindName("OpenFailures");
+        var deferred = (TextBlock)host.FindName("DeferredFiles");
+        var retry = (Button)host.FindName("RetryDeferred");
+        IEnumerable<TabItem> Items() => tabs.Items.Cast<TabItem>();
+        IEnumerable<string> Paths() => Items().Select(t => (string)t.Tag);
+        TextBlock Status(TabItem item) => (TextBlock)((PEAnalyzerControl)item.Content).FindName("LoadStatus");
+        async Task Idle()
+        {
+            while (Items().Any(item => Status(item).Text.Contains("加载中"))) await Task.Delay(10);
+        }
+        void Open(params string[] files)
+        {
+            Call(host, "OpenOrUpdateFiles", (object)files);
+            Pump(Idle());
+        }
+
+        var good = Enumerable.Range(0, 9).Select(i => Path.Combine(dir, $"good{i}.dll")).ToArray();
+        foreach (string path in good) File.Copy(MainAssembly.Location, path);
+        string missing = Path.Combine(dir, "removed.dll");
+        Open(good[0], missing);
+        Require(Paths().SequenceEqual([good[0]]) && failures.Text.Contains(missing), "A missing file must be reported alongside a valid tab");
+        Call(host, "CloseTab", good[0]);
+
+        var bad = Enumerable.Range(0, 8).Select(i => Path.Combine(dir, $"bad{i}.dll")).ToArray();
+        foreach (string path in bad) File.WriteAllText(path, "not a PE");
+        Open([.. bad, good[0]]);
+        Require(Paths().SequenceEqual([good[0]]) && bad.All(failures.Text.Contains), "Eight failed placeholders must not starve the ninth request");
+        Open(good[1..7]);
+        Open(bad[0], good[7], good[8]);
+        Require(Paths().SequenceEqual(good[..8]) && failures.Text.Contains(bad[0]), "Refill the last slot in submission order");
+        Require(deferred.Text == good[8] && !retry.IsEnabled, "Show the remaining path at the eight-tab cap");
+        var first = Items().First();
+        Open(Path.Combine(dir, ".", "good0.dll"));
+        Require(ReferenceEquals(tabs.SelectedItem, first) && Status(first).Text.Contains("第 2 次加载成功"), "Reload an existing path even when full");
+        File.Delete(good[0]);
+        Open(good[0]);
+        var data = (TabControl)((PEAnalyzerControl)first.Content).FindName("AnalysisTabs");
+        Require(data.Visibility == Visibility.Collapsed && Status(first).Text.Contains("失败") && tabs.Items.Count == 8, "Failed reload must hide old data without releasing a slot");
+        Call(host, "CloseTab", good[0]);
+        Require(tabs.Items.Count == 7 && retry.IsEnabled, "Manual close must not open an unrelated file");
+        retry.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(Idle());
+        Require(Paths().SequenceEqual(good[1..]) && deferred.Text.Length == 0, "Explicit retry must open the remaining file");
+        foreach (string path in Paths().ToArray()) Call(host, "CloseTab", path);
+        File.Copy(MainAssembly.Location, good[0]);
+        Open(good);
+        Require(Paths().SequenceEqual(good[..8]) && deferred.Text == good[8], "Nine valid files must respect the tab limit");
+        Open([Path.Combine(dir, ".", "good8.dll"), .. Enumerable.Range(0, 32).Select(i => Path.Combine(dir, $"extra{i}.dll"))]);
+        Require(deferred.Text.Split('\n').Length == 32 && failures.Text.Contains("跳过 1 个文件"), "Bound and deduplicate deferred paths");
+        foreach (string path in Paths().ToArray()) Call(host, "CloseTab", path);
+    }
+}

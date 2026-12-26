@@ -10,14 +10,17 @@ namespace PersonalTools.UserControls
     {
         #pragma warning restore CA1515
 
+        private readonly SymbolTableSort sorting;
+
         public ELFDynsymControl()
         {
             InitializeComponent();
+            sorting = new(ELFDynsymDataGrid);
         }
 
         internal void SetDynsymData(List<ELFSymbolTableInfo> dynsymTable)
         {
-            ELFDynsymDataGrid.ItemsSource = dynsymTable;
+            sorting.Reset(dynsymTable);
         }
     }
 }

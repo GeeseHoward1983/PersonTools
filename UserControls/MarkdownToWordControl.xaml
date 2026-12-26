@@ -22,8 +22,11 @@
             <Button Content="保存 md" Click="SaveMd_Click" Padding="12,4" Margin="0,0,6,0"/>
             <Button Content="另存为 UTF-8" ToolTip="另存为无 BOM 的 UTF-8；普通保存保留打开时的编码" Click="SaveAsMd_Click" Padding="12,4" Margin="0,0,6,0"/>
             <CheckBox x:Name="LegacyEncoding" Content="按 GB18030 打开无 BOM 文件" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <Button Content="导出 Word" Click="Export_Click" Padding="12,4" Margin="0,0,6,0"/>
-            <Button Content="导出 PDF" Click="ExportPdf_Click" Padding="12,4" Margin="0,0,6,0"/>
+            <Button Content="刷新预览" Click="RefreshPreview_Click" ToolTip="重新加载正文和本地图片" Padding="12,4" Margin="0,0,6,0"/>
+            <StackPanel x:Name="ExportActions" Orientation="Horizontal">
+                <Button Content="导出 Word" Click="Export_Click" Padding="12,4" Margin="0,0,6,0"/>
+                <Button Content="导出 PDF" Click="ExportPdf_Click" Padding="12,4" Margin="0,0,6,0"/>
+            </StackPanel>
             <Button Content="重置 Word 样式" Click="ResetStyles_Click" Padding="12,4" Margin="0,0,16,0"/>
             <CheckBox x:Name="GenerateTocCheckBox" Content="生成 Word 目录" VerticalAlignment="Center" Click="GenerateToc_Click"/>
             <CheckBox x:Name="StripNumbers" Content="去除手写章节编号" Click="StripNumbers_Click" Margin="8,0,0,0"
@@ -43,7 +46,16 @@
                     <DataGridComboBoxColumn x:Name="FontSizeColumn" Header="字号" SelectedItemBinding="{Binding FontSizeName}" Width="80"/>
                     <DataGridCheckBoxColumn Header="加粗" Binding="{Binding Bold}" Width="50"/>
                     <DataGridCheckBoxColumn Header="下划线" Binding="{Binding Underline}" Width="60"/>
-                    <DataGridTextColumn Header="首行缩进(字)" Binding="{Binding FirstLineIndentChars}" Width="100">
+                    <DataGridTextColumn Header="首行缩进(字)" Binding="{x:Static local:IndentBinding.FirstLine}" Width="100">
+                        <DataGridTextColumn.EditingElementStyle>
+                            <Style TargetType="TextBox" BasedOn="{x:Static DataGridTextColumn.DefaultEditingElementStyle}">
+                                <Style.Triggers>
+                                    <Trigger Property="Validation.HasError" Value="True">
+                                        <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=(Validation.Errors)[0].ErrorContent}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGridTextColumn.EditingElementStyle>
                         <DataGridTextColumn.CellStyle>
                             <Style TargetType="DataGridCell">
                                 <Setter Property="IsEnabled" Value="False"/>
@@ -52,6 +64,7 @@
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Category}" Value="Body">
                                         <Setter Property="IsEnabled" Value="True"/>
+                                        <Setter Property="ToolTip" Value="请输入 0–99 之间的数字，可含小数；按百分之一字保存。"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>

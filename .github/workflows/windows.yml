@@ -11,6 +11,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Check UTF-8 NuGet paths in Windows PowerShell
+        shell: powershell
+        run: ./scripts/Test-NuGetAssets.ps1
       - name: Build and run offline fixtures
         shell: pwsh
         run: ./scripts/Test-All.ps1 -Configuration Release

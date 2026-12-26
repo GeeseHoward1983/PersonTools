@@ -52,8 +52,22 @@ public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
     private void ResetTree()
     {
         ClearSelectedDependency();
-        rootNode?.Cancel();
+        ReleaseTree();
     }
+
+    private void ReleaseTree()
+    {
+        rootNode?.Cancel();
+        UnbindRoot();
+    }
+
+    private void UnbindRoot()
+    {
+        rootNode = null;
+        ClearTreeItems();
+    }
+
+    private void ClearTreeItems() => DependencyTree.ItemsSource = null;
 
     private DependencyNode? rootNode;
     private Task BeginAnalysis(string filePath) =>
@@ -155,7 +169,9 @@ public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
     }
 
     private void ShowImportsRows(PEInfo? info) => ImportFunctionsGrid.ItemsSource = info?.ImportFunctions;
-    private void ShowImportsTitle(PEInfo? info) => ImportGroup.Header = ImportTitle(info);
+    private void ShowImportsTitle(PEInfo? info) => ImportGroup.Header = ImportHeading(info);
+    private string ImportHeading(PEInfo? info) => info is null ? UnavailableHeading() : ImportTitle(info);
+    private string UnavailableHeading() => selectedDependency is { } node ? $"导入：{node.UnavailableReason}" : ImportTitle(null);
 
     private static string ImportTitle(PEInfo? info) => info is null ? "导入" : $"{info.Imports.Summary}  {info.DelayImports.Summary}";
 
@@ -172,7 +188,7 @@ public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
     }
 
     private void ShowNativeRows(PEInfo? info) => ExportFunctionsGrid.ItemsSource = info?.ExportFunctions;
-    private void ShowNativeTitle(PEInfo? info) => ExportTab.Header = info?.Exports.Summary;
+    private void ShowNativeTitle(PEInfo? info) => ExportTab.Header = info?.Exports.Summary ?? "原生导出";
 
     private void ShowManaged(PEInfo? info)
     {
@@ -181,7 +197,7 @@ public partial class PEAnalyzerControl : UserControl, IFileAnalyzerView
     }
 
     private void ShowManagedRows(PEInfo? info) => ManagedTypesGrid.ItemsSource = info?.ManagedPublicTypes;
-    private void ShowManagedTitle(PEInfo? info) => ManagedTab.Header = info?.Managed.Summary;
+    private void ShowManagedTitle(PEInfo? info) => ManagedTab.Header = info?.Managed.Summary ?? "CLR 公开类型";
 
     private static void DisplaySections(Panel target, List<Section> sections, bool showEmpty)
     {

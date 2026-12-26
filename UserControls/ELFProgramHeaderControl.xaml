@@ -13,10 +13,10 @@
                 <DataGridTextColumn Header="偏移" Binding="{Binding Offset}" Width="*"/>
                 <DataGridTextColumn Header="虚拟地址" Binding="{Binding VirtAddr}" Width="*"/>
                 <DataGridTextColumn Header="物理地址" Binding="{Binding PhysAddr}" Width="*"/>
-                <DataGridTextColumn Header="文件大小" Binding="{Binding FileSize}" Width="*"/>
-                <DataGridTextColumn Header="内存大小" Binding="{Binding MemSize}" Width="*"/>
+                <DataGridTextColumn Header="文件大小" Binding="{Binding FileSize}" SortMemberPath="NumericFileSize" Width="*"/>
+                <DataGridTextColumn Header="内存大小" Binding="{Binding MemSize}" SortMemberPath="NumericMemSize" Width="*"/>
                 <DataGridTextColumn Header="标志" Binding="{Binding Flags}" Width="*"/>
-                <DataGridTextColumn Header="对齐" Binding="{Binding Align}" Width="*"/>
+                <DataGridTextColumn Header="对齐" Binding="{Binding Align}" SortMemberPath="NumericAlign" Width="*"/>
             </DataGrid.Columns>
         </DataGrid>
     </GroupBox>

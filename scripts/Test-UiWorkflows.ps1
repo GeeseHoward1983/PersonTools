@@ -20,7 +20,9 @@ $runner = Join-Path $temp 'Checks.csproj'
   <ItemGroup><ProjectReference Include="$path" /></ItemGroup>
 </Project>
 "@)
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures/UiWorkflowRegression.cs.txt') -Destination (Join-Path $temp 'Program.cs')
+Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'fixtures') -Filter 'Ui*Regression.cs.txt' -File | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $temp $_.BaseName)
+}
 dotnet run --project $runner -c $Configuration
 if ($LASTEXITCODE -ne 0) { throw 'UI workflow checks failed.' }
 Complete-TestRunner $temp

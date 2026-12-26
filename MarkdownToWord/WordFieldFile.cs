@@ -40,19 +40,30 @@ internal static class WordFieldFile
     internal static bool Commit(string source, string result, byte[] expected) =>
         new PendingCommit(result, expected).Apply(source);
 
+    // A cleared Markdown editor is valid; a zero-byte Word automation result is not.
+    // Check length before hashing: another editor may have replaced the original with a large file.
+    internal static bool CommitText(string source, string result, byte[] expected, long length) =>
+        new PendingCommit(result, expected) { OriginalTextLength = length }.Apply(source);
+
     private sealed class PendingCommit(string result, byte[] expected)
     {
+        internal long? OriginalTextLength { get; init; }
         public bool Apply(string source) => new ShellStream(source, ExclusiveTransaction).Use(CompareAndReplace);
         private bool CompareAndReplace(IStream target) => Matches(target) && Replace(target);
-        private bool Matches(IStream target) => expected.AsSpan().SequenceEqual(StreamDigest.Hash(target));
-        private bool Replace(IStream target) => new ShellStream(result, ShareDenyWrite).Use(new Replacement(target).CopyAndCommit);
+        private bool Matches(IStream target) => SameLength(target) && SameContent(target);
+        private bool SameLength(IStream target) => OriginalTextLength == null || OriginalTextLength == Replacement.LengthOf(target);
+        private bool SameContent(IStream target) => expected.AsSpan().SequenceEqual(StreamDigest.Hash(target));
+        private bool Replace(IStream target) => new ShellStream(result, ShareDenyWrite).Use(ReplacementFor(target));
+        private Func<IStream, bool> ReplacementFor(IStream target) => new Replacement(target) { AllowEmpty = OriginalTextLength.HasValue }.CopyAndCommit;
     }
 
     private sealed class Replacement(IStream target)
     {
-        public bool CopyAndCommit(IStream input) => LengthOf(input) > 0 && Publish(input);
+        internal bool AllowEmpty { get; init; }
+        public bool CopyAndCommit(IStream input) => ValidOutput(input) && Publish(input);
+        private bool ValidOutput(IStream input) => AllowEmpty || LengthOf(input) > 0;
 
-        private static long LengthOf(IStream input)
+        internal static long LengthOf(IStream input)
         {
             input.Stat(out STATSTG stat, 1); // STATFLAG_NONAME
             return stat.cbSize;

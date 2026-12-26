@@ -1,6 +1,5 @@
 using PersonalTools.ELFAnalyzer.Core;
 using PersonalTools.ELFAnalyzer.Models;
-using PersonalTools.Enums;
 using System.Globalization;
 
 namespace PersonalTools.ELFAnalyzer.Presentation
@@ -28,13 +27,16 @@ namespace PersonalTools.ELFAnalyzer.Presentation
             private string Symbols { get; } = Label(Parser, Section.SymbolTable);
             private static string Label(ELFParser parser, uint index) => index == 0 ? "—" : $"[{index}] {ELFSymbolNameResolver.GetSectionName(parser, (int)index)}";
             internal ELFRelocationInfo Format(ELFRelocationEntryData entry) => CreateInfo(Parser, Section, entry) with
-            { SectionIndex = Section.Index, TargetSection = Target, SymbolTable = Symbols };
+            { NumericAddend = entry.Addend, SectionIndex = Section.Index, TargetSection = Target, SymbolTable = Symbols };
         }
 
         private static ELFRelocationInfo CreateInfo(ELFParser parser, ELFRelocationSectionData section, ELFRelocationEntryData entry)
         {
-            return CreateInfo(section, entry, ResolveSymbol(parser, section, entry.SymbolIndex));
+            return section.IsRelr ? Relative(section, entry) : CreateInfo(section, entry, ResolveSymbol(parser, section, entry.SymbolIndex));
         }
+
+        private static ELFRelocationInfo Relative(ELFRelocationSectionData section, ELFRelocationEntryData entry) =>
+            new(Offset(section, entry), "", "RELR", "", "", "", section.Name);
 
         private static ELFRelocationInfo CreateInfo(ELFRelocationSectionData section, ELFRelocationEntryData entry,
             (string Name, string Value) symbol) => new(Offset(section, entry), Info(section, entry), RelocationType(section, entry),
@@ -47,13 +49,20 @@ namespace PersonalTools.ELFAnalyzer.Presentation
 
         internal static (string Name, string Value) ResolveSymbol(ELFParser parser, ELFRelocationSectionData section, uint index)
         {
-            return index < section.Symbols.Count ? GetSymbol(parser, section.Symbols[(int)index], (int)index, section.SymbolType)
+            return index < section.Symbols.Count ? GetSymbol(parser, section, index)
                 : (string.Empty, ELFValueFormatting.Hex(0, section.Is64Bit));
         }
 
-        private static (string Name, string Value) GetSymbol(ELFParser parser, ELFSymbol symbol, int index, SectionType type)
-        {
-            return (ELFSymbolDisplayNameResolver.Resolve(parser, symbol, type, index), ELFValueFormatting.Hex(symbol.StValue, parser.Is64Bit));
-        }
+        private static (string Name, string Value) GetSymbol(ELFParser parser, ELFRelocationSectionData section, uint index) =>
+            (SymbolName(parser, section, index), ELFValueFormatting.Hex(section.Symbols[(int)index].StValue, parser.Is64Bit));
+
+        private static string SymbolName(ELFParser parser, ELFRelocationSectionData section, uint index) =>
+            parser.RelocationNames.TryGetValue((section.SymbolTable, index), out var name) ? name : CacheName(parser, section, index);
+
+        private static string CacheName(ELFParser parser, ELFRelocationSectionData section, uint index) =>
+            parser.RelocationNames[(section.SymbolTable, index)] = ResolveName(parser, section, (int)index);
+
+        private static string ResolveName(ELFParser parser, ELFRelocationSectionData section, int index) =>
+            ELFSymbolDisplayNameResolver.Resolve(parser, section.Symbols[index], section.SymbolType, index);
     }
 }

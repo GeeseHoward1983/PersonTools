@@ -14,17 +14,17 @@ namespace PersonalTools.ELFAnalyzer.Presentation
             [
                 "ELF 头:",
                 "================================================================================",
-                .. GetHeaderLines(parser.Header, parser.Is64Bit).Select(FormatLine),
+                .. GetHeaderLines(parser.Header, parser).Select(FormatLine),
                 string.Empty
             ]);
         }
 
-        private static IEnumerable<FormattableString> GetHeaderLines(ELFHeader header, bool is64Bit)
+        private static IEnumerable<FormattableString> GetHeaderLines(ELFHeader header, ELFParser parser)
         {
-            return GetIdentificationLines(header, is64Bit)
+            return GetIdentificationLines(header, parser.Is64Bit)
                 .Concat(GetFileLines(header))
                 .Concat(GetLayoutLines(header))
-                .Concat(GetSizeAndCountLines(header));
+                .Concat(GetSizeAndCountLines(header, parser));
         }
 
         private static FormattableString[] GetIdentificationLines(ELFHeader header, bool is64Bit)
@@ -61,18 +61,33 @@ namespace PersonalTools.ELFAnalyzer.Presentation
             ];
         }
 
-        private static FormattableString[] GetSizeAndCountLines(ELFHeader header)
+        private static FormattableString[] GetSizeAndCountLines(ELFHeader header, ELFParser parser)
         {
             return
             [
                 $"  本头的大小:       {ELFHeaderDescriptions.GetHeaderSize(header)}",
                 $"  程序头的大小:     {header.E_phentsize} (bytes)",
-                $"  程序头数量:       {header.E_phnum}",
+                $"  程序头数量:       {ProgramCount(parser)}",
                 $"  节头大小:         {header.E_shentsize} (bytes)",
-                $"  节头数量:         {header.E_shnum}",
-                $"  字符串表索引节头: {header.E_shstrndx}"
+                $"  节头数量:         {SectionCount(parser)}",
+                $"  字符串表索引节头: {SectionNameIndex(parser)}"
             ];
         }
+
+        private static string ProgramCount(ELFParser parser) =>
+            Count(parser, parser.Header.E_phnum, ELFProgramHeaderInfo.ProgramCount(parser), ushort.MaxValue);
+
+        private static string SectionNameIndex(ELFParser parser) =>
+            Count(parser, parser.Header.E_shstrndx, parser.SectionNameIndex, ushort.MaxValue);
+
+        private static string SectionCount(ELFParser parser) =>
+            Count(parser, parser.Header.E_shnum, ELFSectionHeaderReader.SectionCount(parser), 0);
+
+        private static bool IsExtended(ELFParser parser, ushort raw, ushort marker) =>
+            raw == marker && ELFSectionHeaderReader.HasSectionZero(parser);
+
+        private static string Count(ELFParser parser, ushort raw, ulong effective, ushort marker) => IsExtended(parser, raw, marker)
+            ? FormattableString.Invariant($"{raw} ({effective})") : raw.ToString(CultureInfo.InvariantCulture);
 
         private static string FormatLine(FormattableString line)
         {

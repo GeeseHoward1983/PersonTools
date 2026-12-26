@@ -54,6 +54,7 @@ namespace PersonalTools.PEAnalyzer.Models
         public const int DirectoryImport = 1;
         public const int DirectoryResource = 2;
         public const int DirectorySecurity = 4;
+        public const int DirectoryDebug = 6;
         public const int DirectoryDelayImport = 13;
         public const int DirectoryClrHeader = 14;
     }

@@ -36,7 +36,7 @@ namespace PersonalTools.ELFAnalyzer.Presentation
 
         private static (string Type, string Symbol) GetRelocation(ELFParser parser, ELFRelocationReference reference)
         {
-            return (ELFRelocation.GetRelocationTypeName(reference.Entry.Type, reference.Section.Machine) ?? "",
+            return reference.Section.IsRelr ? ("RELR", "") : (ELFRelocation.GetRelocationTypeName(reference.Entry.Type, reference.Section.Machine) ?? "",
                 ELFRelocationPresentation.ResolveSymbol(parser, reference.Section, reference.Entry.SymbolIndex).Name);
         }
     }

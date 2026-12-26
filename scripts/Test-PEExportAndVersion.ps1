@@ -41,19 +41,19 @@ using System.Windows.Threading;
 internal static partial class Program
 {
     private static Assembly assembly = null!;
-    private static string sample = null!;
     [STAThread]
     private static int Main(string[] args)
     {
         assembly = Assembly.LoadFrom(args[0]);
-        sample = args[1];
+        string sample = args[1];
         if (args.Length == 2) File.WriteAllBytes(sample, RegressionSample());
         (string Name, Action Run)[] tests =
         [
             ("Sample export names and RVAs", () => CheckExports(sample)),
             ("Sample version strings", () => CheckVersions(sample)),
             ("Directory states distinguish absent, truncated and invalid", CheckDirectoryStates),
-            ("WPF displays sample export names and version strings", CheckView),
+            ("WPF displays sample export names and version strings", () => CheckView(sample)),
+            ("Managed DLL has versions but no native exports in parser or WPF", CheckManagedSample),
             ("PE32 named, ordinal-only, forwarded and empty exports", () => WithFile(ExportFixture(false), CheckExports)),
             ("PE32+ named, ordinal-only, forwarded and empty exports", () => WithFile(ExportFixture(true), CheckExports)),
             ("Unicode version strings and valid-then-broken language leaf", () => WithFile(VersionFixture(false), CheckVersionFixture)),
@@ -110,6 +110,9 @@ internal static partial class Program
         using PEReader pe = new(stream, PEStreamOptions.LeaveOpen);
         using BinaryReader reader = new(stream, Encoding.ASCII, leaveOpen: true);
         var directory = pe.PEHeaders.PEHeader!.ExportTableDirectory;
+        if (directory.RelativeVirtualAddress == 0 && directory.Size == 0) return [];
+        if (directory.RelativeVirtualAddress == 0 || directory.Size < 40)
+            throw new InvalidDataException("Missing RVA or truncated IMAGE_EXPORT_DIRECTORY.");
         long Offset(uint rva)
         {
             foreach (var section in pe.PEHeaders.SectionHeaders)
@@ -283,6 +286,17 @@ internal static partial class Program
     {
         static string State(string path, string name) => Get(Get(Parse(path), name), "State").ToString()!;
         WithFile(MinimalPE(), path => Equal("Absent", State(path, "Exports"), "empty directory"));
+        foreach (var (rva, size) in new[] { (0u, 40u), (0x1400u, 0u), (0x1400u, 39u) })
+        {
+            byte[] broken = ExportFixture(true);
+            U32(broken, 0x98 + 112, rva); U32(broken, 0x98 + 116, size);
+            WithFile(broken, path =>
+            {
+                try { ExpectedExports(path); }
+                catch (InvalidDataException) { return; }
+                throw new InvalidOperationException($"Accepted invalid export directory: RVA {rva:X}, size {size}.");
+            });
+        }
         byte[] b = ExportFixture(true);
         WithFile(b, path => Equal("Complete", State(path, "Exports"), "complete directory"));
         U32(b, 0x600 + 24, 70000);
@@ -330,7 +344,15 @@ internal static partial class Program
         Equal(false, (bool)Get(info, "IsSigned"), "Unsigned sample");
         Equal("未包含数字签名", (string)Get(info, "CertificateInfo"), "Absent certificate message");
     });
-    private static void CheckView()
+    private static void CheckManagedSample()
+    {
+        string path = assembly.Location;
+        Equal(0, ExpectedExports(path).Count, "Managed DLL native exports");
+        CheckExports(path);
+        CheckVersions(path);
+        CheckView(path);
+    }
+    private static void CheckView(string sample)
     {
         _ = Application.Current ?? new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         UserControl control = (UserControl)Activator.CreateInstance(assembly.GetType("PersonalTools.UserControls.PEAnalyzerControl")!)!;
